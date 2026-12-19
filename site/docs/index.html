@@ -37,7 +37,7 @@
       <a href="#pricing" data-zh="Token 与计费">Tokens & pricing</a>
       <a href="#limits" data-zh="预算与运行限制">Budgets & limits</a>
       <a href="#alerts" data-zh="告警与通知">Alerts & delivery</a>
-      <a href="#operations" data-zh="升级、备份与运维">Upgrades & operations</a>
+      <a href="#operations" data-zh="备份与运维">Backups & operations</a>
       <a href="#troubleshooting" data-zh="常见问题">Troubleshooting</a>
     </aside>
     <article>
@@ -47,8 +47,8 @@
       <p class="intro" lang="zh">CandyWatch 定时向 AI 接口发起独立探测。每个监控项每轮只问一道随机糖果题，服务器本地判分，记录存入 SQLite。<a href="../demo/">先看模拟数据 →</a></p>
       <section id="quickstart">
         <h2 data-zh="快速开始">Quick start</h2>
-        <p lang="en">Already running CandyWatch? <a href="#upgrade">Upgrade to v1.0.1</a> with your existing data and secrets. For a new Linux installation, prepare Docker, OpenSSL and an empty directory.</p>
-        <p lang="zh">已有实例？请保留原数据与密钥，按<a href="#upgrade">升级步骤迁移到 v1.0.1</a>。全新部署请在 Linux 上准备 Docker、OpenSSL 和空目录。</p>
+        <p lang="en">For a new Linux installation, prepare Docker, OpenSSL and an empty directory.</p>
+        <p lang="zh">在 Linux 上准备 Docker、OpenSSL 和一个空目录。</p>
         <h3 data-zh="1. 准备目录">1. Prepare your directory</h3>
         <p lang="en"><b>Compose build:</b> install Git and Docker Compose v2+, then clone the repository. <b>GHCR image:</b> skip the clone and run step 2 in your empty directory. Both examples start the admin console. To share results, see <a href="#board">Public board</a>.</p>
         <p lang="zh"><b>Compose 源码构建：</b>安装 Git 和 Docker Compose v2 或更高版本，再克隆仓库。<b>GHCR 镜像：</b>跳过克隆，在空目录执行第 2 步。两种示例都只启动管理端。需要分享结果请看<a href="#board">公开看板</a>。</p>
@@ -255,10 +255,10 @@ docker run -d --name candywatch --restart unless-stopped \
         <p lang="zh">默认进入异常和恢复时各通知一次。各渠道可选持续提醒、日报、80% 预算预警及 100% 耗尽提醒。Webhook 接收 JSON POST <code>{"text":"CandyWatch · …"}</code> 后应返回 HTTP 2xx。失败时看「异常与投递」。自动通知最多尝试四次，测试推送不重试。</p>
       </section>
       <section id="operations">
-        <h2 data-zh="升级、备份与运维">Upgrades, backups & operations</h2>
+        <h2 data-zh="备份与运维">Backups & operations</h2>
         <p lang="en">Use one scheduler per database and keep admin access private. For a domain, restrict access at an HTTPS reverse proxy pointing to loopback and set <code>X-Forwarded-Proto: https</code>. Restarting invalidates sessions. The key protects configuration; check history, responses and alerts are plaintext. Restrict access to volumes and backup files.</p>
         <p lang="zh">每个数据库只运行一个调度进程，管理端限制访问。域名访问请用 HTTPS 反向代理到回环地址，在代理限制来源并设置 <code>X-Forwarded-Proto: https</code>。重启后须重新登录。密钥保护配置，检测历史、回复和告警为明文，须限制数据卷和备份访问。</p>
-        <h3 id="upgrade" data-zh="从 v1.0.0 升级到 v1.0.1">Upgrade from v1.0.0 to v1.0.1</h3>
+        <h3 id="backup" data-zh="停服备份与恢复运行">Offline backup and restart</h3>
         <p lang="en"><b>1. Stop and back up.</b> Keep the original <code>.env</code> and store the matching <code>CANDY_KEY</code> separately. Skip <code>init.sh</code>. Copy the entire data directory to a new location and verify it contains <code>candywatch.db</code>. For Compose, run this in the repository:</p>
         <p lang="zh"><b>1. 停服备份。</b>保留原 <code>.env</code>，单独保管配套的 <code>CANDY_KEY</code>，不要重新运行 <code>init.sh</code>。将完整数据目录复制到新位置，确认包含 <code>candywatch.db</code>。Compose 用户在仓库目录执行：</p>
         <pre><code>docker compose stop candywatch &amp;&amp; \
@@ -271,15 +271,10 @@ docker run -d --name candywatch --restart unless-stopped \
   mkdir -m 700 ./backup &amp;&amp; \
   docker cp candywatch:/data/. ./backup &amp;&amp; \
   test -s ./backup/candywatch.db</code></pre>
-        <p lang="en"><b>2. Retire the viewer.</b> Remove <code>-viewer-listen</code>, <code>CANDY_VIEWER_PASSWORD</code> and the old viewer proxy before starting v1.0.1. Move visitors to the <a href="#board">public board</a>. Keep the admin password private.</p>
-        <p lang="zh"><b>2. 移除旧只读端。</b>启动 v1.0.1 前，从启动参数和环境配置中移除 <code>-viewer-listen</code> 和 <code>CANDY_VIEWER_PASSWORD</code>，撤下旧只读端的反向代理。访客改用<a href="#board">公开看板</a>，管理密码仅供管理员使用。</p>
-        <p lang="en"><b>3. Restart with the same data.</b> For Compose, rebuild in the same project directory:</p>
-        <p lang="zh"><b>3. 沿用原数据启动。</b>Compose 用户在原项目目录更新并重建：</p>
-        <pre><code>git pull --ff-only &amp;&amp; docker compose up -d --build</code></pre>
-        <p lang="en">For GHCR, pull v1.0.1, remove the stopped container with <code>docker rm candywatch</code>, then repeat the <a href="#image">docker run command</a> with the original volume and environment file. For a binary installation, replace the executable and keep the same <code>-db</code> path. Sign in and check monitors and history before enabling sharing.</p>
-        <p lang="zh">GHCR 用户先拉取 v1.0.1，再用 <code>docker rm candywatch</code> 移除已停止的容器，沿用原卷和环境文件执行 <a href="#image">docker run 命令</a>。二进制部署请替换可执行文件，保留原 <code>-db</code> 路径。登录后先核对监控项和历史记录，再开启分享。</p>
-        <p lang="en"><b>Rollback:</b> keep an off-host backup. Stop the service and restore the previous version, the entire pre-upgrade data directory and its matching key. Ensure <code>10001:10001</code> can write to <code>/data</code> in Docker. Avoid <code>docker compose down -v</code>: it deletes the volume.</p>
-        <p lang="zh"><b>回退：</b>另存一份异机备份。停服后恢复旧版本、升级前的完整数据目录和配套密钥。确保容器用户 <code>10001:10001</code> 对 <code>/data</code> 可写。不要执行 <code>docker compose down -v</code>，它会删除数据卷。</p>
+        <p lang="en"><b>2. Restart.</b> After verifying the backup, run <code>docker compose start candywatch</code> for Compose or <code>docker start candywatch</code> for a standalone container.</p>
+        <p lang="zh"><b>2. 启动服务。</b>确认备份完整后，Compose 用户执行 <code>docker compose start candywatch</code>，独立容器用户执行 <code>docker start candywatch</code>。</p>
+        <p lang="en"><b>Restore:</b> Keep an off-host copy. Stop the service before restoring the entire data directory and its matching key. Ensure <code>10001:10001</code> can write to <code>/data</code> in Docker. Avoid <code>docker compose down -v</code>: it deletes the volume.</p>
+        <p lang="zh"><b>恢复数据：</b>另存一份异机备份。停服后恢复完整数据目录和配套密钥。确保容器用户 <code>10001:10001</code> 对 <code>/data</code> 可写。不要执行 <code>docker compose down -v</code>，它会删除数据卷。</p>
         <p data-zh="在数据管理中检查数据库大小。定时备份与原始记录清理默认关闭。开启清理须至少保留 90 天；小时与日汇总不能恢复逐次回答。">Check database size in storage management. Scheduled backups and raw-record pruning start disabled. Pruning requires at least 90 days of retention; hourly and daily summaries cannot recover individual replies.</p>
       </section>
       <section id="troubleshooting">

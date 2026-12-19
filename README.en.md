@@ -55,7 +55,6 @@ A separate check on A succeeded when we switched to streaming. Our first questio
 
 ## Quick start
 
-> **Upgrading from v1.0.0?** The public board replaces the old viewer. Remove `-viewer-listen`, `CANDY_VIEWER_PASSWORD` and the viewer proxy before restarting. [Migration guide](CHANGELOG.md#migration)
 
 For a new installation with Git, OpenSSL, a POSIX shell and Docker Compose v2+:
 
@@ -93,7 +92,7 @@ Supports **OpenAI Chat Completions, Responses, Anthropic Messages and Gemini**, 
 
 ### Share a public dashboard
 
-With **v1.0.1**, your team can filter routes by model and provider on a separate status page. Choose a time window from one hour to 30 days. The timeline adapts to the actual check interval.
+Your team can filter routes by model and provider on a separate status page. Choose a time window from one hour to 30 days. The timeline adapts to the actual check interval.
 
 1. Set a separate listener with `-public-listen` and proxy `/` to it. Keep the admin listener on loopback.
 2. In **Public sharing**, select routes and fields. Arrange the summary, route status, rankings, events and methodology.

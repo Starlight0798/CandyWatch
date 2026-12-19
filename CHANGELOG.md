@@ -8,13 +8,6 @@
 - Arrange the summary, route timelines, rankings, events and methodology. Preview the layout and choose which fields visitors see.
 - Timelines adapt to the sampling interval and available history. Blank aliases now use the visible provider and group names.
 - Keep same-origin HTTP authentication when opening the admin console behind a reverse proxy.
-- Remove the pricing source field while retaining model prices and historical charges.
-
-### Migration
-
-**原只读入口已移除。** 使用过只读页的实例，请在重启前删除 `-viewer-listen`、`CANDY_VIEWER_PASSWORD` 和旧反向代理规则。保留原有 `.env`，分别备份数据库与 `CANDY_KEY`。分享线路时配置 `-public-listen`，再到「公开分享」选择线路并启用。[部署手册](GUIDE.zh-CN.md)
-
-**The old viewer has been removed.** Before restarting, remove `-viewer-listen`, `CANDY_VIEWER_PASSWORD` and the viewer proxy if configured. Keep your `.env` and back up the database and `CANDY_KEY` separately. To share routes, configure `-public-listen` and enable selected routes under **Public sharing**.
 
 ## v1.0.0 — 2026-12-19
 
