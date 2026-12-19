@@ -1,15 +1,19 @@
-<p align="center"><img src="docs/assets/hero.svg" width="100%" alt="CandyWatch · LLM quality monitoring. With 9 peach stars the minimum draw is 20. With 14 it is 23."></p>
+<p align="center"><img src="docs/assets/hero.svg" width="100%" alt="CandyWatch · Did your AI get dumber today? With 9 peach stars the minimum draw is 20. With 14 it is 23."></p>
 
 <p align="center">
   <strong><a href="#quick-start">Quick start →</a></strong> &nbsp; · &nbsp;
   <a href="https://starlight0798.github.io/CandyWatch/demo/">Try the demo</a> &nbsp; · &nbsp;
   <a href="site/assets/tour.mp4">21s tour</a> &nbsp; · &nbsp;
-  <a href="README.zh-CN.md">简体中文</a>
+  <a href="README.zh-CN.md" lang="zh-CN">你的 AI，今天降智了吗？（中文）</a>
 </p>
 
-**CandyWatch** is a self-hosted LLM API monitor. Each round, it generates a **Candy V2** reasoning puzzle, independently verifies the answer and sends the same puzzle to all participating routes. Compare accuracy, latency and cost per correct answer. **One call per monitor. Local grading. No judge model.**
+> **Two HTTP 200s. One wrong answer.** Add five peach stars to the bag above and the minimum draw jumps from `20` to `23`. If the model answers `20` both times, an uptime check stays green. CandyWatch flags the second answer.
 
-> **Two HTTP 200s. One wrong answer.** Add five peach stars to the bag above and the minimum draw jumps from `20` to `23`. A route that answers `20` twice passes the first check and fails the second.
+**CandyWatch** is a self-hosted monitor for **LLM quality degradation**. Suspect your API provider switched models? Run the same model ID through different providers or proxies to see **when one route started missing questions the others still got right**.
+
+- **Schedule checks.** Every two minutes, for example, generate a fresh Candy V2 reasoning puzzle and send it to every route due that round.
+- **Grade locally.** An independent solver verifies the answer. Track wrong answers, format errors and failed requests separately. One call per monitor per round, no judge model.
+- **Get alerted.** Set failure thresholds and receive recovery notifications. Open the timeline to review the puzzle, reply, latency and cost for each check.
 
 <details>
 <summary><strong>Why do five extra candies change the winning strategy?</strong></summary>
@@ -32,7 +36,7 @@ Pick how many round and star candies to draw without replacement **before** you 
 
 <p align="center"><em>Simulated data</em> &nbsp; · &nbsp; <a href="site/assets/dashboard.webp">Overview</a> · <a href="site/assets/compare.webp">Compare</a> · <a href="site/assets/billing.webp">Billing</a> · <a href="site/assets/mobile.webp">Mobile</a></p>
 
-## Eight right answers. Seven failed requests.
+## Model degradation or an API issue? A real example
 
 In five rounds across three routes requesting the same model, **every gradable response passed**. Only **8 of 15 requests** produced one.
 
@@ -73,11 +77,13 @@ python3 -m http.server 8081 --bind 127.0.0.1 --directory site
 
 Choose **Simulate incident**, inspect **Alerts & delivery**, then simulate recovery. The static demo uses fictional routes and 30 days of generated data. It has no connection to your installation.
 
-## What changed on my route?
+## What if I suspect a model swap?
+
+Match the model ID, reasoning effort and request mode, then compare several shared rounds. **A sustained drop in accuracy is worth investigating. This puzzle alone can’t identify the model behind an API.**
 
 | Question | Where to look |
 | --- | --- |
-| Was the answer wrong, badly formatted, incomplete or missing? | Inspect individual checks on the timeline. Track strict pass rate separately from availability. |
+| Was the answer wrong, badly formatted, incomplete or missing? | Open individual checks on the timeline. Compare strict pass rate with availability. |
 | Is only one provider affected? | Compare shared rounds, then inspect latency, first token time and output speed. Keep model settings and request modes aligned. |
 | Why did the bill jump? | Check input drift, cache reads, pricing coverage and cost per correct answer. Missing usage stays unknown. |
 | Can I catch the next incident? | Send failure and recovery alerts to DingTalk, Telegram, Bark or a webhook. Use a separate read-only listener on mobile. |
