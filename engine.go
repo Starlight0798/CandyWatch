@@ -207,6 +207,7 @@ func (p *Progress) observe(m Monitor, status string) []string {
 type App struct {
 	sync.Mutex
 	store    *Store
+	board    boardState
 	cfg      Config
 	states   map[string]*State
 	client   *http.Client
@@ -228,6 +229,9 @@ func newApp(s *Store) (*App, error) {
 		return nil, err
 	}
 	a := &App{cfg: c, store: s, states: map[string]*State{}, client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	if err := a.loadBoard(); err != nil {
+		return nil, err
+	}
 	a.sending = make(map[string]bool)
 	a.bots = make(map[string]botSession)
 	a.reported = make(map[string]string)
@@ -380,6 +384,7 @@ func (a *App) update(c Config) error {
 			}
 		}
 	}
+	sharing := a.board.settings.prune(a.cfg, c)
 	err := a.store.transaction(func(tx *sql.Tx) error {
 		if err := recordChanges(tx, a.cfg, c, now); err != nil {
 			return err
@@ -407,13 +412,14 @@ func (a *App) update(c Config) error {
 				return err
 			}
 		}
-		return nil
+		return a.store.saveBoard(tx, sharing)
 	})
 	if err != nil {
 		return err
 	}
 	a.stopChangedBots(c)
 	a.cfg = c
+	a.publishBoard(sharing)
 	a.states = states
 	a.retired = retired
 	return nil
@@ -740,7 +746,7 @@ func (a *App) execute(j job, conn Connection, pricing *Pricing) {
 	r := Run{
 		Result: result, At: start.Unix(), Round: round, Monitor: m.ID, Name: m.Name,
 		Model: m.Model, Provider: conn.Provider + " / " + conn.Name, Effort: m.Effort,
-		GroupID: conn.ID,
+		GroupID:  conn.ID,
 		Protocol: cfg.Protocol, Stream: cfg.Stream, MS: elapsed.Milliseconds(),
 	}
 	if r.Status == "ok" {

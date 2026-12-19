@@ -475,7 +475,7 @@ export function Incidents({ config, from, to, refresh }: Props) {
     days: String(days),
   });
   if (monitor) params.set("monitor", monitor);
-  const url = `/api/incidents?${params}`;
+  const url = `./api/incidents?${params}`;
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;

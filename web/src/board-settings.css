@@ -1,0 +1,207 @@
+.bs-root,
+.bs-root fieldset,
+.bs-card,
+.bs-field,
+.bs-flags,
+.bs-pair,
+.bs-monitor,
+.bs-modes {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+.bs-root fieldset {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.bs-wide {
+  grid-column: 1 / -1;
+}
+.bs-card {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.bs-card p {
+  margin: 0;
+}
+.bs-note,
+.bs-fragment {
+  background: var(--hover);
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.bs-note p {
+  margin-top: 4px;
+}
+.bs-warning {
+  color: var(--warning);
+}
+.bs-check,
+.bs-modes label,
+.bs-buttons {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  font-size: 13px;
+}
+.bs-root label {
+  cursor: pointer;
+}
+.bs-root input:is([type="checkbox"], [type="radio"]) {
+  accent-color: var(--solid);
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+}
+.bs-modes,
+.bs-flags {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+  gap: 8px;
+}
+.bs-flags {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
+}
+.bs-flags label,
+.bs-modes label {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.bs-modes label {
+  justify-content: center;
+}
+.bs-flags label:hover,
+.bs-modes label:hover {
+  background: var(--hover);
+}
+.bs-flags label:has(:checked),
+.bs-modes label:has(:checked),
+.bs-fragment {
+  background: color-mix(in srgb, var(--accent) 6%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+}
+.bs-flags label:has(:disabled) {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.bs-field {
+  font-size: 13px;
+  gap: 5px;
+}
+.bs-field :is(input, select, textarea) {
+  width: 100%;
+  min-height: 40px;
+}
+.bs-root :is(input, select, textarea, button, a) {
+  scroll-margin-block: 110px 180px;
+}
+.bs-field textarea {
+  resize: vertical;
+}
+.bs-field :user-invalid {
+  border-color: var(--bad);
+}
+.bs-pair,
+.bs-monitor {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.bs-monitor {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  align-items: center;
+}
+.bs-monitor > small {
+  justify-self: end;
+}
+.bs-monitor .bs-check {
+  gap: 12px;
+}
+.bs-monitor strong {
+  font-size: 14px;
+}
+.bs-monitor small,
+.bs-bar small {
+  display: block;
+  margin-top: 3px;
+}
+.bs-visible,
+.bs-buttons a {
+  color: var(--accent);
+}
+.bs-fragment code {
+  display: block;
+  background: var(--card);
+  padding: 10px;
+  border-radius: 8px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.bs-bar.panel {
+  position: sticky;
+  bottom: 12px;
+  z-index: 1;
+  padding-block: 12px;
+  box-shadow: 0 4px 20px #0001;
+}
+.bs-buttons {
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.bs-buttons a {
+  padding-block: 10px;
+  text-underline-offset: 3px;
+}
+.bs-root button {
+  min-height: 40px;
+}
+@media (max-width: 1120px) {
+  .bs-root fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .bs-monitor {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .bs-monitor .bs-field {
+    grid-column: 1 / -1;
+  }
+  .bs-field :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  .bs-modes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .bs-modes label {
+    flex-direction: column;
+    text-align: center;
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .bs-flags {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bs-buttons {
+    width: 100%;
+    justify-content: end;
+  }
+  .bs-root :is(button, .bs-check, .bs-modes label) {
+    min-height: 44px;
+  }
+  .bs-bar.panel {
+    bottom: 0;
+    padding-bottom: max(15px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 550px) {
+  .bs-bar.panel {
+    position: static;
+  }
+}

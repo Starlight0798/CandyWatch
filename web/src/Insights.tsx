@@ -827,7 +827,7 @@ export function Insights({ config, from, to, refresh, currency }: Props) {
   );
   const [error, setError] = useState(""),
     [group, setGroup] = useState("");
-  const url = `/api/insights?from=${from}&to=${to}&currency=${currency}`;
+  const url = `./api/insights?from=${from}&to=${to}&currency=${currency}`;
   useEffect(() => {
     const controller = new AbortController();
     setError("");

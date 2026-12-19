@@ -1,0 +1,660 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, CheckCircle2,
+  ChevronLeft, ChevronRight, Clock, History, Languages, LockKeyhole,
+  LogOut, Moon, RefreshCw, Sun, Target, Trophy, X,
+} from "lucide-react";
+import { changeLanguage, english, t } from "./i18n";
+import candyMark from "./candy.svg";
+import "./style.css";
+import "./board.css";
+
+type Config = {
+  mode: "open" | "password" | "link";
+  days: number;
+  timeline: boolean;
+  details: boolean;
+  ranking: boolean;
+  events: boolean;
+  revision: string;
+};
+type Point = {
+  at: number;
+  slot: number;
+  status: "ok" | "format" | "wrong" | "error";
+  ms: number;
+  input?: number;
+  output?: number;
+};
+type Counts = { total: number; valid: number; correct: number };
+type Route = Counts & {
+  name: string;
+  provider: string;
+  group: string;
+  model: string;
+  enabled: boolean;
+  status: "paused" | "unknown" | "normal" | "wrong" | "quality" | "down" | "drift";
+  avgMs: number | null;
+  multiplier?: number;
+  price?: { input: number; output: number };
+  points: Point[];
+};
+type Data = {
+  updated: number;
+  title: string;
+  description: string;
+  hours: number;
+  days: number;
+  minSamples: number;
+  routes: Route[];
+  events: { at: number; route: number; kind: "down" | "quality" | "recovered" | "drift" }[];
+};
+type Detail = { question: string; expected: string; answer: string };
+type View =
+  | { state: "loading" | "disabled" | "error" }
+  | { state: "login"; rejected: boolean }
+  | { state: "ready"; config: Config; data: Data };
+type Selection = { index: number; at: number; slot: number };
+const checkKey = (p: Point) => `${p.at}:${p.slot}`;
+
+const day = 24;
+const refreshMs = 60_000;
+const ranges = [1, day, 7 * day, 30 * day];
+const locale = english ? "en-US" : "zh-CN";
+const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format;
+const dateTime = new Intl.DateTimeFormat(locale, {
+  month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+const stamp = (at: number) => dateTime.format(at * 1000);
+const latency = (ms: number | null) => ms === null ? "—" : `${number(ms)} ms`;
+const percent = (ratio: number | null) => ratio === null ? "—" : `${number(100 * ratio)}%`;
+const accuracy = (r: Counts) => r.valid ? r.correct / r.valid : null;
+const availability = (r: Counts) => r.total ? r.valid / r.total : null;
+const labels = {
+  accuracy: t("正确率", "Accuracy"), availability: t("可用率", "Availability"),
+  speed: t("平均耗时", "Avg latency"), route: t("线路", "Route"),
+  valid: t("有效样本", "Valid samples"), loading: t("正在加载…", "Loading…"),
+  close: t("关闭", "Close"), refresh: t("立即刷新", "Refresh now"),
+};
+const states = {
+  paused: t("已暂停", "Paused"), unknown: t("待检测", "Unknown"),
+  normal: t("正常", "Healthy"), wrong: t("答错", "Incorrect"),
+  quality: t("质量下降", "Quality drop"), down: t("不可用", "Unavailable"),
+  drift: t("漂移", "Drift"), recovered: t("已恢复", "Recovered"),
+  ok: t("正确", "Correct"), format: t("格式错误", "Format error"), error: t("请求失败", "Failed"),
+};
+const severity: Point["status"][] = ["ok", "format", "wrong", "error"];
+
+async function request(url: string, signal: AbortSignal, post?: { code?: string }) {
+  const res = await fetch(url, {
+    signal, cache: "no-store", redirect: "error", method: post ? "POST" : "GET",
+    headers: { "X-CandyWatch": "1", ...(post?.code !== undefined && { "Content-Type": "application/json" }) },
+    body: post?.code !== undefined ? JSON.stringify(post) : undefined,
+  });
+  if (!res.ok) throw res;
+  return res;
+}
+
+function failure(error: unknown, rejected = false): View {
+  if (error instanceof Response) {
+    if (error.status === 401) return { state: "login", rejected };
+    if (error.status === 404) return { state: "disabled" };
+  }
+  return { state: "error" };
+}
+
+export default function Board({ preview }: { preview: boolean }) {
+  const base = preview ? "/api/board/preview" : "/api/board";
+  return <PublicPage key={base} base={base} preview={preview} />;
+}
+
+function PublicPage({ base, preview }: { base: string; preview: boolean }) {
+  const [dark, setDark] = useState(localStorage.theme === "dark");
+  const [view, setView] = useState<View>({ state: "loading" });
+  const [busy, setBusy] = useState(false);
+  const [auto, setAuto] = useState(true);
+  const active = useRef<AbortController | null>(null);
+  const hours = view.state === "ready" ? view.data.hours : day;
+  const themeLabel = dark ? t("浅色主题", "Light theme") : t("深色主题", "Dark theme");
+  const logout = t("退出登录", "Sign out");
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
+
+  const load = useCallback(async (range: number, action?: { code: string } | "logout") => {
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
+    setBusy(true);
+    if (action) setView({ state: "loading" });
+    try {
+      if (action === "logout") {
+        await request("/api/board/logout", signal, {});
+        if (!signal.aborted) setView({ state: "login", rejected: false });
+        return;
+      }
+      if (action) await request(`${base}/login`, signal, action);
+      // A revision change invalidates both the visible data and its route indices.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const config: Config = await (await request(base, signal)).json();
+          const allowed = ranges.filter((h) => h <= config.days * day);
+          if (!allowed.length) throw new Error("Invalid board retention");
+          const selected = Math.min(range, Math.max(...allowed));
+          const query = new URLSearchParams({ hours: String(selected), revision: config.revision });
+          const data: Data = await (await request(`${base}/data?${query}`, signal)).json();
+          if (!signal.aborted) setView({ state: "ready", config, data });
+          return;
+        } catch (error) {
+          if (signal.aborted || attempt || !(error instanceof Response && error.status === 409)) throw error;
+          setView({ state: "loading" });
+        }
+      }
+    } catch (error) {
+      if (!signal.aborted) setView(failure(error, !!action && action !== "logout"));
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  }, [base]);
+
+  useEffect(() => {
+    function open() {
+      if (!location.hash.startsWith("#share=")) return void load(day);
+      const hash = location.hash;
+      history.replaceState(history.state, "", location.pathname + location.search);
+      void load(day, { code: new URLSearchParams(hash.slice(1)).get("share")! });
+    }
+    // Consume a one-use fragment only after React's mount cleanup has settled.
+    const initial = window.setTimeout(open, 0);
+    window.addEventListener("hashchange", open);
+    return () => {
+      clearTimeout(initial);
+      window.removeEventListener("hashchange", open);
+      active.current?.abort();
+    };
+  }, [load]);
+
+  useEffect(() => {
+    if (!auto || busy || view.state !== "ready") return;
+    const timer = window.setTimeout(() => void load(hours), refreshMs);
+    return () => clearTimeout(timer);
+  }, [auto, busy, hours, load, view]);
+
+  const detailError = useCallback((error: unknown) => {
+    active.current?.abort();
+    if (error instanceof Response && (error.status === 409 || error.status === 404)) {
+      setView({ state: "loading" });
+      void load(hours);
+    } else {
+      setBusy(false);
+      setView(failure(error));
+    }
+  }, [hours, load]);
+
+  return (
+    <div className="board">
+      <header className="bd-bar">
+        <div className="bd-wrap bd-between">
+          <strong className="brand"><img src={candyMark} alt="" width="36" height="36" />CandyWatch</strong>
+          <div className="bd-actions">
+            <button onClick={changeLanguage} aria-label={t("切换到英语", "Switch to Chinese")}>
+              <Languages size={17} /><span>{english ? "中文" : "English"}</span>
+            </button>
+            <button title={themeLabel} aria-label={themeLabel} onClick={() => {
+              localStorage.theme = dark ? "light" : "dark";
+              setDark(!dark);
+            }}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
+            {!preview && view.state === "ready" && view.config.mode !== "open" && (
+              <button title={logout} aria-label={logout} onClick={() => void load(day, "logout")}><LogOut size={17} /></button>
+            )}
+          </div>
+        </div>
+      </header>
+      <div className="bd-wrap bd-body" role="main" aria-busy={busy}>
+        {preview && <div className="bd-preview">{t("预览模式", "Preview mode")}</div>}
+        {view.state === "ready" ? (
+          <Dashboard key={view.config.revision} base={base} data={view.data} config={view.config}
+            busy={busy} auto={auto} setAuto={setAuto} load={load} detailError={detailError} />
+        ) : (
+          <div className="bd-gate bd-panel">
+            {view.state === "login" ? (
+              <form onSubmit={(e) => {
+                e.preventDefault();
+                const code = new FormData(e.currentTarget).get("code");
+                if (typeof code !== "string") throw new Error("Missing access code");
+                void load(day, { code });
+              }}>
+                <LockKeyhole size={26} />
+                <h1>{t("访问状态页", "Access the status page")}</h1>
+                <label htmlFor="bd-code">{t("访问码", "Access code")}</label>
+                <input id="bd-code" name="code" required type="password" autoComplete="off" autoFocus />
+                {view.rejected && <p role="alert">{t("访问码无效或已过期", "Invalid or expired access code")}</p>}
+                <button className="primary">{t("查看状态", "View status")}</button>
+              </form>
+            ) : view.state === "loading" ? <p role="status">{labels.loading}</p> : (
+              <>
+                <h1 role="alert">{view.state === "disabled" ? t("状态页未开放", "Status page disabled") : t("无法加载状态页", "Could not load the status page")}</h1>
+                <button onClick={() => void load(day)}><RefreshCw size={15} />{t("重试", "Retry")}</button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      <footer className="bd-wrap bd-between">
+        <span>{t("由 CandyWatch 提供支持", "Powered by CandyWatch")}</span>
+        <a href="https://github.com/Starlight0798/CandyWatch" target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={14} /></a>
+      </footer>
+    </div>
+  );
+}
+
+// Equal time slots keep checks aligned across routes, including gaps in coverage.
+function slotCount() {
+  return window.innerWidth <= 700 ? 12 : window.innerWidth <= 1100 ? 24 : 36;
+}
+type Row = { route: Route; index: number; bins: Point[][] };
+function rowsFor(data: Data, timeline: boolean, slots: number): Row[] {
+  const duration = data.hours * 3600;
+  return data.routes.map((route, index) => {
+    const bins = Array.from({ length: slots }, (): Point[] => []);
+    if (timeline) {
+      for (const point of route.points) {
+        const slot = slots - Math.ceil((data.updated - point.at) * slots / duration);
+        bins[Math.max(0, Math.min(slots - 1, slot))].push(point);
+      }
+    }
+    return { route, index, bins };
+  });
+}
+
+function Trend({ values }: { values: (number | null)[] }) {
+  const points = values.flatMap((v, i) => v === null ? [] : [{ x: i * 4 + 2, y: 33 - v * 30 }]);
+  if (!points.length) return null;
+  return (
+    <svg className="bd-trend" viewBox={`0 0 ${values.length * 4} 36`} preserveAspectRatio="none" aria-hidden="true">
+      <path d={points.map(({ x, y }, i) => `${i && points[i - 1].x === x - 4 ? "L" : "M"}${x} ${y}`).join(" ")} />
+      {points.map(({ x, y }) => <circle key={x} cx={x} cy={y} r="1.15" />)}
+    </svg>
+  );
+}
+
+function Summary({ rows, timeline }: { rows: Row[]; timeline: boolean }) {
+  const totals = { total: 0, correct: 0, valid: 0 };
+  const history = Array.from({ length: rows.length ? rows[0].bins.length : 0 }, () => ({ total: 0, correct: 0, valid: 0 }));
+  let healthy = 0, enabled = 0;
+  for (const { route, bins } of rows) {
+    if (route.enabled) enabled++;
+    if (route.status === "normal") healthy++;
+    totals.total += route.total;
+    totals.valid += route.valid;
+    totals.correct += route.correct;
+    if (timeline) bins.forEach((bin, i) => {
+      for (const p of bin) {
+        history[i].total++;
+        if (p.status !== "error") history[i].valid++;
+        if (p.status === "ok") history[i].correct++;
+      }
+    });
+  }
+  const peak = Math.max(...history.map((h) => h.total));
+  return (
+    <div className="bd-summary">
+      <div className="bd-panel" data-tone="normal">
+        <span><CheckCircle2 />{t("正常线路", "Healthy routes")}</span>
+        <strong>{healthy} <small>/ {enabled}</small></strong>
+        <small>{t("已暂停", "Paused")} · {rows.length - enabled}</small>
+        {timeline && <div className="bd-health bd-trend" aria-hidden="true">
+          {rows.map(({ route, index }) => <i key={index} data-tone={route.status} />)}
+        </div>}
+      </div>
+      <div className="bd-panel" data-tone="accuracy">
+        <span><Target />{labels.accuracy}</span>
+        <strong>{percent(accuracy(totals))}</strong>
+        <small>{number(totals.correct)} / {number(totals.valid)}</small>
+        {timeline && <Trend values={history.map(accuracy)} />}
+      </div>
+      <div className="bd-panel" data-tone="availability">
+        <span><Activity />{labels.availability}</span>
+        <strong>{percent(availability(totals))}</strong>
+        <small>{number(totals.valid)} / {number(totals.total)}</small>
+        {timeline && <Trend values={history.map(availability)} />}
+      </div>
+      <div className="bd-panel" data-tone="checks">
+        <span><Clock />{t("检测次数", "Checks")}</span>
+        <strong>{number(totals.total)}</strong>
+        <small>{labels.valid} · {number(totals.valid)}</small>
+        {timeline && peak > 0 && <Trend values={history.map((h) => h.total / peak)} />}
+      </div>
+    </div>
+  );
+}
+
+function Identity({ route, rates }: { route: Route; rates?: boolean }) {
+  const { multiplier, price } = route;
+  return (
+    <div className="bd-identity">
+      <strong>{route.name}</strong>
+      <small>{[route.provider, route.group, route.model].filter(Boolean).join(" · ")}</small>
+      {rates && (multiplier !== undefined || price !== undefined) && (
+        <small>
+          {multiplier !== undefined && `${t("分组倍率", "Group rate")} ${multiplier}×`}
+          {multiplier !== undefined && price !== undefined && " · "}
+          {price !== undefined && t(`输入 $${price.input} / 输出 $${price.output}（每百万词元）`, `In $${price.input} / out $${price.output} per 1M tokens`)}
+        </small>
+      )}
+    </div>
+  );
+}
+
+function Badge({ status }: { status: keyof typeof states }) {
+  return <span className="bd-badge" data-tone={status}>{states[status]}</span>;
+}
+
+function Timeline({ row, select }: { row: Row; select: (point: Selection) => void }) {
+  const [active, setActive] = useState<number | null>(null);
+  const { bins, index, route } = row;
+  const last = bins.map((bin) => bin.length > 0).lastIndexOf(true);
+  if (last < 0) return <p className="bd-blank">{t("此时段暂无检测", "No checks in this window")}</p>;
+  const describe = (point: Point, count: number) =>
+    `${stamp(point.at)} · ${states[point.status]} · ${latency(point.ms)}${count > 1 ? t(`（共 ${count} 次）`, ` (${count} checks)`) : ""}`;
+  return (
+    <div className="bd-track" role="group" aria-label={`${route.name} · ${t("检测历史", "Check history")}`}>
+      {bins.map((bin, i) => {
+        if (!bin.length) return <i key={i} />;
+        const point = bin.reduce((a, b) => severity.indexOf(a.status) > severity.indexOf(b.status) ? a : b);
+        const text = describe(point, bin.length);
+        const offset = 100 * i / (bins.length - 1);
+        return (
+          <button key={i} data-tone={point.status} aria-label={text} aria-haspopup="dialog"
+            tabIndex={i === last ? 0 : -1}
+            onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)}
+            onFocus={() => setActive(i)} onBlur={() => setActive(null)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setActive(null);
+              if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+              e.preventDefault();
+              const step = e.key === "ArrowLeft" ? -1 : 1;
+              let next = i + step;
+              while (bins[next]?.length === 0) next += step;
+              (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+            }}
+            onClick={() => { setActive(null); select({ index, at: point.at, slot: point.slot }); }}>
+            {active === i && <span aria-hidden="true" style={{ left: `${offset}%`, transform: `translateX(-${offset}%)` }}>{text}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+type DashboardProps = {
+  base: string;
+  config: Config;
+  data: Data;
+  auto: boolean;
+  busy: boolean;
+  setAuto: (enabled: boolean) => void;
+  load: (hours: number) => void;
+  detailError: (error: unknown) => void;
+};
+
+function Dashboard({ base, config, data, auto, busy, setAuto, load, detailError }: DashboardProps) {
+  const [model, setModel] = useState("");
+  const [provider, setProvider] = useState("");
+  const [selection, select] = useState<Selection | null>(null);
+  const [slots, setSlots] = useState(slotCount);
+  useEffect(() => {
+    const resize = () => setSlots(slotCount());
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const rows = useMemo(() => rowsFor(data, config.timeline, slots), [data, config.timeline, slots]);
+  const visible = rows.filter(({ route }) => (!model || route.model === model) && (!provider || route.provider === provider));
+  const options = (field: "provider" | "model") =>
+    [...new Set(data.routes.map((route) => route[field]))].filter(Boolean).sort().map((name) => <option key={name}>{name}</option>);
+  const models = options("model"), providers = options("provider");
+  const start = data.updated - data.hours * 3600;
+  const autoLabel = t("每分钟自动刷新", "Auto-refresh every minute");
+  return (
+    <>
+      <div className="bd-hero bd-between">
+        <div>
+          <h1>{data.title}</h1>
+          {data.description && <p>{data.description}</p>}
+        </div>
+        <div className="bd-refresh">
+          <div className="bd-actions">
+            <button role="switch" aria-checked={auto} aria-label={autoLabel} title={autoLabel} onClick={() => setAuto(!auto)}>
+              <i />{t("自动刷新", "Auto-refresh")} · 1{t("分钟", "m")}
+            </button>
+            <button aria-label={labels.refresh} title={labels.refresh} disabled={busy} onClick={() => load(data.hours)}>
+              <RefreshCw className={busy ? "bd-spin" : ""} size={15} />
+            </button>
+          </div>
+          <small>{t("更新于", "Updated")} {stamp(data.updated)}</small>
+        </div>
+      </div>
+      <div className="bd-filters bd-between">
+        <div className="bd-actions">
+          {models.length > 0 && <select aria-label={t("模型", "Model")} value={model} onChange={(e) => setModel(e.target.value)}>
+            <option value="">{t("全部模型", "All models")}</option>{models}
+          </select>}
+          {providers.length > 0 && <select aria-label={t("服务商", "Provider")} value={provider} onChange={(e) => setProvider(e.target.value)}>
+            <option value="">{t("全部服务商", "All providers")}</option>{providers}
+          </select>}
+        </div>
+        <div className="bd-ranges" role="group" aria-label={t("时间范围", "Time range")}>
+          {ranges.filter((h) => h <= config.days * day).map((h) => (
+            <button key={h} aria-pressed={h === data.hours} onClick={() => load(h)}>
+              {h <= day ? `${h}${t("小时", "h")}` : `${h / day}${t("天", "d")}`}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Summary rows={visible} timeline={config.timeline} />
+      <section className="bd-panel">
+        <div className="bd-heading bd-between">
+          <h2><Activity />{t("线路状态", "Route status")} <small>{visible.length}</small></h2>
+          {config.timeline && <div className="bd-legend">{severity.map((s) => <Badge key={s} status={s} />)}</div>}
+        </div>
+        {config.timeline && <div className="bd-axis bd-between"><span>{stamp(start)}</span><span>{stamp(data.updated)}</span></div>}
+        {visible.length === 0 && <p className="bd-empty">{t("没有匹配的线路", "No matching routes")}</p>}
+        {visible.map((row) => {
+          const r = row.route;
+          return (
+            <div className="bd-row" key={row.index}>
+              <div className="bd-between">
+                <div className="bd-name"><Identity route={r} rates /><Badge status={r.status} /></div>
+                <div className="bd-stats">
+                  <span>{labels.accuracy}<b>{percent(accuracy(r))}</b></span>
+                  <span>{labels.availability}<b>{percent(availability(r))}</b></span>
+                  <span>{labels.speed}<b>{latency(r.avgMs)}</b></span>
+                </div>
+              </div>
+              {config.timeline && <Timeline row={row} select={select} />}
+            </div>
+          );
+        })}
+        {config.timeline && <p className="bd-note">{t("每格显示该时段最严重的结果，灰色表示无检测。点击色块查看各次检测，或用左右方向键选择。", "Each block shows the worst result in its interval. Gray means no checks. Select a block to explore checks, or use the arrow keys.")}</p>}
+      </section>
+      {config.ranking && <Ranking rows={visible} min={data.minSamples} />}
+      {config.events && <Events key={JSON.stringify([model, provider, data.hours])} data={data} rows={visible} />}
+      <Method config={config} />
+      {config.timeline && selection && (
+        <Drawer bins={rows[selection.index].bins} base={base} data={data} config={config} selection={selection} select={select} detailError={detailError} />
+      )}
+    </>
+  );
+}
+
+const metrics = { accuracy, availability, speed: (r: Route) => r.avgMs };
+type Metric = keyof typeof metrics;
+const columns = Object.keys(metrics) as Metric[];
+
+function Ranking({ rows, min }: { rows: Row[]; min: number }) {
+  const [sort, setSort] = useState<{ key: Metric; asc: boolean }>({ key: "accuracy", asc: false });
+  const ranked = rows.filter(({ route }) => route.valid >= min).sort((a, b) => {
+    const left = metrics[sort.key](a.route), right = metrics[sort.key](b.route);
+    if (left === null || right === null) return Number(left === null) - Number(right === null);
+    return sort.asc ? left - right : right - left;
+  });
+  return (
+    <section className="bd-panel">
+      <div className="bd-heading bd-between">
+        <h2><Trophy />{t("线路排行", "Leaderboard")}</h2>
+        <small>{t(`至少 ${min} 次有效检测`, `Minimum ${min} valid samples`)}</small>
+      </div>
+      {!ranked.length ? <p className="bd-empty">{t("暂无达到样本门槛的线路", "No routes meet the sample threshold")}</p> : (
+        <div className="bd-scroll">
+          <table aria-label={t("线路排行", "Leaderboard")}>
+            <thead><tr>
+              <th>#</th><th>{labels.route}</th><th>{labels.valid}</th>
+              {columns.map((key) => (
+                <th key={key} aria-sort={sort.key === key ? (sort.asc ? "ascending" : "descending") : "none"}>
+                  <button onClick={() => setSort({ key, asc: key === sort.key ? !sort.asc : key === "speed" })}>
+                    {labels[key]}
+                    {(sort.key === key ? sort.asc : key === "speed") ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
+                  </button>
+                </th>
+              ))}
+            </tr></thead>
+            <tbody>{ranked.map(({ route, index }, rank) => (
+              <tr key={index}>
+                <td>{rank + 1}</td><td><Identity route={route} /></td><td>{number(route.valid)}</td>
+                {columns.map((key) => (
+                  <td key={key} className={sort.key === key ? "bd-sorted" : undefined}>
+                    {key === "speed" ? latency(route.avgMs) : percent(metrics[key](route))}
+                  </td>
+                ))}
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const eventPage = 8;
+function Events({ data, rows }: { data: Data; rows: Row[] }) {
+  const [limit, setLimit] = useState(eventPage);
+  const indices = new Set(rows.map((r) => r.index));
+  const events = data.events.filter((event) => indices.has(event.route));
+  return (
+    <section className="bd-panel">
+      <div className="bd-heading"><h2><History />{t("状态事件", "Status events")} <small>{events.length}</small></h2></div>
+      {!events.length && <p className="bd-empty">{t("此时段暂无事件", "No events in this window")}</p>}
+      {events.slice(0, limit).map(({ at, route, kind }, i) => (
+        <div className="bd-event" key={i}>
+          <Badge status={kind} />
+          <Identity route={data.routes[route]} />
+          <time dateTime={new Date(at * 1000).toISOString()}>{stamp(at)}</time>
+        </div>
+      ))}
+      {events.length > limit && <div className="bd-note">
+        <button onClick={() => setLimit(limit + eventPage)}>{t("加载更多", "Show more")}</button>
+      </div>}
+    </section>
+  );
+}
+
+function Method({ config }: { config: Config }) {
+  return (
+    <details className="bd-panel bd-method">
+      <summary><BookOpen size={17} />{t("统计方法与局限", "Method & limitations")}<ChevronRight size={16} /></summary>
+      <p>{t("当前状态取自监控服务，正常线路数以启用线路为基数。历史指标按所选时段和筛选条件汇总每次检测，含现已暂停线路的历史样本。", "Current states come from the monitor. Healthy routes are counted against enabled routes. Historical metrics pool individual checks in the selected window and filters, including earlier checks on paused routes.")}</p>
+      <p>{t("可用率 = 有效检测 / 全部检测。正确率 = 正确 / 有效检测。答错和格式错误计为有效但不正确，请求失败计入总数。平均耗时越短越快。无数据时显示 —。", "Availability = valid checks / all checks. Accuracy = correct / valid checks. Wrong answers and format errors are valid but not correct. Failed requests count toward the total. Lower average latency is faster. A dash means no measurement.")}</p>
+      {config.timeline && <p>{t("趋势和时间轴按等长时段展示。时间轴依次优先显示请求失败、答错、格式错误、正确。同轮对比只展示同一轮收到同一道题的线路。", "Trends and timelines use equal intervals. Blocks prioritize failed requests, then wrong answers, format errors and correct answers. Comparisons only include routes given the same puzzle in the same round.")}</p>}
+      <p>{t("时间为浏览器本地时间。定时抽样可能遗漏短暂故障；题目、网络和样本量会影响结果，数据仅反映探测表现，不能作为服务承诺或模型身份凭证。", "Times are local to your browser. Periodic checks can miss brief outages. Questions, network conditions and sample size affect results. These measurements do not establish an SLA or verify model identity.")}</p>
+    </details>
+  );
+}
+
+type DrawerProps = Pick<DashboardProps, "data" | "config" | "base" | "detailError"> & {
+  bins: Point[][];
+  selection: Selection;
+  select: (selection: Selection | null) => void;
+};
+
+function Drawer({ base, bins, config, data, selection, select, detailError }: DrawerProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { index, at, slot } = selection;
+  const route = data.routes[index];
+  const position = route.points.findIndex((p) => p.at === at && p.slot === slot);
+  const point = route.points[position];
+  const interval = bins.find((bin) => bin.includes(point));
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  useEffect(() => {
+    if (!point) select(null);
+  }, [point, select]);
+  const query = new URLSearchParams({ route: String(index), at: String(at), slot: String(slot), revision: config.revision });
+  return (
+    <dialog className="bd-drawer" ref={ref} aria-labelledby="bd-check-title" onCancel={() => select(null)}
+      onClick={(e) => { if (e.target === e.currentTarget) select(null); }}>
+      <div>
+        <div className="bd-heading bd-between">
+          <h2 id="bd-check-title"><Activity />{t("检测详情", "Check details")}</h2>
+          <button onClick={() => select(null)} aria-label={labels.close}><X size={17} /></button>
+        </div>
+        {point && <div className="bd-content">
+          <div className="bd-between"><Identity route={route} /><Badge status={point.status} /></div>
+          <div className="bd-round bd-between">
+            <button aria-label={t("上一次检测", "Previous check")} disabled={position === 0}
+              onClick={() => select({ index, ...route.points[position - 1] })}><ChevronLeft size={16} /></button>
+            <select aria-label={t("时段内的检测", "Checks in this interval")} value={checkKey(point)}
+              onChange={(e) => select({ index, ...interval![e.target.selectedIndex] })}>
+              {interval?.map((p) => <option key={checkKey(p)} value={checkKey(p)}>{stamp(p.at)} · {states[p.status]}</option>)}
+            </select>
+            <button aria-label={t("下一次检测", "Next check")} disabled={position === route.points.length - 1}
+              onClick={() => select({ index, ...route.points[position + 1] })}><ChevronRight size={16} /></button>
+          </div>
+          <div className="bd-stats">
+            <span>{t("耗时", "Latency")}<b>{latency(point.ms)}</b></span>
+            {point.input !== undefined && <span>{t("输入词元", "Input tokens")}<b>{number(point.input)}</b></span>}
+            {point.output !== undefined && <span>{t("输出词元", "Output tokens")}<b>{number(point.output)}</b></span>}
+          </div>
+          {config.details && <Answer key={query.toString()} url={`${base}/detail?${query}`} onError={detailError} />}
+          <h2>{t("同轮对比", "Same-round comparison")}</h2>
+          {data.routes.map((other, i) => {
+            const match = other.points.find((p) => p.at === at && p.slot === slot);
+            if (!match) return null;
+            return (
+              <button key={i} className="bd-compare" aria-pressed={i === index} onClick={() => select({ index: i, at, slot })}>
+                <Identity route={other} /><Badge status={match.status} /><span>{latency(match.ms)}</span>
+              </button>
+            );
+          })}
+        </div>}
+      </div>
+    </dialog>
+  );
+}
+
+function Answer({ url, onError }: { url: string; onError: (error: unknown) => void }) {
+  const [detail, setDetail] = useState<Detail | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    request(url, signal).then((res) => res.json()).then((value: Detail) => {
+      if (!signal.aborted) setDetail(value);
+    }).catch((error) => {
+      if (!signal.aborted) onError(error);
+    });
+    return () => controller.abort();
+  }, [url, onError]);
+  if (!detail) return <p role="status">{labels.loading}</p>;
+  return (
+    <div className="bd-answer">
+      <strong>{t("题目", "Question")}</strong><pre>{detail.question}</pre>
+      <strong>{t("预期答案", "Expected answer")}</strong><pre>{detail.expected}</pre>
+      <strong>{t("实际回答", "Response")}</strong>
+      {detail.answer === "" ? <p>{t("回答未公开", "Response not shared")}</p> : <pre>{detail.answer}</pre>}
+    </div>
+  );
+}

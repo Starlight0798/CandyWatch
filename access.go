@@ -104,13 +104,20 @@ func authenticated(api http.Handler, password string, readOnly bool) http.Handle
 	if readOnly {
 		name = "candy_viewer"
 	}
-	expected := sha256.Sum256([]byte(password))
+	return sessionHandler(api, sha256.Sum256([]byte(password)), name, "/api/", readOnly)
+}
+
+func sessionHandler(api http.Handler, expected [32]byte, name, prefix string, readOnly bool) http.Handler {
+	cookiePath := prefix
+	if name == "candy_board" {
+		cookiePath = strings.TrimSuffix(prefix, "/")
+	}
 	var mu sync.Mutex
 	sessions := make(map[string]time.Time)
 	failures := make(map[string]loginFailures)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Method == "GET" && r.URL.Path == "/api/access" {
+		if prefix == "/api/" && r.Method == "GET" && r.URL.Path == "/api/access" {
 			reply(w, map[string]bool{"readOnly": readOnly}, nil)
 			return
 		}
@@ -118,18 +125,28 @@ func authenticated(api http.Handler, password string, readOnly bool) http.Handle
 			http.Error(w, "请求来源无效", 403)
 			return
 		}
-		if r.Method == "POST" && r.URL.Path == "/api/login" {
-			var body struct{ Password string }
+		if r.Method == "POST" && r.URL.Path == prefix+"login" {
+			var password string
 			r.Body = http.MaxBytesReader(w, r.Body, 4096)
-			if !decode(w, r, &body) {
-				return
+			if prefix == "/api/" {
+				var body struct{ Password string }
+				if !decode(w, r, &body) {
+					return
+				}
+				password = body.Password
+			} else {
+				var body struct{ Code string }
+				if !decode(w, r, &body) {
+					return
+				}
+				password = body.Code
 			}
 			ip, _, err := net.SplitHostPort(r.RemoteAddr)
 			if err != nil {
 				http.Error(w, "请求地址无效", 400)
 				return
 			}
-			got := sha256.Sum256([]byte(body.Password))
+			got := sha256.Sum256([]byte(password))
 			mu.Lock()
 			defer mu.Unlock()
 			now := time.Now()
@@ -166,12 +183,12 @@ func authenticated(api http.Handler, password string, readOnly bool) http.Handle
 			}
 			token := rand.Text()
 			sessions[token] = now.Add(sessionTTL)
-			http.SetCookie(w, &http.Cookie{Name: name, Path: "/api/", Value: token, MaxAge: int(sessionTTL.Seconds()), HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
+			http.SetCookie(w, &http.Cookie{Name: name, Path: cookiePath, Value: token, MaxAge: int(sessionTTL.Seconds()), HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
 			w.WriteHeader(204)
 			return
 		}
 		cookie, err := r.Cookie(name)
-		logout := r.Method == "POST" && r.URL.Path == "/api/logout"
+		logout := r.Method == "POST" && r.URL.Path == prefix+"logout"
 		valid := false
 		if err == nil {
 			mu.Lock()
@@ -182,7 +199,7 @@ func authenticated(api http.Handler, password string, readOnly bool) http.Handle
 			mu.Unlock()
 		}
 		if logout {
-			http.SetCookie(w, &http.Cookie{Name: name, Path: "/api/", MaxAge: -1})
+			http.SetCookie(w, &http.Cookie{Name: name, Path: cookiePath, MaxAge: -1})
 			w.WriteHeader(204)
 			return
 		}

@@ -205,6 +205,10 @@ func (a *App) console(password string, readOnly bool) http.Handler {
 }
 
 func (a *App) managementRoutes(api *http.ServeMux) {
+	api.HandleFunc("GET /api/board/settings", a.boardSettings)
+	api.HandleFunc("PUT /api/board/settings", a.boardSettings)
+	api.HandleFunc("GET /api/board/preview", a.boardPreview)
+	api.HandleFunc("GET /api/board/preview/", a.boardPreview)
 	api.HandleFunc("POST /api/billing/preview", a.backfill(false))
 	api.HandleFunc("POST /api/billing/apply", a.backfill(true))
 	api.HandleFunc("PUT /api/config", func(w http.ResponseWriter, r *http.Request) {
@@ -250,8 +254,10 @@ func (a *App) managementRoutes(api *http.ServeMux) {
 func main() {
 	addr := flag.String("listen", "127.0.0.1:8080", "HTTP listen address")
 	viewer := flag.String("viewer-listen", "", "optional read-only IPv4 listen address (requires CANDY_VIEWER_PASSWORD)")
+	public := flag.String("public-listen", "", "optional independent public board IPv4 listen address")
 	path := flag.String("db", "candywatch.db", "SQLite path")
 	restore := flag.String("restore", "", "restore offline SQLite backup and exit (stop server first)")
+	skipStartup := flag.Bool("skip-startup-notice", false, "suppress startup summaries for this process during maintenance")
 	flag.Parse()
 	password := os.Getenv("CANDY_PASSWORD")
 	key, err := hex.DecodeString(os.Getenv("CANDY_KEY"))
@@ -268,6 +274,11 @@ func main() {
 	viewerPassword, configured := os.LookupEnv("CANDY_VIEWER_PASSWORD")
 	if *viewer != "" || configured {
 		if err := validateViewer(*addr, *viewer, password, viewerPassword); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if *public != "" {
+		if err := validateBoardListener(*addr, *viewer, *public); err != nil {
 			log.Fatal(err)
 		}
 	}
@@ -301,11 +312,15 @@ func main() {
 	if err = a.startStorage(ctx); err != nil {
 		log.Fatal(err)
 	}
+	a.board.listen = *public != ""
 	servers := []*http.Server{serve("tcp", *addr, a.routes(password))}
 	if *viewer != "" {
 		servers = append(servers, serve("tcp4", *viewer, a.console(viewerPassword, true)))
 	}
-	if err := a.notifications(ctx, time.Now(), true); err != nil {
+	if *public != "" {
+		servers = append(servers, serve("tcp4", *public, a.publicBoard()))
+	}
+	if err := a.notifications(ctx, time.Now(), !*skipStartup); err != nil {
 		log.Fatal(err)
 	}
 	tick := time.NewTicker(time.Second)

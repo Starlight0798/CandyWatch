@@ -27,6 +27,7 @@ import {
   Siren,
   Wallet,
   ReceiptText,
+  Radio,
   Tags,
   DollarSign,
   JapaneseYen,
@@ -93,6 +94,7 @@ const Storage = lazy(() =>
   import("./Storage").then((m) => ({ default: m.Storage })),
 );
 const Billing = lazy(() => import("./Billing"));
+const BoardSettings = lazy(() => import("./BoardSettings"));
 const Simulator = lazy(() =>
   import("./Simulator").then((m) => ({ default: m.Simulator })),
 );
@@ -129,13 +131,14 @@ const nav = [
   [tr("配置变更", "Config changes"), GitCommitHorizontal],
   [tr("数据管理", "Data management"), Database],
   [tr("费用分析", "Cost analysis"), ReceiptText],
+  [tr("公开分享", "Public sharing"), Radio],
 ] as const;
 const sections = [
   [tr("工作区", "Workspace"), [0, 1, 2]],
   [tr("质量分析", "Quality"), [10, 11, 12, 8, 4]],
   [tr("费用", "Costs"), [16, 6, 13, 9]],
   [tr("记录", "Logs"), [3, 5, 14]],
-  [tr("设置", "Settings"), [7, 15]],
+  [tr("设置", "Settings"), [7, 15, 17]],
 ] as const;
 const viewerPages = new Set([0, 1, 3, 4, 5, 6, 8, 10, 11, 12, 16]);
 const viewerSections = sections
@@ -216,6 +219,7 @@ const descriptions = [
     "核对费用覆盖率、线路成本与额外输入开销",
     "Review cost coverage, route costs and input overhead",
   ),
+  tr("选择对外展示的线路、数据和访问方式", "Choose which routes and metrics to share, and who can see them"),
 ];
 
 // Delegate to one floating label, including controls in native modal dialogs.
@@ -333,7 +337,7 @@ async function api(
   method = "GET",
   data?: unknown,
 ): Promise<unknown> {
-  const res = await fetch("/api/" + path, {
+  const res = await fetch("./api/" + path, {
     method,
     headers: { "X-CandyWatch": "1", "Content-Type": "application/json" },
     body: JSON.stringify(data),
@@ -1057,7 +1061,7 @@ function App({ readOnly }: { readOnly: boolean }) {
               {note || error || tr("正在连接…", "Connecting…")}
             </p>
           )}
-          <a href="/licenses.txt" target="_blank" rel="noreferrer">
+          <a href="./licenses.txt" target="_blank" rel="noreferrer">
             {tr("开源许可与声明", "Licenses and notices")}
           </a>
         </form>
@@ -1432,7 +1436,7 @@ function App({ readOnly }: { readOnly: boolean }) {
                 )}
               </div>
             </header>
-            {![7, 9, 13, 15, 16].includes(page) && <RangeBar {...range} />}
+            {![7, 9, 13, 15, 16, 17].includes(page) && <RangeBar {...range} />}
             {auditError && (
               <p className="message wrong" role="alert">
                 {readOnly
@@ -1456,6 +1460,7 @@ function App({ readOnly }: { readOnly: boolean }) {
                   page === 14 &&
                   (audit ? <Audit data={audit} /> : !auditError && <Loading />)}
                 {!readOnly && page === 15 && <Storage key={reload} />}
+                {!readOnly && page === 17 && <BoardSettings config={c} />}
                 {page === 16 && (
                   <Billing
                     config={c}
@@ -2396,7 +2401,7 @@ function App({ readOnly }: { readOnly: boolean }) {
 async function start() {
   const root = createRoot(document.getElementById("root")!);
   try {
-    const res = await fetch("/api/access", {
+    const res = await fetch("./api/access", {
       headers: { "X-CandyWatch": "1" },
       credentials: "omit",
       cache: "no-store",
@@ -2404,6 +2409,12 @@ async function start() {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const access = await res.json();
+    const preview = access?.readOnly === false && new URLSearchParams(location.search).get("board") === "preview";
+    if (access?.board === true || preview) {
+      const { default: Board } = await import("./Board");
+      root.render(<Board preview={preview} />);
+      return;
+    }
     if (typeof access?.readOnly !== "boolean")
       throw new Error(tr("访问模式无效", "Invalid access mode"));
     root.render(<App readOnly={access.readOnly} />);

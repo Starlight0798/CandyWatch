@@ -70,7 +70,7 @@ const storageErrors = new Map([
 ]);
 
 async function request<T>(suffix: string, init: RequestInit): Promise<T> {
-  const res = await fetch("/api/storage" + suffix, {
+  const res = await fetch("./api/storage" + suffix, {
     ...init,
     cache: "no-store",
     headers: { "X-CandyWatch": "1", "Content-Type": "application/json" },

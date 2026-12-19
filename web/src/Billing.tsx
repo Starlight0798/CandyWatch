@@ -113,7 +113,7 @@ function useMoney() {
 }
 
 async function request(path: string, init: RequestInit) {
-  const response = await fetch(`/api/billing${path}`, {
+  const response = await fetch(`./api/billing${path}`, {
     ...init,
     cache: "no-store",
     headers: { "X-CandyWatch": "1", "Content-Type": "application/json" },

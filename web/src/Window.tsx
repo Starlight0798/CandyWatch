@@ -228,7 +228,7 @@ function Diff({ id }: { id: number }) {
   const [error, fail] = useState("");
   useEffect(() => {
     const ctl = new AbortController();
-    fetch(`/api/changes/${id}`, {
+    fetch(`./api/changes/${id}`, {
       headers: { "X-CandyWatch": "1" },
       signal: ctl.signal,
     })

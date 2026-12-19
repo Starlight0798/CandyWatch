@@ -132,7 +132,7 @@ function Controls({ s, saved }: { s: Settings; saved: () => void }) {
           setBusy(true);
           setMessage("");
           try {
-            const res = await fetch("/api/fingerprint/settings", {
+            const res = await fetch("./api/fingerprint/settings", {
               method: "PUT",
               headers: { ...headers, "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -393,7 +393,7 @@ export function Fingerprint({ config, from, to, refresh, readOnly }: Props) {
   const [revision, reload] = useState(0);
   const before = cursors.at(-1);
   const url = monitor
-    ? `/api/fingerprint?monitor=${encodeURIComponent(monitor.id)}&from=${from}&to=${to}${before === undefined ? "" : `&before=${before}`}`
+    ? `./api/fingerprint?monitor=${encodeURIComponent(monitor.id)}&from=${from}&to=${to}${before === undefined ? "" : `&before=${before}`}`
     : "";
   useEffect(() => {
     if (!url) return;
