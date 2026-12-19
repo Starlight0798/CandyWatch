@@ -1,15 +1,36 @@
-<p align="center"><img src="site/assets/banner.svg" width="100%" alt="CandyWatch · Continuous LLM quality monitoring"></p>
+<p align="center"><img src="docs/assets/hero.svg" width="100%" alt="CandyWatch · LLM quality monitoring. With 9 peach stars the minimum draw is 20. With 14 it is 23."></p>
 
-<h1 align="center">Is your AI getting dumber?</h1>
-<p align="center"><strong>HTTP 200 tells you the API answered. CandyWatch checks what it answered.</strong></p>
-<p align="center">English · <a href="README.zh-CN.md">简体中文</a> &nbsp; | &nbsp; <a href="#quick-start">Quick start</a> · <a href="https://starlight0798.github.io/CandyWatch/demo/">Try the demo</a> · <a href="docs/experiments/field-notes.md">Field notes</a> · <a href="site/assets/tour.mp4">21s video</a></p>
-<p align="center"><a href="LICENSE">Apache-2.0</a> &nbsp; / &nbsp; Go + React &nbsp; / &nbsp; SQLite &nbsp; / &nbsp; <a href="https://github.com/Starlight0798/CandyWatch/actions/workflows/build.yml">Builds & checks</a></p>
+<p align="center">
+  <strong><a href="#quick-start">Quick start →</a></strong> &nbsp; · &nbsp;
+  <a href="https://starlight0798.github.io/CandyWatch/demo/">Try the demo</a> &nbsp; · &nbsp;
+  <a href="site/assets/tour.mp4">21s tour</a> &nbsp; · &nbsp;
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-CandyWatch is a self-hosted monitor for LLM APIs. Give several routes the same fresh reasoning puzzle, grade the responses locally, and see when a cheaper route stops being a bargain. **One model call per monitor per check. No judge model.**
+**CandyWatch** is a self-hosted LLM API monitor. Each round, it generates a **Candy V2** reasoning puzzle, independently verifies the answer and sends the same puzzle to all participating routes. Compare accuracy, latency and cost per correct answer. **One call per monitor. Local grading. No judge model.**
+
+> **Two HTTP 200s. One wrong answer.** Add five peach stars to the bag above and the minimum draw jumps from `20` to `23`. A route that answers `20` twice passes the first check and fails the second.
+
+<details>
+<summary><strong>Why do five extra candies change the winning strategy?</strong></summary>
+
+Pick how many round and star candies to draw without replacement **before** you know their flavors. What's the fewest you need to guarantee an apple and a peach of different shapes?
+
+| Example round | Round (apple / peach / watermelon) | Star (apple / peach / watermelon) | Best draw | Expected reply |
+| --- | --- | --- | --- | ---: |
+| A | 12 / 9 / 4 | 7 / **9** / 5 | 5 round + 15 stars | `20` |
+| B | 12 / 9 / 4 | 7 / **14** / 5 | 17 round + 6 stars | `23` |
+
+- **A · Secure both flavors with stars.** Any 15 stars include apple and peach. Only 4 round candies are watermelon, so any 5 round candies complete the pair.
+- **B · Switch to round candies.** Now 15 stars could be 14 peach and 1 watermelon. Drawing 17 round candies guarantees both flavors, and 6 stars guarantee a match.
+
+[How CandyWatch verifies the minimum](#how-does-candywatch-know-the-answer)
+
+</details>
 
 [![Simulated demo: spot an incident, inspect alerts, compare routes and review costs](site/assets/tour.gif)](site/assets/tour.mp4)
 
-*Simulated data from the interactive demo.* [Overview](site/assets/dashboard.webp) · [Compare](site/assets/compare.webp) · [Billing](site/assets/billing.webp) · [Mobile](site/assets/mobile.webp)
+<p align="center"><em>Simulated data</em> &nbsp; · &nbsp; <a href="site/assets/dashboard.webp">Overview</a> · <a href="site/assets/compare.webp">Compare</a> · <a href="site/assets/billing.webp">Billing</a> · <a href="site/assets/mobile.webp">Mobile</a></p>
 
 ## Eight right answers. Seven failed requests.
 
@@ -64,6 +85,12 @@ Choose **Simulate incident**, inspect **Alerts & delivery**, then simulate recov
 
 Supports **OpenAI Chat Completions, Responses, Anthropic Messages and Gemini**, with optional SSE. One Go process serves the bilingual React dashboard and schedules checks. SQLite keeps history on your host.
 
+### Share a public dashboard
+
+**Off by default · `main` source builds only · not in v1.0.0**
+
+Set a separate listener with `-public-listen`. In the admin console, open **Public sharing**, enable the public dashboard and select each route you want to show. You can reverse proxy `/viewer/` to that listener while keeping the admin port private. [Deployment guide (Chinese) →](GUIDE.zh-CN.md)
+
 ### Where does my data go?
 
 - CandyWatch has no built-in usage telemetry. Pricing, scoring and analytics run locally. Checks send the puzzle, model settings, authentication and custom request fields to the provider you configure.
@@ -74,13 +101,17 @@ Supports **OpenAI Chat Completions, Responses, Anthropic Messages and Gemini**, 
 
 At an **illustrative** $0.0003 per request, one monitor checking every two minutes makes 720 calls/day, or **$6.48 per 30 days**. Every ten minutes costs **$1.30** under the same assumptions. Multiply by your monitor count and use measured usage, cache rates and group multipliers. Set budgets before scaling up.
 
-### Why candy?
+### How does CandyWatch know the answer?
 
-Candy V2 asks the model to choose fixed draw counts for two candy shapes before any flavors are revealed. What is the minimum that guarantees an apple and a peach of different shapes? Counts change each round. The generator checks its answer independently by enumeration before sending. [Algorithm](internal/candy/candy.go) · [Tests](internal/candy/candy_test.go)
+Candy V2 randomly picks a feasible winning strategy and target answer, then builds the six counts so the best of four strategies beats the runner-up by at least two candies. It avoids the previous round’s answer and each participating monitor’s last answer. Puzzles can recur later; changing counts doesn't rule out caching.
+
+Before dispatch, CandyWatch checks the counts in the rendered prompt, then independently verifies the minimum by enumerating distinct draw plans and their worst-case outcomes. After trimming whitespace, `20` passes round A, `23` is wrong and `20 candies` is a format error. [Generator, solver & grader](internal/candy/candy.go) · [Tests](internal/candy/candy_test.go)
 
 **Scope:** This measures performance on one Chinese-language task. The dashboard language does not change the prompt. Reasoning settings, protocol, randomness and routing can all affect scores. A change warrants investigation; it cannot identify the underlying model.
 
 ## Project
+
+`Go` `React` `SQLite` &nbsp; [Builds & checks](https://github.com/Starlight0798/CandyWatch/actions/workflows/build.yml)
 
 [Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Report privately](SECURITY.md) · [Detailed Chinese manual](GUIDE.zh-CN.md)
 

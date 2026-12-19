@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="570" viewBox="0 0 1200 570" role="img" aria-labelledby="title desc">
+  <title id="title">CandyWatch · Same rules. New numbers.</title>
+  <desc id="desc">LLM quality monitoring with dynamic Candy puzzles. Change the number of peach stars from 9 to 14 and the minimum draw changes from 20 to 23.</desc>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".6">
+      <stop stop-color="#101f46"/><stop offset=".55" stop-color="#070e24"/><stop offset="1" stop-color="#111435"/>
+    </linearGradient>
+    <radialGradient id="blue"><stop stop-color="#207cff" stop-opacity=".78"/><stop offset="1" stop-color="#2255ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="violet"><stop stop-color="#835aff" stop-opacity=".72"/><stop offset="1" stop-color="#663fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ice" x2="1" y2=".2"><stop stop-color="#a99bff"/><stop offset=".5" stop-color="#80c2ff"/><stop offset="1" stop-color="#64fae3"/></linearGradient>
+    <linearGradient id="glass" x2=".55" y2="1">
+      <stop stop-color="#b2d3ff" stop-opacity=".2"/><stop offset=".45" stop-color="#263765" stop-opacity=".38"/><stop offset="1" stop-color="#090f26" stop-opacity=".68"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".65" y2="1">
+      <stop stop-color="#d6edff" stop-opacity=".8"/><stop offset=".45" stop-color="#9daeff" stop-opacity=".3"/><stop offset="1" stop-color="#ade5ff" stop-opacity=".55"/>
+    </linearGradient>
+    <linearGradient id="sugar" x2=".8" y2="1"><stop stop-color="#85faff"/><stop offset=".45" stop-color="#3d8cff"/><stop offset="1" stop-color="#a055ff"/></linearGradient>
+    <linearGradient id="apple" x2=".4" y2="1"><stop stop-color="#ffad96"/><stop offset="1" stop-color="#fb426b"/></linearGradient>
+    <linearGradient id="peach" x2=".75" y2="1"><stop stop-color="#ffe3ad"/><stop offset="1" stop-color="#ff8d87"/></linearGradient>
+    <clipPath id="frame"><rect width="1200" height="570" rx="32"/></clipPath>
+    <path id="wave" d="M-80 330C230 -90 690 835 1280 124"/>
+    <g id="waves" fill="none" stroke="#89baff" stroke-width="1.5">
+      <use xlink:href="#wave"/><use xlink:href="#wave" y="12"/><use xlink:href="#wave" y="24"/><use xlink:href="#wave" y="36"/><use xlink:href="#wave" y="48"/>
+    </g>
+    <g id="candy">
+      <g transform="rotate(-32 32 32)">
+        <path fill="#56ceff" d="M11 25 4 20Q0 18 1 23L3 32 1 41Q0 46 4 44L11 39A22 22 0 0 1 11 25"/>
+        <path fill="#bc94ff" d="M53 25 60 20Q64 18 63 23L61 32 63 41Q64 46 60 44L53 39A22 22 0 0 0 53 25"/>
+        <circle fill="url(#sugar)" cx="32" cy="32" r="18.5" stroke="#b2dcff" stroke-width="1.2"/>
+      </g>
+      <path d="M17 33h7l4-10 7 19 4-9h8" fill="none" stroke="white" stroke-width="3.8" stroke-linejoin="round" stroke-linecap="round"/>
+    </g>
+    <g id="card">
+      <rect width="510" height="264" y="9" rx="26" fill="#02091e" opacity=".32"/>
+      <rect width="510" height="264" rx="26" fill="#0c1937" fill-opacity=".76"/>
+      <rect width="510" height="264" rx="26" fill="url(#glass)" stroke="url(#edge)" stroke-width="2"/>
+      <path d="M26 69H484M322 93V237" stroke="#c1d3ff" stroke-opacity=".26" stroke-width="2"/>
+      <!-- Flavor columns: apple, peach, watermelon. -->
+      <g transform="translate(107 110)">
+        <path fill="url(#apple)" d="M0-10C-18-20-22 1-12 13Q-8 18 0 15Q9 18 12 13C22 0 18-19 0-10"/>
+        <path fill="#81fac1" d="M0-11Q-1-22 12-21Q11-11 0-11"/>
+        <path d="M-11 1Q-11-5-7-6" fill="none" stroke="#ffe0ce" stroke-width="3" stroke-linecap="round"/>
+      </g>
+      <g transform="translate(186 110)">
+        <path fill="#81fac1" d="M0-10Q-15-8-16-20Q-3-20 0-10M0-10Q6-23 18-18Q12-7 0-10"/>
+        <path fill="url(#peach)" d="M0-10C-17-21-29 6 0 18C29 5 17-20 0-10"/>
+        <path d="M0-10Q8-3 2 8" fill="none" stroke="#ef8278" stroke-width="2.5"/>
+      </g>
+      <g transform="translate(265 110) rotate(-18)">
+        <path d="M-21-5A21 21 0 0 0 21-5" fill="#58e7aa"/>
+        <path d="M-17-5A17 17 0 0 0 17-5" fill="#fff6c6"/>
+        <path d="M-15-5A15 15 0 0 0 15-5" fill="#ff6983"/>
+        <path d="M-7 0h.1M0 4h.1M7 0h.1" stroke="#48204c" stroke-linecap="round" stroke-width="3"/>
+      </g>
+      <circle cx="41" cy="162" r="13" fill="url(#ice)"/>
+      <path d="M41 199L46 210L58 212L49 220L52 232L41 226L30 232L33 220L24 212L36 210Z" fill="#ffe09a"/>
+      <rect x="154" y="193" width="64" height="48" rx="13" fill="#ffaf91" fill-opacity=".15" stroke="#ffbb9c" stroke-opacity=".72" stroke-width="1.5"/>
+      <g font-size="36" text-anchor="middle" font-weight="600" fill="#f3f7ff">
+        <text x="107" y="174">12</text><text x="186" y="174">9</text><text x="265" y="174">4</text>
+        <text x="107" y="229">7</text><text x="265" y="229">5</text>
+      </g>
+    </g>
+  </defs>
+  <g clip-path="url(#frame)" font-family="Helvetica Neue, Arial, Liberation Sans, sans-serif" font-weight="700" fill="#f7faff">
+    <rect width="1200" height="570" fill="url(#night)"/>
+    <ellipse cx="170" cy="550" rx="560" ry="420" fill="url(#violet)"/>
+    <ellipse cx="1070" cy="390" rx="640" ry="400" fill="url(#blue)"/>
+    <use xlink:href="#waves" opacity=".23"/><use xlink:href="#waves" y="60" opacity=".12"/>
+    <use xlink:href="#candy" transform="translate(44 23) scale(1.12)"/>
+    <text x="123" y="74" font-size="44" letter-spacing="-1.6">CandyWatch</text>
+    <path d="M740 60h22l6-11 9 23 10-34 9 22h18" fill="none" stroke="#74f5db" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1150" y="67" text-anchor="end" font-size="21" letter-spacing="2" fill="#c3dcff">LLM QUALITY MONITOR</text>
+    <text x="600" y="198" font-size="84" text-anchor="middle" letter-spacing="-3">Same rules. <tspan fill="url(#ice)">New numbers.</tspan></text>
+    <g transform="translate(50 254)">
+      <use xlink:href="#card"/>
+      <text x="28" y="46" font-size="26" letter-spacing="2" fill="#d4cbff">ROUND A</text>
+      <text x="416" y="45" font-size="21" text-anchor="middle" letter-spacing="2" fill="#cddafa">MINIMUM</text>
+      <text x="186" y="229" font-size="36" text-anchor="middle" fill="#ffc6a6">9</text>
+      <text x="416" y="202" font-size="108" text-anchor="middle" letter-spacing="-5">20</text>
+    </g>
+    <path d="M580 386h40m-16-16 16 16-16 16" fill="none" stroke="#cfddff" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+    <g transform="translate(640 254)">
+      <use xlink:href="#card"/>
+      <text x="28" y="46" font-size="26" letter-spacing="2" fill="#7ff5e1">ROUND B</text>
+      <text x="416" y="45" font-size="21" text-anchor="middle" letter-spacing="2" fill="#cddafa">MINIMUM</text>
+      <text x="186" y="229" font-size="36" text-anchor="middle" fill="#ffc6a6">14</text>
+      <text x="416" y="202" font-size="108" text-anchor="middle" letter-spacing="-5" fill="#76ffe0">23</text>
+    </g>
+  </g>
+</svg>

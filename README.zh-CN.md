@@ -1,15 +1,36 @@
-<p align="center"><img src="site/assets/banner.svg" width="100%" alt="CandyWatch · 糖果哨兵"></p>
+<p align="center"><img src="docs/assets/hero.zh-CN.svg" width="100%" alt="CandyWatch 糖果哨兵 · 大模型质量监控。星形桃子糖从 9 颗增加到 14 颗，最少抽取数从 20 变为 23。"></p>
 
-<h1 align="center">你的 AI，今天降智了吗？</h1>
-<p align="center"><strong>HTTP 200 说明接口回答了。CandyWatch 接着看它答对了没有。</strong></p>
-<p align="center"><a href="README.md">English</a> · 简体中文 &nbsp; | &nbsp; <a href="#快速部署">快速部署</a> · <a href="https://starlight0798.github.io/CandyWatch/demo/?lang=zh">模拟体验</a> · <a href="GUIDE.zh-CN.md">完整手册</a> · <a href="site/assets/tour.mp4">21 秒视频</a></p>
-<p align="center"><a href="LICENSE">Apache-2.0</a> &nbsp; / &nbsp; Go + React &nbsp; / &nbsp; SQLite &nbsp; / &nbsp; <a href="https://github.com/Starlight0798/CandyWatch/actions/workflows/build.yml">构建与检查</a></p>
+<p align="center">
+  <strong><a href="#快速部署">快速部署 →</a></strong> &nbsp; · &nbsp;
+  <a href="https://starlight0798.github.io/CandyWatch/demo/?lang=zh">互动演示</a> &nbsp; · &nbsp;
+  <a href="site/assets/tour.mp4">21 秒视频</a> &nbsp; · &nbsp;
+  <a href="README.md">English</a>
+</p>
 
-CandyWatch 是一个可自托管的 AI 模型质量监控工具。把同一道动态推理题交给多条 API 线路，在本地判分，看看哪条更稳定、哪条每答对一次花费更低。**每个监控项每轮只请求一次，无需裁判模型。**
+**CandyWatch 糖果哨兵** 是可自托管的大模型 API 质量监控工具。每轮动态生成一道 **Candy V2 糖果推理题**，独立验算后发给同轮的所有线路。用同一道题对比答对率、延迟和每次答对成本。**每个监控项每轮只请求一次，本地判分，无需裁判模型。**
+
+> **两次 HTTP 200，同一个答案，一对一错。** 上图只多了 5 颗星形桃子糖，保证配对的最少抽取数就从 `20` 变成了 `23`。如果连续两轮都答 `20`，第二轮就错了。
+
+<details>
+<summary><strong>多了 5 颗桃子糖，为什么最省的抽法反过来了？</strong></summary>
+
+你能摸出糖果的形状，全部抽完才知道口味。抽之前要定好圆形和星形各抽几颗，抽出后不放回。最少抽多少颗，才能保证拿到**形状不同的一颗苹果糖和一颗桃子糖**？
+
+| 示例轮次 | 圆形（苹果 / 桃子 / 西瓜） | 星形（苹果 / 桃子 / 西瓜） | 最省的抽法 | 标准输出 |
+| --- | --- | --- | --- | ---: |
+| A | 12 / 9 / 4 | 7 / **9** / 5 | 圆形 5 颗 + 星形 15 颗 | `20` |
+| B | 12 / 9 / 4 | 7 / **14** / 5 | 圆形 17 颗 + 星形 6 颗 | `23` |
+
+- **A 轮 · 用星形糖凑齐两种口味。** 抽 15 颗星形糖，苹果和桃子一定都有。圆形西瓜糖只有 4 颗，所以抽 5 颗圆形糖就能配成对。
+- **B 轮 · 改用圆形糖。** 现在抽 15 颗星形糖，可能拿到 14 颗桃子和 1 颗西瓜。改抽 17 颗圆形糖就能保证苹果和桃子都有，再抽 6 颗星形糖就能配成对。
+
+[看看程序如何验算最少抽取数](#标准答案是怎么算出来的)
+
+</details>
 
 [![模拟演示：发现异常、检查告警、对比线路和查看费用](site/assets/tour.gif)](site/assets/tour.mp4)
 
-*演示使用模拟数据。* [中文概览](site/assets/dashboard-zh.webp) · [模型对比](site/assets/compare.webp) · [费用分析](site/assets/billing.webp) · [手机预览](site/assets/mobile.webp)
+<p align="center"><em>模拟数据</em> &nbsp; · &nbsp; <a href="site/assets/dashboard-zh.webp">中文概览</a> · <a href="site/assets/compare.webp">模型对比</a> · <a href="site/assets/billing.webp">费用分析</a> · <a href="site/assets/mobile.webp">手机预览</a></p>
 
 ## 答对率 100%，为什么还要告警？
 
@@ -64,6 +85,12 @@ python3 -m http.server 8081 --bind 127.0.0.1 --directory site
 
 支持 **OpenAI Chat Completions、Responses、Anthropic Messages 和 Gemini**，均可开启 SSE 流式探测。单个 Go 进程调度任务并提供中英文 React 控制台，SQLite 在本机保存历史。
 
+### 分享公开看板
+
+**默认关闭 · 仅限 `main` 源码构建 · v1.0.0 未包含**
+
+用 `-public-listen` 设置独立监听地址，在管理端「公开分享」（Public sharing）启用公开看板，逐条勾选要展示的线路。可将 `/viewer/` 反向代理到公开看板端口，管理端口保持私有。[部署手册 →](GUIDE.zh-CN.md)
+
 ### 哪些数据会发出去？
 
 - CandyWatch 不内置使用情况遥测。计价、判分和分析均在本地完成。检测会向指定上游发送题目、模型参数、认证信息和自定义请求字段。
@@ -74,13 +101,17 @@ python3 -m http.server 8081 --bind 127.0.0.1 --directory site
 
 以每次 **$0.0003** 为例，单条线路每两分钟检查一次，每天 720 次，30 天 **$6.48**；改成每十分钟一次约 **$1.30**。实际费用取决于监控项数量、用量、缓存价格和分组倍率。批量开启前先设好预算。
 
-### 为什么是糖果题？
+### 标准答案是怎么算出来的？
 
-Candy V2 让模型在揭晓口味前，决定圆形糖和星形糖各抽几颗，保证抽到形状不同的一颗苹果糖和一颗桃子糖。最少要抽多少颗？每轮数字变化，发送前再通过独立枚举核验标准答案。[生成与判分](internal/candy/candy.go) · [测试](internal/candy/candy_test.go)
+Candy V2 先随机选定可行的最优策略和目标答案，再反推表格里的 6 个数量，让 4 种策略中最优的一种比次优至少少抽 2 颗。出题时会避开上一轮的答案和各参与监控项上一次的答案。题目以后仍可能重复，换数字也无法排除缓存命中。
+
+发送前，程序从题面回读数量并核对，再用独立求解器枚举不同抽法的最坏情况，验算最低总数。判分时先去掉首尾空白。以 A 轮为例，`20` 通过，`23` 答错，`20 颗` 则记为格式错误。[生成、验算与判分](internal/candy/candy.go) · [测试](internal/candy/candy_test.go)
 
 **如何解读分数：** 这里测量的是一道中文任务上的表现。切换界面语言不会改变题面。推理强度、协议、模型随机性和上游路由都会影响结果。连续异常值得排查，得分无法独立验证模型身份。
 
 ## 项目资料
+
+`Go` `React` `SQLite` &nbsp; [构建与检查](https://github.com/Starlight0798/CandyWatch/actions/workflows/build.yml)
 
 [路线图](ROADMAP.md) · [更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [私下报告安全问题](SECURITY.md) · [部署、备份与升级](GUIDE.zh-CN.md)
 
