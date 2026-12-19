@@ -67,7 +67,7 @@ Open **<http://127.0.0.1:8080>** and sign in with `CANDY_PASSWORD` from `.env`. 
 
 1. **Provider** — the service name and base URL.
 2. **Group** — a route under that provider: API key, protocol, streaming and billing multiplier.
-3. **Monitor** — a model on that route, with its interval, limits and alerts. Try a run limit of **1** before enabling continuous checks. Live checks can incur API charges.
+3. **Monitor** — choose a model on that route. New monitors check every **300 seconds** by default. Chat and Responses start with `medium` reasoning effort. Try a run limit of **1** before enabling continuous checks. Live checks can incur API charges.
 
 ### Try the demo
 
@@ -89,6 +89,12 @@ Match the model ID, reasoning effort and request mode, then compare several shar
 | Can I share a result? | Export a PNG or SVG from Overview with route and model names hidden. Review the time window, sample sizes and optional costs before posting. |
 
 Supports **OpenAI Chat Completions, Responses, Anthropic Messages and Gemini**, with optional SSE. One Go process serves the bilingual React dashboard and schedules checks. SQLite keeps history on your host.
+
+### Does Chat or Responses cost less on this route?
+
+Open **Channel diagnostics** from the stethoscope icon in Monitors. The default **3 rounds × 5 combinations** compare protocols, streaming modes and reasoning effort. Each round uses one puzzle across all combinations. Expand the results to see accuracy, latency, input tokens, cache reads and cost.
+
+Review the request count and estimated cost before starting. **Diagnostics incur separate charges outside monitor budgets, statistics and alerts.** Only combinations that pass every round qualify for a recommendation. Review and confirm before applying it.
 
 ### Share a public dashboard
 
