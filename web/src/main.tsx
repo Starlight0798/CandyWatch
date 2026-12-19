@@ -41,6 +41,7 @@ import {
   Pause,
   Settings2,
   FlaskConical,
+  Stethoscope,
   X,
   ChevronRight,
   ArrowLeft,
@@ -67,7 +68,7 @@ import type {
   Monitor,
   State,
 } from "./types";
-import { Editor } from "./Editor";
+import { Editor, monitorPlan } from "./Editor";
 import { Providers, blockedReason } from "./Providers";
 import { Prices } from "./Prices";
 import { CurrencyContext } from "./pricing";
@@ -95,6 +96,9 @@ const Storage = lazy(() =>
 );
 const Billing = lazy(() => import("./Billing"));
 const BoardSettings = lazy(() => import("./BoardSettings"));
+const Diagnostics = lazy(() =>
+  import("./Diagnostics").then((m) => ({ default: m.Diagnostics })),
+);
 const Simulator = lazy(() =>
   import("./Simulator").then((m) => ({ default: m.Simulator })),
 );
@@ -732,6 +736,7 @@ function App() {
     [page, setPage] = useState(0),
     [initialTab, setInitialTab] = useState("overview"),
     [focus, setFocus] = useState(""),
+    [diagnosis, diagnose] = useState<string>(),
     [selected, show] = useState<Run>(),
     [form, edit] = useState<{
       kind: Kind;
@@ -818,6 +823,7 @@ function App() {
       setSnap(undefined);
       edit(undefined);
       show(undefined);
+      diagnose(undefined);
       setLogin(true);
     };
     window.addEventListener("expired", expired);
@@ -1038,6 +1044,7 @@ function App() {
     refresh: reload + (latest === undefined ? 0 : latest),
   };
   const { config: c, states } = snap,
+    target = c.monitors.find((m) => m.id === diagnosis),
     current = page === 1 ? c.monitors.find((m) => m.id === focus) : undefined;
   const open = (
     kind: Kind,
@@ -1589,6 +1596,7 @@ function App() {
                   {filtered.map(({ m, s }) => {
                     const st = states[m.id],
                       conn = c.connections.find((x) => x.id === m.connection)!,
+                      protocol = m.protocol === "" ? conn.protocol : m.protocol,
                       mode = (m.stream === null ? conn.stream : m.stream)
                         ? tr("流式", "Streaming")
                         : tr("非流式", "Non-streaming"),
@@ -1730,6 +1738,15 @@ function App() {
                             >
                               <FlaskConical size={16} />
                             </button>
+                            {(protocol === "chat" || protocol === "responses") && (
+                              <button
+                                data-tip={tr("渠道诊断 · 对比协议、流式和推理强度", "Channel diagnostics · Compare protocols, streaming and reasoning")}
+                                aria-label={tr(`渠道诊断 ${m.name}`, `Channel diagnostics ${m.name}`)}
+                                onClick={() => diagnose(m.id)}
+                              >
+                                <Stethoscope size={16} />
+                              </button>
+                            )}
                             <button
                               disabled={busy || st.running}
                               data-tip={
@@ -2301,6 +2318,38 @@ function App() {
           </main>
         </Tabs.Root>
         {selected && <Detail r={selected} close={() => show(undefined)} />}
+        {target && (
+          <Suspense fallback={<Loading />}>
+            <Diagnostics
+              monitor={target}
+              config={c}
+              api={api}
+              close={() => diagnose(undefined)}
+              apply={async (variant, revision) => {
+                if (revision !== c.revision) {
+                  throw new Error(tr("配置已更新，请重新诊断", "Settings changed. Run a new diagnostic."));
+                }
+                const group = c.connections.find((x) => x.id === target.connection)!;
+                const { duplicates } = monitorPlan(
+                  c, [group], [target.model], [variant.effort],
+                  variant.protocol, variant.stream, target.id,
+                );
+                if (duplicates) {
+                  throw new Error(tr("此组合已有监控", "A monitor already uses this combination."));
+                }
+                await save({
+                  ...c,
+                  monitors: c.monitors.map((m) => m.id === target.id ? {
+                    ...m,
+                    effort: variant.effort,
+                    protocol: m.protocol === "" && group.protocol === variant.protocol ? "" : variant.protocol,
+                    stream: m.stream === null && group.stream === variant.stream ? null : variant.stream,
+                  } : m),
+                });
+              }}
+            />
+          </Suspense>
+        )}
         {form && (
           <Editor
             {...form}

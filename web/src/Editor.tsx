@@ -335,7 +335,7 @@ function parseStream(value: string): Monitor["stream"] {
   );
 }
 
-function monitorPlan(
+export function monitorPlan(
   config: Config,
   groups: Connection[],
   models: string[],

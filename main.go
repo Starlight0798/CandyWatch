@@ -188,6 +188,9 @@ func (a *App) routes(password string) http.Handler {
 }
 
 func (a *App) managementRoutes(api *http.ServeMux) {
+	api.HandleFunc("GET /api/diagnostics/{id}", a.diagnosticHistory)
+	api.HandleFunc("POST /api/diagnostics/{id}", a.startDiagnostic)
+	api.HandleFunc("POST /api/diagnostics/{id}/cancel", a.cancelDiagnostic)
 	api.HandleFunc("GET /api/board/settings", a.boardSettings)
 	api.HandleFunc("PUT /api/board/settings", a.boardSettings)
 	api.HandleFunc("GET /api/board/preview", a.boardPreview)
@@ -306,6 +309,9 @@ func main() {
 					log.Fatal(err)
 				}
 			}
+			a.Lock()
+			a.stopDiagnostics("interrupted")
+			a.Unlock()
 			a.wg.Wait()
 			if err = s.Close(); err != nil {
 				log.Fatal(err)

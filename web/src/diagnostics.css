@@ -1,0 +1,281 @@
+dialog.dg-dialog {
+  --dg-pad: clamp(14px, 3vw, 24px);
+  --dg-tint: color-mix(in srgb, var(--accent) 6%, var(--card));
+  --dg-ring: color-mix(in srgb, var(--accent) 25%, var(--line));
+  width: min(94vw, 920px);
+  max-width: none;
+  max-height: 90dvh;
+  padding: 0;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 24px 80px #10142530;
+  font-size: 13px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.dg-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.dg-dialog::backdrop {
+  background: #12131755;
+  backdrop-filter: blur(4px);
+}
+.dg-line,
+.dg-line label,
+.dg-name,
+.dg-pick strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.dg-line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.dg-dialog header {
+  flex: none;
+  flex-wrap: nowrap;
+  padding: 16px var(--dg-pad);
+  border-bottom: 1px solid var(--line);
+}
+.dg-dialog header div {
+  flex: 1;
+  min-width: 0;
+}
+.dg-dialog header small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dg-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  color: var(--accent);
+  background: var(--dg-tint);
+}
+.dg-dialog header button {
+  border-color: transparent;
+  color: var(--muted);
+}
+.dg-dialog h3 {
+  margin: 0 auto 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.dg-dialog p {
+  margin: 4px 0 0;
+}
+.dg-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+}
+.dg-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--dg-pad);
+  scroll-padding: var(--dg-pad);
+}
+.dg-history label,
+.dg-history select {
+  flex: 1;
+}
+.dg-matrix,
+.dg-results,
+.dg-progress,
+.dg-error,
+.dg-preflight,
+.dg-pick {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.dg-matrix {
+  margin: 0;
+  padding: 0 14px 5px;
+  min-width: 0;
+  background: var(--bg);
+}
+.dg-row {
+  display: grid;
+  grid-template-columns: minmax(155px, 1.3fr) repeat(4, minmax(0, 1fr));
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding-block: 6px;
+}
+.dg-row:first-child {
+  font-size: 12px;
+  color: var(--muted);
+  padding-top: 11px;
+}
+.dg-row > :first-child {
+  text-align: left;
+}
+.dg-row small {
+  font-size: 12px;
+  margin-inline-start: 4px;
+}
+.dg-row label {
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  cursor: pointer;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.dg-row label:has(:checked) {
+  background: var(--dg-tint);
+  border-color: var(--dg-ring);
+}
+.dg-row label:hover,
+.dg-row label:focus-within {
+  border-color: var(--accent);
+}
+.dg-row input {
+  cursor: inherit;
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--solid);
+}
+.dg-preflight,
+.dg-progress,
+.dg-pick,
+.dg-error {
+  padding: 15px;
+  background: var(--dg-tint);
+  border-color: var(--dg-ring);
+}
+.dg-preflight {
+  gap: 10px;
+}
+.dg-preflight p,
+.dg-progress div,
+.dg-error > div,
+.dg-pick div {
+  flex: 1 1 250px;
+}
+.dg-progress progress {
+  display: block;
+  width: 100%;
+  height: 9px;
+  margin: 6px 0;
+  accent-color: var(--solid);
+}
+.dg-error {
+  background: color-mix(in srgb, var(--bad) 6%, var(--card));
+  color: var(--bad);
+}
+.dg-pick {
+  background: color-mix(in srgb, var(--good) 6%, var(--card));
+  border-color: color-mix(in srgb, var(--good) 24%, var(--line));
+}
+.dg-pick strong,
+.dg-pass,
+.dg-results [data-best="true"] .dg-name {
+  color: var(--good);
+}
+.dg-warn {
+  color: var(--warning);
+}
+.dg-results details + details {
+  border-top: 1px solid var(--line);
+}
+.dg-results summary {
+  display: grid;
+  grid-template-columns: minmax(210px, 1.9fr) 5fr;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  margin: 0;
+  padding: 13px 12px;
+  border-radius: 10px;
+  font-weight: 500;
+}
+.dg-results summary::-webkit-details-marker {
+  display: none;
+}
+.dg-results summary:hover,
+.dg-results details[open] summary {
+  background: var(--bg);
+}
+.dg-results details[open] svg {
+  transform: rotate(180deg);
+}
+.dg-results details p {
+  padding: 12px;
+}
+.dg-stats {
+  display: grid;
+  grid-template-columns: 0.9fr 1fr 1.4fr 1fr 1.1fr;
+  gap: 8px;
+  text-align: right;
+}
+.dg-stats small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+}
+.dg-table {
+  overflow: auto;
+  margin: 0 10px 10px;
+}
+.dg-table :is(td, th) {
+  padding: 9px;
+  text-align: right;
+}
+@media (max-width: 920px) {
+  .dg-results summary {
+    grid-template-columns: 1fr;
+  }
+  .dg-stats {
+    text-align: left;
+  }
+}
+@media (max-width: 600px) {
+  dialog.dg-dialog {
+    width: 100%;
+    max-height: 100dvh;
+    margin: auto auto 0;
+    border-radius: 16px 16px 0 0;
+  }
+  .dg-body {
+    padding-bottom: calc(var(--dg-pad) + env(safe-area-inset-bottom));
+  }
+  .dg-matrix {
+    padding-inline: 8px;
+  }
+  .dg-row {
+    grid-template-columns: 26% repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .dg-row:first-child,
+  .dg-row strong {
+    font-size: 11px;
+  }
+  .dg-row small {
+    display: block;
+    margin: 0;
+  }
+  .dg-history label {
+    flex-basis: 100%;
+  }
+  .dg-stats {
+    grid-template-columns: 1fr 1fr 1.4fr;
+  }
+  .dg-pick button,
+  .dg-preflight button {
+    width: 100%;
+    min-height: 42px;
+  }
+}

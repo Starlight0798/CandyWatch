@@ -206,18 +206,19 @@ func (p *Progress) observe(m Monitor, status string) []string {
 
 type App struct {
 	sync.Mutex
-	store    *Store
-	board    boardState
-	cfg      Config
-	states   map[string]*State
-	client   *http.Client
-	retired  map[string]Daily
-	queues   map[string][]job
-	previous int
-	wg       sync.WaitGroup
-	sending  map[string]bool
-	bots     map[string]botSession
-	reported map[string]string
+	store       *Store
+	board       boardState
+	cfg         Config
+	states      map[string]*State
+	client      *http.Client
+	retired     map[string]Daily
+	queues      map[string][]job
+	previous    int
+	wg          sync.WaitGroup
+	sending     map[string]bool
+	bots        map[string]botSession
+	diagnostics map[string]*activeDiagnostic
+	reported    map[string]string
 }
 
 func newApp(s *Store) (*App, error) {
@@ -232,6 +233,10 @@ func newApp(s *Store) (*App, error) {
 	if err := a.loadBoard(); err != nil {
 		return nil, err
 	}
+	if _, err := s.Exec(`UPDATE diagnostics SET data=json_set(data,'$.status','interrupted') WHERE data->>'status'='running'`); err != nil {
+		return nil, err
+	}
+	a.diagnostics = make(map[string]*activeDiagnostic)
 	a.sending = make(map[string]bool)
 	a.bots = make(map[string]botSession)
 	a.reported = make(map[string]string)
@@ -412,11 +417,15 @@ func (a *App) update(c Config) error {
 				return err
 			}
 		}
+		if _, err := tx.Exec(`DELETE FROM diagnostics WHERE monitor NOT IN (SELECT id FROM states)`); err != nil {
+			return err
+		}
 		return a.store.saveBoard(tx, sharing)
 	})
 	if err != nil {
 		return err
 	}
+	a.stopDiagnostics("changed")
 	a.stopChangedBots(c)
 	a.cfg = c
 	a.publishBoard(sharing)
@@ -735,16 +744,15 @@ func (a *App) start(j job) {
 		delete(a.queues, j.lane)
 	})
 }
-func (a *App) execute(j job, conn Connection, pricing *Pricing) {
-	m, q, round := j.m, j.q, j.round
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(m.Timeout)*time.Second)
+func (a *App) probeCandy(parent context.Context, m Monitor, conn Connection, pricing *Pricing, q candy.Question) Run {
+	ctx, cancel := context.WithTimeout(parent, time.Duration(m.Timeout)*time.Second)
 	defer cancel()
 	cfg := conn.probe(m)
 	start := time.Now()
 	result := probe.Run(ctx, a.client, cfg, q.Prompt)
 	elapsed := time.Since(start)
 	r := Run{
-		Result: result, At: start.Unix(), Round: round, Monitor: m.ID, Name: m.Name,
+		Result: result, At: start.Unix(), Monitor: m.ID, Name: m.Name,
 		Model: m.Model, Provider: conn.Provider + " / " + conn.Name, Effort: m.Effort,
 		GroupID:  conn.ID,
 		Protocol: cfg.Protocol, Stream: cfg.Stream, MS: elapsed.Milliseconds(),
@@ -758,6 +766,13 @@ func (a *App) execute(j job, conn Connection, pricing *Pricing) {
 		r.Status = candy.Judge(q.Answer, r.Text)
 	}
 	r.estimate(pricing)
+	return r
+}
+
+func (a *App) execute(j job, conn Connection, pricing *Pricing) {
+	m, q, round := j.m, j.q, j.round
+	r := a.probeCandy(context.Background(), m, conn, pricing, q)
+	r.Round = round
 	a.Lock()
 	defer a.Unlock()
 	st := a.states[m.ID]

@@ -556,7 +556,7 @@ article .line > div:first-child {
   align-items: center;
   grid-template-columns:
     minmax(0, 1.5fr) minmax(127px, 0.7fr) minmax(182px, 1.2fr)
-    minmax(82px, 0.48fr) 104px;
+    minmax(82px, 0.48fr) 140px;
   gap: clamp(12px, 2cqw, 32px);
   font-size: 13px;
 }
