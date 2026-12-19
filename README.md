@@ -1,124 +1,133 @@
-<p align="center"><img src="docs/assets/hero.svg" width="100%" alt="CandyWatch · Did your AI get dumber today? With 9 peach stars the minimum draw is 20. With 14 it is 23."></p>
+<p align="center"><img src="docs/assets/hero.zh-CN.svg" width="100%" alt="CandyWatch 糖果哨兵 · 你的 AI，今天降智了吗？星形桃子糖从 9 颗增加到 14 颗，最少抽取数从 20 变为 23。"></p>
 
 <p align="center">
-  <strong><a href="#quick-start">Quick start →</a></strong> &nbsp; · &nbsp;
-  <a href="https://starlight0798.github.io/CandyWatch/demo/">Try the demo</a> &nbsp; · &nbsp;
-  <a href="site/assets/tour.mp4">21s tour</a> &nbsp; · &nbsp;
-  <a href="README.zh-CN.md" lang="zh-CN">你的 AI，今天降智了吗？（中文）</a>
+  <strong><a href="#快速部署">快速部署 →</a></strong> &nbsp; · &nbsp;
+  <a href="https://starlight0798.github.io/CandyWatch/demo/?lang=zh">互动演示</a> &nbsp; · &nbsp;
+  <a href="https://starlight0798.github.io/CandyWatch/docs/?lang=zh">使用手册</a> &nbsp; · &nbsp;
+  <a href="https://github.com/Starlight0798/CandyWatch/releases/latest">下载</a> &nbsp; · &nbsp;
+  <a href="README.en.md" lang="en">English</a>
 </p>
 
-> **Two HTTP 200s. One wrong answer.** Add five peach stars to the bag above and the minimum draw jumps from `20` to `23`. If the model answers `20` both times, an uptime check stays green. CandyWatch flags the second answer.
+**CandyWatch 糖果哨兵** 是一款可自托管的 AI 降智监控工具。把同一个模型 ID 放到不同中转站，每两分钟测一次，就能看到**哪条线路从什么时候开始答错，同一轮其他线路答了什么**。
 
-**CandyWatch** is a self-hosted monitor for **LLM quality degradation**. Suspect your API provider switched models? Run the same model ID through different providers or proxies to see **when one route started missing questions the others still got right**.
-
-- **Schedule checks.** Every two minutes, for example, generate a fresh Candy V2 reasoning puzzle and send it to every route due that round.
-- **Grade locally.** An independent solver verifies the answer. Track wrong answers, format errors and failed requests separately. One call per monitor per round, no judge model.
-- **Get alerted.** Set failure thresholds and receive recovery notifications. Open the timeline to review the puzzle, reply, latency and cost for each check.
+> **HTTP 200 ≠ 模型正常。** 上图只多了 5 颗星形桃子糖，答案就从 `20` 变成了 `23`。如果模型两次都答 `20`，可用性监控会亮两盏绿灯。CandyWatch 会标出第二次答错了。
 
 <details>
-<summary><strong>Why do five extra candies change the winning strategy?</strong></summary>
+<summary><strong>多了 5 颗桃子糖，为什么最省的抽法反过来了？</strong></summary>
 
-Pick how many round and star candies to draw without replacement **before** you know their flavors. What's the fewest you need to guarantee an apple and a peach of different shapes?
+你能摸出糖果的形状，全部抽完才知道口味。抽之前要定好圆形和星形各抽几颗，抽出后不放回。最少抽多少颗，才能保证拿到**形状不同的一颗苹果糖和一颗桃子糖**？
 
-| Example round | Round (apple / peach / watermelon) | Star (apple / peach / watermelon) | Best draw | Expected reply |
+| 示例轮次 | 圆形（苹果 / 桃子 / 西瓜） | 星形（苹果 / 桃子 / 西瓜） | 最省的抽法 | 标准输出 |
 | --- | --- | --- | --- | ---: |
-| A | 12 / 9 / 4 | 7 / **9** / 5 | 5 round + 15 stars | `20` |
-| B | 12 / 9 / 4 | 7 / **14** / 5 | 17 round + 6 stars | `23` |
+| A | 12 / 9 / 4 | 7 / **9** / 5 | 圆形 5 颗 + 星形 15 颗 | `20` |
+| B | 12 / 9 / 4 | 7 / **14** / 5 | 圆形 17 颗 + 星形 6 颗 | `23` |
 
-- **A · Secure both flavors with stars.** Any 15 stars include apple and peach. Only 4 round candies are watermelon, so any 5 round candies complete the pair.
-- **B · Switch to round candies.** Now 15 stars could be 14 peach and 1 watermelon. Drawing 17 round candies guarantees both flavors, and 6 stars guarantee a match.
+- **A 轮 · 用星形糖凑齐两种口味。** 抽 15 颗星形糖，苹果和桃子一定都有。圆形西瓜糖只有 4 颗，所以抽 5 颗圆形糖就能配成对。
+- **B 轮 · 改用圆形糖。** 现在抽 15 颗星形糖，可能拿到 14 颗桃子和 1 颗西瓜。改抽 17 颗圆形糖就能保证苹果和桃子都有，再抽 6 颗星形糖就能配成对。
 
-[How CandyWatch verifies the minimum](#how-does-candywatch-know-the-answer)
+[看看程序如何验算最少抽取数](#标准答案是怎么算出来的)
 
 </details>
 
-[![Simulated demo: spot an incident, inspect alerts, compare routes and review costs](site/assets/tour.gif)](site/assets/tour.mp4)
+## 同一道题，哪条线路开始答错了？
 
-<p align="center"><em>Simulated data</em> &nbsp; · &nbsp; <a href="site/assets/dashboard.webp">Overview</a> · <a href="site/assets/compare.webp">Compare</a> · <a href="site/assets/billing.webp">Billing</a> · <a href="site/assets/mobile.webp">Mobile</a></p>
+下图中，`orion-pro` 的两条线路最近都能返回结果。看时间轴最右侧：**Direct 仍然答对，Relay 已经连续答错**。点开色块，就能核对当时的题目、标准答案和实际回答。
 
-## Model degradation or an API issue? A real example
+[![新版公开看板：三条线路过去 24 小时的正确率、可用率和检测时间轴](site/assets/board-zh.webp)](site/assets/board-zh.webp)
 
-In five rounds across three routes requesting the same model, **every gradable response passed**. Only **8 of 15 requests** produced one.
+<p align="center"><em>v1.0.1 公开看板 · 模拟数据</em> &nbsp; · &nbsp; <a href="site/assets/board-mobile.webp">手机预览</a> &nbsp; · &nbsp; <a href="site/assets/editor-zh.webp">看板编辑器</a> &nbsp; · &nbsp; <a href="#分享公开看板">配置方法 →</a></p>
 
-| Route | Gradable / sent | Strict passes / gradable | What happened? |
+- **定时出题**：每轮生成一道中文 Candy V2 糖果题，发给这一轮要检测的所有线路，每个监控项只发一次请求。
+- **本地判分**：独立求解器验算标准答案，分别统计答错、格式错误和请求失败，省去裁判模型的费用。
+- **异常提醒**：设置触发阈值，通过钉钉、Telegram、Bark 或 Webhook 接收告警和恢复通知。
+
+## 实测：是模型降智，还是接口出了问题？
+
+我们曾用同一个模型 ID 在三条线路上测了五轮。**收到的 8 份有效回答全部正确，但 15 次请求中有 7 次没拿到有效回答。**
+
+| 线路 | 有效回答 / 请求 | 严格通过 / 有效回答 | 观察结果 |
 | --- | ---: | ---: | --- |
-| A | 0/5 | — | Five HTTP 400s |
-| B | 3/5 | 3/3 | Two HTTP 502s |
-| C | 5/5 | 5/5 | All five passed |
+| A | 0/5 | — | 5 次 HTTP 400 |
+| B | 3/5 | 3/3 | 2 次 HTTP 502 |
+| C | 5/5 | 5/5 | 全部通过 |
 
-A separate check on A succeeded when we switched to streaming. Our first question became “Did we send the request the way this route expects it?” [Read the anonymized pre-V2 observations and download the aggregate CSV.](docs/experiments/field-notes.md)
+另一次同题对照里，A 切成流式请求就成功了。碰到这种情况，先排查协议兼容性。查看 [V2 之前的匿名实测记录、成本计算与汇总 CSV](docs/experiments/field-notes.md#答对了八次还有七次请求失败)。
 
-## Quick start
+## 快速部署
 
-For a new installation with Git, OpenSSL, a POSIX shell and Docker Compose v2+:
+> **从 v1.0.0 升级？** 新版用公开看板替代旧只读入口。使用过 `-viewer-listen` 的用户请先按[升级步骤](GUIDE.zh-CN.md#升级到-v101)移除旧参数、`CANDY_VIEWER_PASSWORD` 和旧反向代理规则。
+
+首次安装，准备 Git、OpenSSL、POSIX Shell 和 Docker Compose v2 或更新版本：
 
 ```sh
 git clone https://github.com/Starlight0798/CandyWatch.git && cd CandyWatch &&
 sh init.sh && docker compose up -d --build
 ```
 
-Open **<http://127.0.0.1:8080>** and sign in with `CANDY_PASSWORD` from `.env`. For a remote Linux host, keep `ssh -N -L 8080:127.0.0.1:8080 user@server` running on your computer. Keep the admin port private. Store `CANDY_KEY` separately from database backups; encrypted settings depend on the original key. **Do not run initialization again on upgrades.**
+打开 **<http://127.0.0.1:8080>**，用 `.env` 里的 `CANDY_PASSWORD` 登录。部署在 Linux 云服务器时，先在自己电脑执行 `ssh -N -L 8080:127.0.0.1:8080 user@server` 并保持连接。管理端口仅限本机访问。将 `CANDY_KEY` 与数据库分开备份，解密配置需要原密钥。**升级时不要重新初始化。**
 
-1. **Provider** — the service name and base URL.
-2. **Group** — a route under that provider: API key, protocol, streaming and billing multiplier.
-3. **Monitor** — a model on that route, with its interval, limits and alerts. Try a run limit of **1** before enabling continuous checks. Live checks can incur API charges.
+1. **供应商**：填写名称和 API 基础地址。
+2. **分组**：同一供应商下的一条线路，配置密钥、协议、流式开关和计费倍率。
+3. **监控项**：选择该线路上的模型，设定间隔、上限和告警。首次建议把次数上限设为 **1**，确认用量后再持续运行。实际探测会消耗 API 额度。
 
-### Try the demo
+### 先试试看
 
-[Website](https://starlight0798.github.io/CandyWatch/) · [Interactive demo](https://starlight0798.github.io/CandyWatch/demo/) · [Operator guide](https://starlight0798.github.io/CandyWatch/docs/) · [Downloads](https://github.com/Starlight0798/CandyWatch/releases/latest)
+在[互动演示](https://starlight0798.github.io/CandyWatch/demo/?lang=zh)点「模拟故障」，检查告警，再点「模拟恢复」。演示提供 30 天模拟数据，无需账号或 API 密钥。
 
-For a local, key-free tour, serve **only `site/`** from the repository root:
+[![21 秒操作演示：检查告警、对比线路和查看费用](site/assets/tour.gif)](site/assets/tour.mp4)
 
-```sh
-python3 -m http.server 8081 --bind 127.0.0.1 --directory site
-```
+<p align="center"><a href="site/assets/tour.mp4">21 秒视频</a> &nbsp; · &nbsp; <a href="site/assets/dashboard-zh.webp">概览</a> &nbsp; · &nbsp; <a href="site/assets/compare.webp">模型对比</a> &nbsp; · &nbsp; <a href="site/assets/billing.webp">费用分析</a> &nbsp; · &nbsp; <a href="https://starlight0798.github.io/CandyWatch/?lang=zh#calculator">成本计算器</a></p>
 
-[Website](http://127.0.0.1:8081/) · [Interactive demo](http://127.0.0.1:8081/demo/) · [Operator guide](http://127.0.0.1:8081/docs/) · [Cost calculator](http://127.0.0.1:8081/#calculator)
+## 怀疑模型被偷换，先看什么？
 
-Choose **Simulate incident**, inspect **Alerts & delivery**, then simulate recovery. The static demo uses fictional routes and 30 days of generated data. It has no connection to your installation.
+先对齐模型 ID、推理强度和请求方式，再看多轮同题结果。**若只有一条线路持续答错，先查它的请求参数和路由变更记录。**
 
-## What if I suspect a model swap?
-
-Match the model ID, reasoning effort and request mode, then compare several shared rounds. **A sustained drop in accuracy is worth investigating. This puzzle alone can’t identify the model behind an API.**
-
-| Question | Where to look |
+| 你关心的问题 | 查看位置 |
 | --- | --- |
-| Was the answer wrong, badly formatted, incomplete or missing? | Open individual checks on the timeline. Compare strict pass rate with availability. |
-| Is only one provider affected? | Compare shared rounds, then inspect latency, first token time and output speed. Keep model settings and request modes aligned. |
-| Why did the bill jump? | Check input drift, cache reads, pricing coverage and cost per correct answer. Missing usage stays unknown. |
-| Can I catch the next incident? | Send failure and recovery alerts to DingTalk, Telegram, Bark or a webhook. |
-| Can I share a result? | Overview exports PNG or SVG cards locally, with route and model names hidden. The period, sample sizes and optional costs can still identify a route. Review the card before sharing. |
+| 是答错、格式错误、截断，还是请求失败？ | 在近期检测时间轴点开单次记录，分开看严格通过率和可用率。 |
+| 只有这条线路在退步吗？ | 在「模型对比」里只看共同轮次，核对各线路的答案、延迟、首字时间和输出速度。 |
+| 为什么费用突然上涨？ | 查看输入异常、缓存读取、计价覆盖率和每次答对成本。缺失的用量保持未知。 |
+| 怎么分享一次对比？ | 在「概览」选择「分享」，本地导出隐藏线路和模型名的 PNG / SVG。发布前核对时段、样本量和费用。 |
 
-Supports **OpenAI Chat Completions, Responses, Anthropic Messages and Gemini**, with optional SSE. One Go process serves the bilingual React dashboard and schedules checks. SQLite keeps history on your host.
+支持 **OpenAI Chat Completions、Responses、Anthropic Messages 和 Gemini**，均可开启 SSE 流式探测。单个 Go 进程调度任务并提供中英文 React 控制台，SQLite 在本机保存历史。
 
-### Share a public dashboard
+### 分享公开看板
 
-**Off by default · `main` source builds only · not in v1.0.0**
+从 **v1.0.1** 起，可以给团队一个独立的状态页。访客能按模型和服务商筛选线路，查看最近 1 小时到 30 天的表现。时间轴会根据实际检测频率调整刻度。
 
-Set a separate listener with `-public-listen`. In **Public sharing**, select routes and fields, reorder sections, preview the saved layout, then enable sharing. Serve the public listener at `/`. Keep the admin listener on loopback; for remote access, protect `/admin/` with HTTPS and separate proxy credentials in addition to the app password. Upgrading from v1.0.0? Remove `-viewer-listen`, `CANDY_VIEWER_PASSWORD` and the old viewer proxy first. [Deployment guide (Chinese) →](GUIDE.zh-CN.md)
+1. 用 `-public-listen` 配置独立监听地址，将网站根路径 `/` 代理到该端口。管理端保持本机监听。
+2. 在「公开分享」勾选线路和字段，调整概览、线路状态、排名、事件和统计方法的顺序。
+3. 选择公开、密码或私密链接，保存并预览。确认展示内容后启用分享。新增监控项默认私有。
 
-### Where does my data go?
+<details>
+<summary><strong>查看编辑器与手机端效果</strong></summary>
 
-- CandyWatch has no built-in usage telemetry. Pricing, scoring and analytics run locally. Checks send the puzzle, model settings, authentication and custom request fields to the provider you configure.
-- Alerts and reports may include route names, answer excerpts, diagnostics, usage and cost. Enabling Telegram bot queries starts polling Telegram even without a linked monitor. Test messages also work independently of monitor bindings.
-- The key encrypts configuration. Check history, answers and alerts are plaintext. Restrict access to the database, backups and admin console. Pruning old checks leaves alert excerpts and existing backups intact.
+<p align="center"><img src="site/assets/editor-zh.webp" width="74%" alt="公开分享编辑器：排序、访问权限和字段选择"> <img src="site/assets/board-mobile.webp" width="24%" alt="手机上的公开看板"></p>
 
-### How much does it cost?
+</details>
 
-At an **illustrative** $0.0003 per request, one monitor checking every two minutes makes 720 calls/day, or **$6.48 per 30 days**. Every ten minutes costs **$1.30** under the same assumptions. Multiply by your monitor count and use measured usage, cache rates and group multipliers. Set budgets before scaling up.
+[公开看板配置](GUIDE.zh-CN.md#公开看板) · [HTTPS 管理入口](GUIDE.zh-CN.md#https-管理入口nginx-示例)
 
-### How does CandyWatch know the answer?
+### 哪些数据会发出去？
 
-Candy V2 randomly picks a feasible winning strategy and target answer, then builds the six counts so the best of four strategies beats the runner-up by at least two candies. It avoids the previous round’s answer and each participating monitor’s last answer. Puzzles can recur later; changing counts doesn't rule out caching.
+- CandyWatch 不内置使用情况遥测。计价、判分和分析均在本地完成。检测会向指定上游发送题目、模型参数、认证信息和自定义请求字段。
+- 通知和报表可能包含线路名称、回答节选、诊断、用量和费用。启用 Telegram Bot 查询后，即使未绑定监控也会轮询 Telegram。手动测试推送也独立于监控绑定。
+- 密钥加密配置，检测历史、回答和告警以明文保存。请限制数据库、备份和管理端的访问权限。清理旧检测记录会保留告警中的回答节选和已有备份。
 
-Before dispatch, CandyWatch checks the counts in the rendered prompt, then independently verifies the minimum by enumerating distinct draw plans and their worst-case outcomes. After trimming whitespace, `20` passes round A, `23` is wrong and `20 candies` is a format error. [Generator, solver & grader](internal/candy/candy.go) · [Tests](internal/candy/candy_test.go)
+### 每月多少钱？
 
-**Scope:** This measures performance on one Chinese-language task. The dashboard language does not change the prompt. Reasoning settings, protocol, randomness and routing can all affect scores. A change warrants investigation; it cannot identify the underlying model.
+以每次 **$0.0003** 为例，单条线路每两分钟检查一次，每天 720 次，30 天 **$6.48**；改成每十分钟一次约 **$1.30**。实际费用取决于监控项数量、用量、缓存价格和分组倍率。批量开启前先设好预算。
 
-## Project
+### 标准答案是怎么算出来的？
 
-`Go` `React` `SQLite` &nbsp; [Builds & checks](https://github.com/Starlight0798/CandyWatch/actions/workflows/build.yml)
+Candy V2 先随机选定可行的最优策略和目标答案，再反推表格里的 6 个数量，让 4 种策略中最优的一种比次优至少少抽 2 颗。出题时会避开上一轮的答案和各参与监控项上一次的答案。
 
-[Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Report privately](SECURITY.md) · [Detailed Chinese manual](GUIDE.zh-CN.md)
+发送前，程序从题面回读数量并核对，再用独立求解器枚举不同抽法的最坏情况，验算最低总数。判分时先去掉首尾空白。以 A 轮为例，`20` 通过，`23` 答错，`20 颗` 则记为格式错误。[生成、验算与判分](internal/candy/candy.go) · [测试](internal/candy/candy_test.go)
 
-Licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party terms](THIRD_PARTY_NOTICES.md).
+## 项目资料
+
+`Go` `React` `SQLite` &nbsp; [构建与检查](https://github.com/Starlight0798/CandyWatch/actions/workflows/build.yml)
+
+[路线图](ROADMAP.md) · [更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [私下报告安全问题](SECURITY.md) · [部署、备份与升级](GUIDE.zh-CN.md)
+
+项目采用 [Apache-2.0](LICENSE)，另见 [NOTICE](NOTICE) 和 [第三方授权说明](THIRD_PARTY_NOTICES.md)。

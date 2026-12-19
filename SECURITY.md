@@ -2,19 +2,19 @@
 
 ## Report privately
 
-If a problem could expose credentials, bypass access controls, leak monitoring data or trigger unauthorized requests or charges, **do not open a public issue or pull request**. This includes reports about read-only views, shared links, backups and notifications.
+Report credential exposure, access control issues, data leaks and unauthorized requests or charges **privately**. Include issues affecting the public board, share links, backups and notifications. Keep details and fixes out of public issues and pull requests until disclosure.
 
 1. In the CandyWatch repository, open **Security → Advisories → Report a vulnerability** if available. Check that the report is private before submitting.
 2. If the button is unavailable, use a private contact explicitly published by a maintainer. If none is listed, ask for a private reporting channel in a public issue **without any details about the issue or affected installation**.
 3. Coordinate disclosure with the maintainers before publishing details or a fix.
 
-Include the version or commit, operating system, deployment method, affected feature, required access, expected behavior and impact. Describe how to reproduce the problem on an isolated local instance with synthetic data. Report which versions you actually checked. Do not test against other users’ deployments or live providers.
+Include the version or commit, operating system, deployment method, affected feature, required access, expected behavior and impact. Describe how to reproduce the problem on an isolated local instance with synthetic data. List the versions tested. Do not test against other users’ deployments or live providers.
 
 Never send live credentials, cookies, share URLs, private endpoints, Telegram tokens or chat IDs, raw request bodies, database files, backups or full logs. Replace sensitive values with fictional examples. Check screenshots and metadata too.
 
 ## If something was exposed
 
-Revoke or rotate exposed credentials at their source immediately. Restrict access to the affected service, remove public copies where possible, and review provider usage and billing. Deleting a post alone does not invalidate a credential.
+Immediately revoke or rotate exposed credentials at their source, even if the post has been deleted. Restrict access to the affected service, remove public copies where possible and review provider usage and billing.
 
 ## 中文指引
 

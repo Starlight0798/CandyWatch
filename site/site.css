@@ -63,6 +63,15 @@ figcaption { font-size: .86rem; margin-top: 30px; color: var(--muted); }
 .eyebrow, small { color: var(--indigo); font: 600 .78rem/1.5 var(--mono); text-transform: uppercase; letter-spacing: .095em; }
 .eyebrow { margin-bottom: 14px; }
 .intro { max-width: 730px; margin: 18px 0 36px; }
+.board-intro { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin: 18px 0 32px; }
+.board-intro .intro { margin: 0; }
+.board-intro .button { flex: none; }
+.board figure { width: min(1320px, 94vw); max-width: none; margin-left: 50%; transform: translateX(-50%); }
+.board-frame { padding: clamp(12px, 2.5vw, 38px); border-radius: 24px; background: linear-gradient(125deg, #d9e9ff, #e7e3ff 54%, #f6e4fa); }
+.board-frame a { display: block; overflow: hidden; border-radius: 12px; box-shadow: 0 10px 32px #40357924; cursor: zoom-in; }
+.board-frame img { display: block; width: 100%; height: auto; }
+.board figcaption { text-align: center; margin: 16px auto 0; text-wrap: balance; }
+.board figcaption a { margin: 0 0 0 .5em; white-space: nowrap; }
 .example, .features, .calculator { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .example { background: linear-gradient(120deg,#f1f2ff, #faf8ff); border-radius: 22px; padding: 8px; border: 1px solid var(--line); }
 .example article, .inputs, .result { padding: clamp(24px, 3vw, 44px); }
@@ -117,6 +126,7 @@ footer b { color: var(--ink); margin-right: auto; }
   nav { flex-wrap: wrap; padding: 10px 0; row-gap: 8px; font-size: .86rem; }
   .links { order: 1; flex-basis: 100%; justify-content: space-between; }
   .language { padding: 0; border: none; }
+  .board-intro { flex-direction: column; align-items: start; gap: 16px; margin-bottom: 22px; }
   .example, .features, .calculator { grid-template-columns: 100%; }
   .cta { flex-direction: column; text-align: center; padding: 36px 16px; margin-block: 56px; }
   .hero { padding-top: 44px; }
@@ -131,6 +141,7 @@ footer b { color: var(--ink); margin-right: auto; }
   .brand { font-size: 1.06rem; gap: 5px; }
   .brand img { width: 26px; height: 26px; }
   nav { column-gap: 12px; }
+  .links { gap: 6px; font-size: clamp(.71rem, 3.25vw, .86rem); }
   .github { border: 0; padding: 4px 0; }
   .actions { flex-direction: column; }
   .button { width: 100%; }

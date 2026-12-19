@@ -4,8 +4,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        This report is public. For security concerns, follow SECURITY.md privately.
-        这里的内容会公开。安全问题请按 SECURITY.md 私下报告。
+        Issues are public. Report security problems privately as described in SECURITY.md.
+        Issue 内容公开。安全问题请按 SECURITY.md 私下报告。
   - type: input
     id: version
     attributes:
@@ -44,5 +44,5 @@ body:
     attributes:
       label: Privacy check / 隐私检查
       options:
-        - label: I removed credentials, private URLs, IDs and sensitive data from text and attachments. / 已清除正文和附件中的凭据、私密链接、标识符及敏感数据。
+        - label: Text and attachments contain no credentials, private URLs, IDs or other sensitive data. / 正文和附件已移除凭据、私密链接、标识符及其他敏感数据。
           required: true

@@ -30,13 +30,14 @@
       <div class="eyebrow" data-zh="使用文档">Documentation</div>
       <a href="#quickstart" data-zh="快速开始">Quick start</a>
       <a href="#first" data-zh="第一次检测">Your first check</a>
+      <a href="#board" data-zh="公开看板">Public board</a>
       <a href="#routes" data-zh="协议与流式探测">Protocols & streaming</a>
       <a href="#scoring" data-zh="糖果题与判分">Puzzle & scoring</a>
       <a href="#compare" data-zh="比较与排查线路">Compare routes</a>
       <a href="#pricing" data-zh="Token 与计费">Tokens & pricing</a>
       <a href="#limits" data-zh="预算与运行限制">Budgets & limits</a>
       <a href="#alerts" data-zh="告警与通知">Alerts & delivery</a>
-      <a href="#operations" data-zh="备份与运维">Backup & operations</a>
+      <a href="#operations" data-zh="升级、备份与运维">Upgrades & operations</a>
       <a href="#troubleshooting" data-zh="常见问题">Troubleshooting</a>
     </aside>
     <article>
@@ -46,10 +47,11 @@
       <p class="intro" lang="zh">CandyWatch 定时向 AI 接口发起独立探测。每个监控项每轮只问一道随机糖果题，服务器本地判分，记录存入 SQLite。<a href="../demo/">先看模拟数据 →</a></p>
       <section id="quickstart">
         <h2 data-zh="快速开始">Quick start</h2>
-        <p data-zh="在 Linux 上准备 Docker、OpenSSL 和一个空工作目录。两种部署方式任选其一，首次部署都需要手动创建密钥和密码。">On Linux, prepare Docker, OpenSSL and a fresh working directory. Choose one deployment path. Both require you to create the key and password explicitly.</p>
+        <p lang="en">Already running CandyWatch? <a href="#upgrade">Upgrade to v1.0.1</a> with your existing data and secrets. For a new Linux installation, prepare Docker, OpenSSL and an empty directory.</p>
+        <p lang="zh">已有实例？请保留原数据与密钥，按<a href="#upgrade">升级步骤迁移到 v1.0.1</a>。全新部署请在 Linux 上准备 Docker、OpenSSL 和空目录。</p>
         <h3 data-zh="1. 准备目录">1. Prepare your directory</h3>
-        <p lang="en"><b>Build with Compose</b> (recommended): install Git and Docker Compose v2+, then clone the repository. For the planned container image instead, skip this clone and stay in your empty directory.</p>
-        <p lang="zh"><b>Compose 源码构建</b>（推荐）：安装 Git 和 Docker Compose v2 或更高版本，然后克隆仓库。若改用计划中的容器镜像，跳过克隆，留在空目录。</p>
+        <p lang="en"><b>Compose build:</b> install Git and Docker Compose v2+, then clone the repository. <b>GHCR image:</b> skip the clone and run step 2 in your empty directory. Both examples start the admin console. To share results, see <a href="#board">Public board</a>.</p>
+        <p lang="zh"><b>Compose 源码构建：</b>安装 Git 和 Docker Compose v2 或更高版本，再克隆仓库。<b>GHCR 镜像：</b>跳过克隆，在空目录执行第 2 步。两种示例都只启动管理端。需要分享结果请看<a href="#board">公开看板</a>。</p>
         <pre><code>git clone https://github.com/Starlight0798/CandyWatch.git
 cd CandyWatch</code></pre>
         <h3 data-zh="2. 首次部署时创建 .env">2. Create .env once</h3>
@@ -71,13 +73,14 @@ cd CandyWatch</code></pre>
         <p lang="zh"><b>Compose：</b>在仓库目录本地构建。Compose 从 <code>.env</code> 读取两个变量，使用 <code>candy-data</code> 卷持久化数据。</p>
         <pre><code>docker compose up -d --build
 docker compose logs --tail 30 candywatch</code></pre>
-        <p lang="en"><b>Alternative: GHCR image.</b> Check that <code>docker pull ghcr.io/starlight0798/candywatch:v1.0.0</code> succeeds first. Pass the same two required variables via <code>--env-file</code>. This uses a different volume from Compose; do not mix the two procedures.</p>
-        <p lang="zh"><b>备选：GHCR 镜像。</b>请先确认 <code>docker pull ghcr.io/starlight0798/candywatch:v1.0.0</code> 成功。通过 <code>--env-file</code> 传入上述两个必填变量。此命令的数据卷与 Compose 不同，勿混用两种流程。</p>
-        <pre><code>docker run -d --name candywatch --restart unless-stopped \
+        <p lang="en"><b>GHCR image:</b> run these commands from the directory containing <code>.env</code>. This uses <code>candywatch-data</code>, a different volume from Compose.</p>
+        <p lang="zh"><b>GHCR 镜像：</b>在 <code>.env</code> 所在目录执行。此命令使用 <code>candywatch-data</code> 卷，与 Compose 的数据卷不同。</p>
+        <pre id="image"><code>docker pull ghcr.io/starlight0798/candywatch:v1.0.1 &amp;&amp; \
+docker run -d --name candywatch --restart unless-stopped \
   --env-file .env \
   -p 127.0.0.1:8080:8080 \
   -v candywatch-data:/data \
-  ghcr.io/starlight0798/candywatch:v1.0.0</code></pre>
+  ghcr.io/starlight0798/candywatch:v1.0.1</code></pre>
         <h3 data-zh="4. 登录本机控制台">4. Sign in over loopback</h3>
         <p lang="en">On the Docker host, open <code>http://127.0.0.1:8080</code> and enter the value of <code>CANDY_PASSWORD</code>. For a remote host run this on your computer, replacing <code>user@server</code>, keep the tunnel open and visit the same local address.</p>
         <p lang="zh">在 Docker 宿主机打开 <code>http://127.0.0.1:8080</code>，用 <code>CANDY_PASSWORD</code> 的值登录。远程部署时在个人电脑上执行下方命令，替换 <code>user@server</code>，保持连接并访问同一本地地址。</p>
@@ -100,6 +103,37 @@ docker compose logs --tail 30 candywatch</code></pre>
           <li><b>概览：</b>等待定时检测，点状态色块核对原题、回复、耗时和上报用量。试管按钮会额外发起一次可能计费的检测，参与统计、限额与告警。</li>
         </ol>
         <p data-zh="确认结果后可调整上限，按需重置已用次数。暂停监控只停定时任务；暂停分组或供应商也会拦停下属手动检测。已发出的请求仍会完成。">After verifying the result, adjust the limit and reset the used count if needed. Pausing a monitor stops scheduled probes only. Pausing its group or provider also blocks manual probes. In-flight requests finish.</p>
+      </section>
+      <section id="board">
+        <h2 data-zh="公开看板">Public board</h2>
+        <p lang="en">The v1.0.1 board reads saved checks. Sharing starts off with no routes selected. <a href="../#board">See the board →</a></p>
+        <p lang="zh">v1.0.1 公开看板读取已保存的检测结果。分享默认关闭，初始不选中任何线路。<a href="../#board">查看看板示例 →</a></p>
+        <h3 data-zh="同一进程，两个端口">One process, two ports</h3>
+        <p lang="en">On Linux, verify the release ZIP against <code>SHA256SUMS</code>, extract it and rename the binary (e.g. <code>candywatch-linux-amd64</code>) to <code>candywatch</code>. Set <code>CANDY_KEY</code> and <code>CANDY_PASSWORD</code> in the environment. Keep your existing database path and add the board listener to the same process. Admin requires a loopback IP; the board needs IPv4 and a different port.</p>
+        <p lang="zh">以 Linux 为例，按 <code>SHA256SUMS</code> 校验发布包，解压后将可执行文件（如 <code>candywatch-linux-amd64</code>）改名为 <code>candywatch</code>。在环境中设置 <code>CANDY_KEY</code> 和 <code>CANDY_PASSWORD</code>。保留原数据库路径，在同一进程增加看板监听。管理端必须绑定回环 IP，看板使用 IPv4 地址和另一端口。</p>
+        <pre><code>./candywatch -db ./candywatch.db \
+  -listen 127.0.0.1:8080 -public-listen 127.0.0.1:8082</code></pre>
+        <p lang="en">For Linux Docker, replace the <a href="#image">image command</a> with the following to bind both listeners directly to host loopback. Host networking shares the host’s network namespace. Stop and remove any previous container first, keeping its volume and secrets.</p>
+        <p lang="zh">Linux Docker 用户可用下方命令替换<a href="#image">镜像启动命令</a>，将两个端口直接绑定到宿主机回环地址。此模式共享宿主机网络。已有容器请先停机并移除旧容器，沿用原数据卷和密钥。</p>
+        <pre><code>docker run -d --name candywatch --restart unless-stopped \
+  --env-file .env --network host --entrypoint /candywatch \
+  -v candywatch-data:/data ghcr.io/starlight0798/candywatch:v1.0.1 \
+  -db /data/candywatch.db -listen 127.0.0.1:8080 \
+  -public-listen 127.0.0.1:8082</code></pre>
+        <h3 data-zh="预览与发布">Preview and publish</h3>
+        <ol lang="en">
+          <li>Under <b>Settings → Public sharing</b>, select routes, assign aliases and choose fields. Review provider names, models and prices separately: aliases and hidden sections leave selected fields visible.</li>
+          <li>Reorder sections and choose Open, Password or Secret link. Use a separate password. For a secret link, copy <code>#share=…</code> when saving and append it to the public URL. Anyone with that link can view the board. Rotate it if exposed.</li>
+          <li>Save, preview the visitor view, then enable the board and save again. Select new monitors explicitly. Recheck the list after changing a model, group or endpoint.</li>
+          <li>Proxy HTTPS <code>/</code> to <code>http://127.0.0.1:8082</code>, set <code>X-Forwarded-Proto: https</code>, rate-limit requests and disable proxy caching. For remote admin access, protect <code>/admin/</code> with separate proxy authentication. Strip that prefix and the proxy’s Authorization header before forwarding to <code>http://127.0.0.1:8080/</code>. Rewrite the cookie path from <code>/api/</code> to <code>/admin/api/</code>.</li>
+        </ol>
+        <ol lang="zh">
+          <li>进入<b>设置 → 公开分享</b>，勾选线路、填写别名、选择字段。逐项核对供应商、模型和单价；使用别名或隐藏板块后，已选字段仍会公开。</li>
+          <li>调整板块顺序，选择公开、密码或私密链接。密码请独立设置。私密链接模式下，保存时立即复制 <code>#share=…</code> 并接在公开网址后。持有链接即可查看，泄露时请重新生成。</li>
+          <li>保存并预览访客视图，确认后启用看板并再次保存。新监控需手动勾选，换模型、分组或上游地址后请复核分享列表。</li>
+          <li>将 HTTPS 根路径 <code>/</code> 代理至 <code>http://127.0.0.1:8082</code>，设置 <code>X-Forwarded-Proto: https</code>，启用限速并关闭代理缓存。如需远程管理，给 <code>/admin/</code> 加独立代理认证，转发到 <code>http://127.0.0.1:8080/</code> 前去掉该路径前缀和代理认证的 Authorization 头。将 Cookie 路径从 <code>/api/</code> 改写为 <code>/admin/api/</code>。</li>
+        </ol>
+        <p data-zh="看板按所选时段内保留的 Candy V2 记录统计。可用率 = 有效检测 / 全部检测，正确率 = 答对 / 有效检测。答错和格式错误算有效检测。灰格表示该时段没有检测记录。看板数据最多缓存 20 秒。">The board uses retained Candy V2 checks in the selected period. Availability is the share of all checks that were gradable. Accuracy is the share of gradable replies that passed. Wrong answers and format errors are gradable. Gray cells mark intervals without checks. Board data is cached for up to 20 seconds.</p>
       </section>
       <section id="routes">
         <h2 data-zh="协议与流式探测">Protocols & streaming</h2>
@@ -163,7 +197,7 @@ docker compose logs --tail 30 candywatch</code></pre>
           <li>先看可用率，再看严格通过率。只有格式遵循率下降时查看原文是否带解释。可用率下降时在「故障分析」核对连续故障、时长与恢复时间，并检查首个异常样本前后的配置变更。</li>
           <li>答对成本为所有 V2 请求预估总费用除以通过次数。缺费用或无通过时不排名。「智能选线」默认至少需要 30 个同条件样本，只推荐，不切换线路。</li>
         </ol>
-        <div class="note" data-zh="行为指纹会比较缓存、输入分布和响应元数据的变化。题目表现也受随机性、推理强度和路由影响。上游返回的模型名与这些信号都无法单独验证模型身份。">Behavioral fingerprints compare cache, input distribution and response metadata. Randomness, effort and routing can all change puzzle performance. Neither these signals nor the upstream model name can independently verify model identity.</div>
+        <div class="note" data-zh="切换界面语言后，检测题仍为中文。随机性、推理强度、协议和路由都会影响结果。若同条件下通过率持续变化，用行为指纹对照变化前后的缓存命中、输入分布和响应元数据。">The puzzle stays in Chinese in both interfaces. Randomness, reasoning effort, protocol and routing can affect scores. If pass rates shift across matched rounds, use behavioral fingerprints to compare cache hits, input distributions and response metadata before and after the change.</div>
       </section>
       <section id="pricing">
         <h2 data-zh="Token 与计费">Tokens & pricing</h2>
@@ -221,17 +255,31 @@ docker compose logs --tail 30 candywatch</code></pre>
         <p lang="zh">默认进入异常和恢复时各通知一次。各渠道可选持续提醒、日报、80% 预算预警及 100% 耗尽提醒。Webhook 接收 JSON POST <code>{"text":"CandyWatch · …"}</code> 后应返回 HTTP 2xx。失败时看「异常与投递」。自动通知最多尝试四次，测试推送不重试。</p>
       </section>
       <section id="operations">
-        <h2 data-zh="备份与运维">Backup & operations</h2>
+        <h2 data-zh="升级、备份与运维">Upgrades, backups & operations</h2>
         <p lang="en">Use one scheduler per database and keep admin access private. For a domain, restrict access at an HTTPS reverse proxy pointing to loopback and set <code>X-Forwarded-Proto: https</code>. Restarting invalidates sessions. The key protects configuration; check history, responses and alerts are plaintext. Restrict access to volumes and backup files.</p>
         <p lang="zh">每个数据库只运行一个调度进程，管理端限制访问。域名访问请用 HTTPS 反向代理到回环地址，在代理限制来源并设置 <code>X-Forwarded-Proto: https</code>。重启后须重新登录。密钥保护配置，检测历史、回复和告警为明文，须限制数据卷和备份访问。</p>
-        <h3 data-zh="Compose 离线备份">Offline Compose backup</h3>
-        <p data-zh="在仓库目录执行，目标目录必须是新的。停服后复制整个数据目录，成功后再启动。另存一份异机备份，并独立保管配套密钥。">Run from the repository with a new destination directory. Stop before copying all data and restart after a successful copy. Keep an off-host copy and store the matching key separately.</p>
+        <h3 id="upgrade" data-zh="从 v1.0.0 升级到 v1.0.1">Upgrade from v1.0.0 to v1.0.1</h3>
+        <p lang="en"><b>1. Stop and back up.</b> Keep the original <code>.env</code> and store the matching <code>CANDY_KEY</code> separately. Skip <code>init.sh</code>. Copy the entire data directory to a new location and verify it contains <code>candywatch.db</code>. For Compose, run this in the repository:</p>
+        <p lang="zh"><b>1. 停服备份。</b>保留原 <code>.env</code>，单独保管配套的 <code>CANDY_KEY</code>，不要重新运行 <code>init.sh</code>。将完整数据目录复制到新位置，确认包含 <code>candywatch.db</code>。Compose 用户在仓库目录执行：</p>
         <pre><code>docker compose stop candywatch &amp;&amp; \
   mkdir -m 700 ./backup &amp;&amp; \
   docker compose cp candywatch:/data/. ./backup &amp;&amp; \
-  docker compose start candywatch</code></pre>
-        <p lang="en">Before updating, verify the backup contains <code>candywatch.db</code>. Update with <code>git pull --ff-only &amp;&amp; docker compose up -d --build</code>. To restore, stop the service, restore the whole matching directory and key, and ensure UID/GID <code>10001:10001</code> can write to <code>/data</code>. Avoid <code>docker compose down -v</code>: it deletes the volume.</p>
-        <p lang="zh">更新前确认备份含 <code>candywatch.db</code>。执行 <code>git pull --ff-only &amp;&amp; docker compose up -d --build</code> 更新。恢复时停服，还原同一份完整数据目录和密钥，并确保 <code>10001:10001</code> 对 <code>/data</code> 可写。不要执行 <code>docker compose down -v</code>，它会删除数据卷。</p>
+  test -s ./backup/candywatch.db</code></pre>
+        <p lang="en">For the standalone GHCR container, use this backup command instead:</p>
+        <p lang="zh">单独运行 GHCR 容器的用户改用以下备份命令：</p>
+        <pre><code>docker stop candywatch &amp;&amp; \
+  mkdir -m 700 ./backup &amp;&amp; \
+  docker cp candywatch:/data/. ./backup &amp;&amp; \
+  test -s ./backup/candywatch.db</code></pre>
+        <p lang="en"><b>2. Retire the viewer.</b> Remove <code>-viewer-listen</code>, <code>CANDY_VIEWER_PASSWORD</code> and the old viewer proxy before starting v1.0.1. Move visitors to the <a href="#board">public board</a>. Keep the admin password private.</p>
+        <p lang="zh"><b>2. 移除旧只读端。</b>启动 v1.0.1 前，从启动参数和环境配置中移除 <code>-viewer-listen</code> 和 <code>CANDY_VIEWER_PASSWORD</code>，撤下旧只读端的反向代理。访客改用<a href="#board">公开看板</a>，管理密码仅供管理员使用。</p>
+        <p lang="en"><b>3. Restart with the same data.</b> For Compose, rebuild in the same project directory:</p>
+        <p lang="zh"><b>3. 沿用原数据启动。</b>Compose 用户在原项目目录更新并重建：</p>
+        <pre><code>git pull --ff-only &amp;&amp; docker compose up -d --build</code></pre>
+        <p lang="en">For GHCR, pull v1.0.1, remove the stopped container with <code>docker rm candywatch</code>, then repeat the <a href="#image">docker run command</a> with the original volume and environment file. For a binary installation, replace the executable and keep the same <code>-db</code> path. Sign in and check monitors and history before enabling sharing.</p>
+        <p lang="zh">GHCR 用户先拉取 v1.0.1，再用 <code>docker rm candywatch</code> 移除已停止的容器，沿用原卷和环境文件执行 <a href="#image">docker run 命令</a>。二进制部署请替换可执行文件，保留原 <code>-db</code> 路径。登录后先核对监控项和历史记录，再开启分享。</p>
+        <p lang="en"><b>Rollback:</b> keep an off-host backup. Stop the service and restore the previous version, the entire pre-upgrade data directory and its matching key. Ensure <code>10001:10001</code> can write to <code>/data</code> in Docker. Avoid <code>docker compose down -v</code>: it deletes the volume.</p>
+        <p lang="zh"><b>回退：</b>另存一份异机备份。停服后恢复旧版本、升级前的完整数据目录和配套密钥。确保容器用户 <code>10001:10001</code> 对 <code>/data</code> 可写。不要执行 <code>docker compose down -v</code>，它会删除数据卷。</p>
         <p data-zh="在数据管理中检查数据库大小。定时备份与原始记录清理默认关闭。开启清理须至少保留 90 天；小时与日汇总不能恢复逐次回答。">Check database size in storage management. Scheduled backups and raw-record pruning start disabled. Pruning requires at least 90 days of retention; hourly and daily summaries cannot recover individual replies.</p>
       </section>
       <section id="troubleshooting">

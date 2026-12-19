@@ -1,14 +1,15 @@
-<!-- English or Chinese is welcome. For vulnerabilities, stop and follow SECURITY.md privately. -->
-<!-- 可用中文填写。安全问题请按 SECURITY.md 私下报告，勿公开提交细节。 -->
+<!-- Write in English or Chinese. Report security problems privately as described in SECURITY.md. -->
+<!-- 中英文均可。安全问题请按 SECURITY.md 私下报告。 -->
 
 ## Problem and change / 问题与改动
 
-<!-- Explain why this change is needed and link any related issue. -->
+<!-- Describe the problem and the change. Link related issues. -->
+<!-- 简述问题和改动，附上相关 Issue 链接。 -->
 
 ## Verification / 验证结果
 
-<!-- List commands, results, and skipped checks with reasons. See CONTRIBUTING.md. -->
-<!-- 列出检查命令、结果及跳过原因。界面截图请使用虚构数据。 -->
+<!-- List commands, results and reasons for any skipped checks. Use fictional data in screenshots. See CONTRIBUTING.md. -->
+<!-- 列出检查命令、结果及未运行的检查和原因。截图请使用虚构数据。详见 CONTRIBUTING.md。 -->
 
 ## Impact and rollback / 影响与回退
 
@@ -17,6 +18,6 @@
 
 ## Review / 提交前检查
 
-- [ ] I checked the diff and attachments for secrets and private data. / 已检查改动和附件，清除凭据及隐私数据。
-- [ ] I updated relevant tests and documentation or explained why no update is needed. / 已更新相关测试和文档，或说明无需更新的原因。
-- [ ] I identified any new third-party material and updated applicable notices. / 已注明新增第三方内容的来源并更新适用声明。
+- [ ] Removed secrets and private data from the diff and attachments. / 已清除改动和附件中的凭据及隐私数据。
+- [ ] Updated tests and documentation for the affected behavior. / 已按行为变化更新相关测试和文档。
+- [ ] Credited new third-party material and updated applicable notices. / 已注明新增第三方内容的来源并更新适用声明。

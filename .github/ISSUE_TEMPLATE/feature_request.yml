@@ -4,8 +4,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use fictional examples. Do not post credentials, private URLs or production data. Follow SECURITY.md for vulnerabilities.
-        请使用虚构示例，勿公开凭据、私密链接或生产数据。安全问题请按 SECURITY.md 私下报告。
+        Use fictional examples in place of credentials, private URLs and production data. Report security problems privately as described in SECURITY.md.
+        请用虚构示例替换凭据、私密链接和生产数据。安全问题请按 SECURITY.md 私下报告。
   - type: textarea
     id: problem
     attributes:

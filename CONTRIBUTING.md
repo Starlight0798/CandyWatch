@@ -19,13 +19,13 @@ go vet ./...
 go test -race ./...
 ```
 
-The Go race detector needs a supported platform and cgo with a C compiler. If you cannot run a check, state which check and why in the pull request. For UI changes, check narrow and wide layouts and both languages. Use synthetic data for screenshots.
+The Go race detector requires a supported platform, cgo and a C compiler. List the checks you ran, the results and any skipped checks with reasons in the pull request. For UI changes, check narrow and wide layouts in both languages. Use synthetic data in screenshots.
 
 ## Submit a focused change
 
 1. Keep the diff limited to one problem. Format changed Go files with `gofmt`. Follow nearby TypeScript and CSS conventions. Do not commit generated bundles or local state.
 2. Add regression coverage for behavior changes. For changes to probes or billing, explain the effect on requests and cost. Document any migration, backup and rollback steps.
-3. Review the diff for sensitive material, including URLs, headers, logs, database files and screenshots. Explain what you tested and include only sanitized results.
+3. Review the diff for sensitive material, including URLs, headers, logs, database files and screenshots. Redact sensitive values before sharing results.
 4. Identify the source and license of new dependencies, fonts, icons, prompts and other reused material. Update [third-party notices](THIRD_PARTY_NOTICES.md) and [NOTICE](NOTICE) where applicable. Submit only material you have the right to contribute. See [Apache License 2.0, section 5](LICENSE) for contribution terms.
 
 ## 中文指引
