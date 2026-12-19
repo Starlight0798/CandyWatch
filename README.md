@@ -86,7 +86,7 @@ Match the model ID, reasoning effort and request mode, then compare several shar
 | Was the answer wrong, badly formatted, incomplete or missing? | Open individual checks on the timeline. Compare strict pass rate with availability. |
 | Is only one provider affected? | Compare shared rounds, then inspect latency, first token time and output speed. Keep model settings and request modes aligned. |
 | Why did the bill jump? | Check input drift, cache reads, pricing coverage and cost per correct answer. Missing usage stays unknown. |
-| Can I catch the next incident? | Send failure and recovery alerts to DingTalk, Telegram, Bark or a webhook. Use a separate read-only listener on mobile. |
+| Can I catch the next incident? | Send failure and recovery alerts to DingTalk, Telegram, Bark or a webhook. |
 | Can I share a result? | Overview exports PNG or SVG cards locally, with route and model names hidden. The period, sample sizes and optional costs can still identify a route. Review the card before sharing. |
 
 Supports **OpenAI Chat Completions, Responses, Anthropic Messages and Gemini**, with optional SSE. One Go process serves the bilingual React dashboard and schedules checks. SQLite keeps history on your host.
@@ -95,13 +95,13 @@ Supports **OpenAI Chat Completions, Responses, Anthropic Messages and Gemini**, 
 
 **Off by default · `main` source builds only · not in v1.0.0**
 
-Set a separate listener with `-public-listen`. In the admin console, open **Public sharing**, enable the public dashboard and select each route you want to show. You can reverse proxy `/viewer/` to that listener while keeping the admin port private. [Deployment guide (Chinese) →](GUIDE.zh-CN.md)
+Set a separate listener with `-public-listen`. In **Public sharing**, select routes and fields, reorder sections, preview the saved layout, then enable sharing. Serve the public listener at `/`. Keep the admin listener on loopback; for remote access, protect `/admin/` with HTTPS and separate proxy credentials in addition to the app password. Upgrading from v1.0.0? Remove `-viewer-listen`, `CANDY_VIEWER_PASSWORD` and the old viewer proxy first. [Deployment guide (Chinese) →](GUIDE.zh-CN.md)
 
 ### Where does my data go?
 
 - CandyWatch has no built-in usage telemetry. Pricing, scoring and analytics run locally. Checks send the puzzle, model settings, authentication and custom request fields to the provider you configure.
 - Alerts and reports may include route names, answer excerpts, diagnostics, usage and cost. Enabling Telegram bot queries starts polling Telegram even without a linked monitor. Test messages also work independently of monitor bindings.
-- The key encrypts configuration. Check history, answers and alerts are plaintext. Restrict access to the database, backups and read-only dashboard. Pruning old checks leaves alert excerpts and existing backups intact.
+- The key encrypts configuration. Check history, answers and alerts are plaintext. Restrict access to the database, backups and admin console. Pruning old checks leaves alert excerpts and existing backups intact.
 
 ### How much does it cost?
 

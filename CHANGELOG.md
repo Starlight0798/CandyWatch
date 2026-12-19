@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Publish selected routes on a separate status page. Reorder sections, choose visible fields and preview saved settings in the admin console.
+- **Breaking:** remove `-viewer-listen`, `CANDY_VIEWER_PASSWORD` and the old viewer proxy before upgrading. Use the public board for shared access. Keep the admin listener on loopback and protect `/admin/` separately if using HTTPS.
+- Remove the pricing source field. Existing prices and historical charges remain usable.
+
 ## v1.0.0 — 2026-12-19
 
 ### Monitoring

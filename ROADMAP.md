@@ -8,7 +8,7 @@ CandyWatch is released as a self-hosted monitor. The roadmap keeps the core prom
 - OpenAI Chat, Responses, Anthropic Messages and Gemini probes, including optional SSE.
 - Provider → group → monitor configuration with budgets, run limits and backoff.
 - Availability, strict pass rate, format compliance, latency, TTFT, TPS, token and cost views.
-- Shared-round comparison, timeline drill-down, incidents, fingerprint observations and read-only viewer.
+- Shared-round comparison, timeline drill-down, incidents, fingerprint observations and opt-in, customizable public status pages.
 - DingTalk, Telegram, Bark and Webhook notifications.
 - English / 简体中文 dashboard, first-run setup guide and anonymous PNG/SVG quality cards.
 - Static bilingual website, fictional-data demo, operator guide, Docker Compose and cross-platform builds.
@@ -23,7 +23,6 @@ CandyWatch is released as a self-hosted monitor. The roadmap keeps the core prom
 
 ## Later
 
-- [ ] Public read-only status pages with explicit owner consent.
 - [ ] Multi-node scheduling with deduplicated rounds.
 - [ ] Community-maintained pricing snapshots with source and date provenance.
 - [ ] Optional anonymous aggregate reports, disabled by default.
