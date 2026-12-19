@@ -37,13 +37,6 @@ const rateTip = (label: string) =>
     `USD per million ${label.toLowerCase()} tokens`,
   );
 
-function displaySource(price: Price) {
-  const url = "https://mdkj.lol/model-plaza?embedded=1";
-  if (price.id === "claude-haiku-5-5" && price.source === `${url}（首档 ≤100K）`)
-    return t(price.source, `${url} (first tier ≤100K)`);
-  return price.source;
-}
-
 function newId() {
   if (crypto.randomUUID) return crypto.randomUUID();
   // HTTP 上可能只有 getRandomValues 可用，按 UUID v4 设置版本与变体位。
@@ -112,14 +105,8 @@ function PriceEditor({
     const text = (key: string) => (data.get(key) as string).trim();
     const model = text("model");
     const vendor = text("vendor");
-    const source = text("source");
-    if (!model || !vendor || !source) {
-      setError(
-        t(
-          "模型、厂商和价格来源均不能为空。",
-          "Model, vendor, and pricing source are required.",
-        ),
-      );
+    if (!model || !vendor) {
+      setError(t("模型和厂商均不能为空。", "Model and vendor are required."));
       return;
     }
     const aliases = text("aliases")
@@ -164,7 +151,6 @@ function PriceEditor({
       model,
       vendor,
       aliases,
-      source,
       updated,
       input: Number(text("input")),
       output: Number(text("output")),
@@ -330,24 +316,6 @@ function PriceEditor({
                 "Leave the cache read rate blank to use the input rate, or enter 0 for free cache reads.",
               )}
             </small>
-            <h3>{t("价格依据", "Pricing reference")}</h3>
-            <label className="ce-field">
-              <span>{t("价格来源", "Pricing source")}</span>
-              <textarea
-                name="source"
-                rows={2}
-                required
-                defaultValue={price?.source}
-                placeholder={t(
-                  "如官方定价页、合同或报价说明",
-                  "E.g. official pricing page, contract, or quote",
-                )}
-                data-tip={t(
-                  "填写价格出处，支持普通文本和网址",
-                  "Enter the pricing source as plain text or a URL",
-                )}
-              />
-            </label>
             <label className="ce-field">
               <span>{t("更新日期", "Last updated")}</span>
               <input
@@ -472,7 +440,7 @@ export function Prices({ config, save }: Props) {
   const visible = prices.filter(
     (p) =>
       (!vendor || vendor === p.vendor) &&
-      [p.model, p.vendor, ...p.aliases, p.source, displaySource(p)].some((value) =>
+      [p.model, p.vendor, ...p.aliases].some((value) =>
         value.toLowerCase().includes(term),
       ),
   );
@@ -500,13 +468,10 @@ export function Prices({ config, save }: Props) {
           <input
             type="search"
             aria-label={t("搜索价格", "Search prices")}
-            placeholder={t(
-              "搜索模型、别名、厂商或来源",
-              "Search model, alias, vendor, or source",
-            )}
+            placeholder={t("搜索模型、别名或厂商", "Search model, alias, or vendor")}
             data-tip={t(
-              "按模型、别名、厂商或来源搜索",
-              "Search by model, alias, vendor, or source",
+              "按模型、别名或厂商搜索",
+              "Search by model, alias, or vendor",
             )}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -600,9 +565,7 @@ export function Prices({ config, save }: Props) {
                     {label}
                   </th>
                 ))}
-                <th scope="col">
-                  {t("价格来源 / 更新日期", "Source / Updated")}
-                </th>
+                <th scope="col">{t("更新日期", "Updated")}</th>
                 <th
                   scope="col"
                   data-tip={t(
@@ -657,8 +620,7 @@ export function Prices({ config, save }: Props) {
                         )}
                       </td>
                     ))}
-                    <td className="pc-source">
-                      <div>{displaySource(p)}</div>
+                    <td>
                       <time dateTime={p.updated}>{p.updated}</time>
                     </td>
                     <td className="pc-linked">

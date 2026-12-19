@@ -13,7 +13,6 @@ export interface Price {
   input: number;
   output: number;
   cached: number | null;
-  source: string;
   updated: string;
 }
 export interface Provider {

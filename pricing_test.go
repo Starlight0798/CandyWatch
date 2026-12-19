@@ -40,11 +40,8 @@ func TestCatalogV2Rates(t *testing.T) {
 		if tt.alias != "" && c.price(Monitor{Model: tt.alias}) != p {
 			t.Errorf("%s did not resolve to %s", tt.alias, tt.model)
 		}
-		if tt.model != "gemini-4-carbon" && (!strings.HasPrefix(p.Source, "https://mdkj.lol/model-plaza?embedded=1") || p.Updated != "2026-12-19") {
-			t.Errorf("wrong provenance for %s: %s %s", tt.model, p.Source, p.Updated)
-		}
-		if tt.model == "claude-haiku-5-5" && !strings.Contains(p.Source, "≤100K") {
-			t.Error("missing Haiku first-tier limit")
+		if p.Updated != "2026-12-19" {
+			t.Errorf("wrong update date for %s: %s", tt.model, p.Updated)
 		}
 	}
 	for _, model := range []string{"claude-opus-5.0", "claude-fable-5.10", "claude-sonnet-5.5-latest", "Gemini-4-neon"} {
@@ -55,11 +52,11 @@ func TestCatalogV2Rates(t *testing.T) {
 }
 
 func TestCatalogUpgradePreservesOverrides(t *testing.T) {
-	byID := preset("Local", "custom", "local-model", 1, 0, 2, "claude-opus-5.5", "claude-fable-5-2")
+	byID := preset("Local", "local-model", 1, 0, 2, "claude-opus-5.5", "claude-fable-5-2")
 	byID.ID = "gemini-4-neon"
-	byModel := preset("Local", "custom", "gemini-4-helium", 9, 8, 7)
+	byModel := preset("Local", "gemini-4-helium", 9, 8, 7)
 	byModel.ID = "local-helium"
-	c := Config{CatalogVersion: 1, Prices: []Price{byID, byModel, preset("Local", "custom", "claude-sonnet-5.5", 3, 2, 1)}}
+	c := Config{CatalogVersion: 1, Prices: []Price{byID, byModel, preset("Local", "claude-sonnet-5.5", 3, 2, 1)}}
 	before := encoded(c.Prices)
 	if !c.upgradeCatalog() || c.CatalogVersion != 2 || len(c.Prices) != 9 || encoded(c.Prices[:3]) != before {
 		t.Fatalf("unexpected migration: %s", encoded(c))
@@ -94,8 +91,13 @@ func TestCatalogUpgradePersistsDeletion(t *testing.T) {
 	if fresh.CatalogVersion != 2 || len(fresh.Prices) != 25 {
 		t.Fatal("new database missing current catalog")
 	}
+	mine := preset("Local", "mine", 1, 0, 2)
 	old := map[string]any{
-		"revision": 7, "prices": []Price{preset("Local", "custom", "mine", 1, 0, 2)},
+		"revision": 7,
+		"prices": []struct {
+			Price
+			Source string `json:"source"`
+		}{{mine, "legacy quote"}},
 		"providers": []Provider{}, "connections": []Connection{}, "monitors": []Monitor{}, "channels": []Channel{},
 	}
 	if _, err := s.Exec(`INSERT INTO settings VALUES(1,?)`, s.Seal(nil, nil, []byte(encoded(old)), nil)); err != nil {
@@ -108,6 +110,9 @@ func TestCatalogUpgradePersistsDeletion(t *testing.T) {
 	c := a.cfg
 	if c.Revision != 8 || c.CatalogVersion != 2 || len(c.Prices) != 12 {
 		t.Fatal("unversioned catalog should receive only the 11 new prices")
+	}
+	if encoded(c.Prices[0]) != encoded(mine) || strings.Contains(encoded(c.Prices), `"source":`) {
+		t.Fatal("legacy price changed or its source was exposed")
 	}
 	edited := c
 	edited.CatalogVersion = 0 // client omitted the server-owned version

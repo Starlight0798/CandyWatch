@@ -142,13 +142,9 @@ td.pc-rate {
 }
 .pc-table small,
 .pc-rate span,
-.pc-source time {
+.pc-table time {
   color: var(--muted);
   font: 12px/1.55 var(--font);
-}
-.pc-source time {
-  display: block;
-  margin-top: 3px;
 }
 .pc-linked button {
   display: flex;
@@ -235,11 +231,8 @@ td.pc-rate {
     display: block;
     margin-bottom: 2px;
   }
-  .pc-source {
-    grid-column: span 2;
-    font-size: 12px;
-  }
   .pc-linked {
+    grid-column: 3;
     justify-self: end;
     align-self: center;
   }
