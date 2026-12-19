@@ -255,18 +255,41 @@ function slotCount() {
   return window.innerWidth <= 700 ? 12 : window.innerWidth <= 1100 ? 24 : 36;
 }
 type Row = { route: Route; index: number; bins: Point[][] };
-function rowsFor(data: Data, timeline: boolean, slots: number): Row[] {
-  const duration = data.hours * 3600;
-  return data.routes.map((route, index) => {
+function rowsFor(data: Data, timeline: boolean, maxSlots: number) {
+  const requestedStart = data.updated - data.hours * 3600;
+  let first = data.updated;
+  let cadence = 0;
+  if (timeline) {
+    for (const { points } of data.routes) {
+      if (!points.length) continue;
+      first = Math.min(first, points[0].at);
+      // Estimate each route's normal cadence without publishing its settings.
+      // A single skipped check or manual run shouldn't change the entire scale.
+      const gaps: number[] = [];
+      for (let i = 1; i < points.length; i++) {
+        const gap = points[i].at - points[i - 1].at;
+        if (gap > 0) gaps.push(gap);
+      }
+      if (gaps.length) {
+        gaps.sort((a, b) => a - b);
+        cadence = Math.max(cadence, gaps[Math.floor((gaps.length - 1) / 2)]);
+      }
+    }
+  }
+  const start = first - requestedStart > cadence ? first : requestedStart;
+  const duration = data.updated - start;
+  const slots = cadence ? Math.max(1, Math.min(maxSlots, Math.floor(duration / cadence))) : 1;
+  const rows = data.routes.map((route, index) => {
     const bins = Array.from({ length: slots }, (): Point[] => []);
     if (timeline) {
       for (const point of route.points) {
-        const slot = slots - Math.ceil((data.updated - point.at) * slots / duration);
+        const slot = slots === 1 ? 0 : slots - Math.ceil((data.updated - point.at) * slots / duration);
         bins[Math.max(0, Math.min(slots - 1, slot))].push(point);
       }
     }
     return { route, index, bins };
   });
+  return { rows, start };
 }
 
 function Trend({ values }: { values: (number | null)[] }) {
@@ -333,10 +356,12 @@ function Summary({ rows, timeline }: { rows: Row[]; timeline: boolean }) {
 
 function Identity({ route, rates }: { route: Route; rates?: boolean }) {
   const { multiplier, price } = route;
+  const source = [route.provider, route.group].filter(Boolean).join(" · ");
+  const subtitle = [source, route.model].filter((v) => v && v !== route.name).join(" · ");
   return (
     <div className="bd-identity">
       <strong>{route.name}</strong>
-      <small>{[route.provider, route.group, route.model].filter(Boolean).join(" · ")}</small>
+      {subtitle && <small>{subtitle}</small>}
       {rates && (multiplier !== undefined || price !== undefined) && (
         <small>
           {multiplier !== undefined && `${t("分组倍率", "Group rate")} ${multiplier}×`}
@@ -365,7 +390,7 @@ function Timeline({ row, select }: { row: Row; select: (point: Selection) => voi
         if (!bin.length) return <i key={i} />;
         const point = bin.reduce((a, b) => severity.indexOf(a.status) > severity.indexOf(b.status) ? a : b);
         const text = describe(point, bin.length);
-        const offset = 100 * i / (bins.length - 1);
+        const offset = bins.length === 1 ? 50 : 100 * i / (bins.length - 1);
         return (
           <button key={i} data-tone={point.status} aria-label={text} aria-haspopup="dialog"
             tabIndex={i === last ? 0 : -1}
@@ -410,12 +435,11 @@ function Dashboard({ base, config, data, auto, busy, setAuto, load, detailError 
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);
-  const rows = useMemo(() => rowsFor(data, config.timeline, slots), [data, config.timeline, slots]);
+  const { rows, start } = useMemo(() => rowsFor(data, config.timeline, slots), [data, config.timeline, slots]);
   const visible = rows.filter(({ route }) => (!model || route.model === model) && (!provider || route.provider === provider));
   const options = (field: "provider" | "model") =>
     [...new Set(data.routes.map((route) => route[field]))].filter(Boolean).sort().map((name) => <option key={name}>{name}</option>);
   const models = options("model"), providers = options("provider");
-  const start = data.updated - data.hours * 3600;
   const autoLabel = t("每分钟自动刷新", "Auto-refresh every minute");
   return (
     <>
@@ -459,7 +483,7 @@ function Dashboard({ base, config, data, auto, busy, setAuto, load, detailError 
           <h2><Activity />{t("线路状态", "Route status")} <small>{visible.length}</small></h2>
           {config.timeline && <div className="bd-legend">{severity.map((s) => <Badge key={s} status={s} />)}</div>}
         </div>
-        {config.timeline && <div className="bd-axis bd-between"><span>{stamp(start)}</span><span>{stamp(data.updated)}</span></div>}
+        {config.timeline && visible.some(({ route }) => route.total > 0) && <div className="bd-axis bd-between"><span>{stamp(start)}</span><span>{stamp(data.updated)}</span></div>}
         {visible.length === 0 && <p className="bd-empty">{t("没有匹配的线路", "No matching routes")}</p>}
         {visible.map((row) => {
           const r = row.route;
@@ -477,7 +501,7 @@ function Dashboard({ base, config, data, auto, busy, setAuto, load, detailError 
             </div>
           );
         })}
-        {config.timeline && <p className="bd-note">{t("每格显示该时段最严重的结果，灰色表示无检测。点击色块查看各次检测，或用左右方向键选择。", "Each block shows the worst result in its interval. Gray means no checks. Select a block to explore checks, or use the arrow keys.")}</p>}
+        {config.timeline && <p className="bd-note">{t("时间轴按已有记录和采样间隔缩放。每格显示该时段最严重的结果，灰色表示无检测。点击色块或用方向键查看。", "The timeline scales to available history and sampling intervals. Each block shows the worst result in its interval. Gray means no checks. Click a block or use the arrow keys.")}</p>}
       </section>
       {config.ranking && <Ranking rows={visible} min={data.minSamples} />}
       {config.events && <Events key={JSON.stringify([model, provider, data.hours])} data={data} rows={visible} />}

@@ -75,15 +75,6 @@ function textError(value: string, limit: number) {
   return "";
 }
 
-// Match boardLineName: anonymous labels follow the saved route order, not config order.
-function lineName(index: number) {
-  let suffix = "";
-  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
-    suffix = String.fromCharCode(65 + ((n - 1) % 26)) + suffix;
-  }
-  return `Line ${suffix}`;
-}
-
 function focusResult(el: HTMLDivElement | null) {
   el?.focus();
   el?.scrollIntoView({ block: "center" });
@@ -362,8 +353,8 @@ function BoardForm({ initial, config, reload }: {
             <strong>{selected.size} / {config.monitors.length} {t("已选", "selected")}</strong>
           </div>
           <p>{t(
-            "新增监控默认私有。别名留空时自动编号（Line A、Line B…）；非空别名须唯一，最多 80 个字符。别名仅替换内部标题，不会隐藏上方勾选的名称。",
-            "New monitors start private. Blank aliases get labels like Line A and Line B. Nonempty aliases must be unique (80 characters max). An alias replaces only the internal title, not the names enabled above.",
+            "新增监控默认私有。留空时用已公开的服务商和分组作标题；两者都隐藏时用公开模型，全部隐藏时仅显示序号。别名须唯一，最多 80 个字符，不会隐藏已勾选的名称。",
+            "New monitors start private. Blank titles use the shared provider and group, then the public model, or just a number if all are hidden. Aliases must be unique (80 characters max) and do not hide enabled fields.",
           )}</p>
           {missing.map(({ id }) => (
             <div className="line" key={id}>
@@ -385,10 +376,11 @@ function BoardForm({ initial, config, reload }: {
             const route = selected.get(id);
             const alias = route?.alias.trim();
             const visible: string[] = [];
-            if (route) visible.push(alias ? alias : lineName(route.index));
+            if (alias) visible.push(alias);
             if (draft.showProvider) visible.push(provider);
             if (draft.showGroup) visible.push(group.name);
             if (draft.showModel) visible.push(model);
+            if (route && !visible.length) visible.push(`#${route.index + 1}`);
             return (
               <div className="bs-monitor" key={id}>
                 <label className="bs-check">

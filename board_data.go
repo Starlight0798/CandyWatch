@@ -50,14 +50,6 @@ type boardLine struct {
 	AvgMS      *float64     `json:"avgMs"`
 }
 
-func boardLineName(i int) string {
-	var suffix string
-	for n := i + 1; n > 0; n = (n - 1) / 26 {
-		suffix = string(rune('A'+(n-1)%26)) + suffix
-	}
-	return "Line " + suffix
-}
-
 // Use the scheduler connection only to locate the WAL database (or when the
 // database lives entirely on that connection, as in in-memory tests).
 func boardRead(s *Store, read func(*sql.DB) error) (err error) {
@@ -157,10 +149,6 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 		sums[i].drift = m.DriftRatio
 		l := &lines[i]
 		l.Points = []boardPoint{}
-		l.Name = opt.Routes[i].Alias
-		if l.Name == "" {
-			l.Name = boardLineName(i)
-		}
 		l.Enabled = m.Enabled && g.Enabled && p.Enabled
 		if opt.ShowProvider {
 			l.Provider = p.Name
@@ -170,6 +158,21 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 		}
 		if opt.ShowModel {
 			l.Model = m.Model
+		}
+		// Build titles only from fields explicitly allowed on the public board.
+		switch {
+		case opt.Routes[i].Alias != "":
+			l.Name = opt.Routes[i].Alias
+		case l.Provider != "" && l.Group != "":
+			l.Name = l.Provider + " · " + l.Group
+		case l.Provider != "":
+			l.Name = l.Provider
+		case l.Group != "":
+			l.Name = l.Group
+		case l.Model != "":
+			l.Name = l.Model
+		default:
+			l.Name = "#" + strconv.Itoa(i+1)
 		}
 		if opt.Multiplier {
 			l.Multiplier = &g.Multiplier
