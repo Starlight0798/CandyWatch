@@ -1,6 +1,13 @@
 # Changelog
 
-## 未发布 · Unreleased
+## v1.0.2 — 2026-12-20
+
+### 渠道诊断 · Channel diagnostics
+
+- 默认 3 轮 × 5 种组合，同轮同题比较 Chat 和 Responses、流式开关与推理强度。开始前可查看请求数和预估费用。诊断额外计费，独立于常规预算、统计和告警。只有每轮都答对的组合才参与推荐，确认后应用。
+- 新建监控项默认每 300 秒检测一次，Chat 和 Responses 的默认推理强度为 `medium`。已有配置保持不变。
+- Compare Chat and Responses, streaming modes and reasoning effort on the same puzzle per round. The default is three rounds of five variants. Review request counts and estimated cost before starting. Diagnostics are billed separately from routine budgets and excluded from monitoring stats and alerts. Only variants that pass every round qualify for recommendations. Applying changes requires confirmation.
+- New monitors default to a 300-second interval and `medium` reasoning effort for Chat and Responses. Existing settings stay unchanged.
 
 ### 上下文开销 · Context overhead
 

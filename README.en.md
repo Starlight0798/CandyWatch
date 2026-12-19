@@ -35,7 +35,7 @@ Both `orion-pro` routes are responding. Look at the right edge of the timelines:
 
 [![Public board showing accuracy, availability and 24 hours of checks across three routes](site/assets/board-en.webp)](site/assets/board-en.webp)
 
-<p align="center"><em>v1.0.1 public board · Simulated data</em> &nbsp; · &nbsp; <a href="site/assets/board-mobile-en.webp">Mobile</a> &nbsp; · &nbsp; <a href="site/assets/editor-en.webp">Board editor</a> &nbsp; · &nbsp; <a href="#share-a-public-dashboard">Set it up →</a></p>
+<p align="center"><em>Public board · Simulated data</em> &nbsp; · &nbsp; <a href="site/assets/board-mobile-en.webp">Mobile</a> &nbsp; · &nbsp; <a href="site/assets/editor-en.webp">Board editor</a> &nbsp; · &nbsp; <a href="#share-a-public-dashboard">Set it up →</a></p>
 
 - **Schedule checks.** Every two minutes, for example, send the same fresh Candy V2 puzzle in Chinese to all routes due that round. Each monitor makes one request.
 - **Grade locally.** An independent solver checks the answer. Track wrong answers, format errors and failed requests separately, without paying for a judge model.

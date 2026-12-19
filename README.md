@@ -35,7 +35,7 @@
 
 [![新版公开看板：三条线路过去 24 小时的正确率、可用率和检测时间轴](site/assets/board-zh.webp)](site/assets/board-zh.webp)
 
-<p align="center"><em>v1.0.1 公开看板 · 模拟数据</em> &nbsp; · &nbsp; <a href="site/assets/board-mobile.webp">手机预览</a> &nbsp; · &nbsp; <a href="site/assets/editor-zh.webp">看板编辑器</a> &nbsp; · &nbsp; <a href="#分享公开看板">配置方法 →</a></p>
+<p align="center"><em>公开看板 · 模拟数据</em> &nbsp; · &nbsp; <a href="site/assets/board-mobile.webp">手机预览</a> &nbsp; · &nbsp; <a href="site/assets/editor-zh.webp">看板编辑器</a> &nbsp; · &nbsp; <a href="#分享公开看板">配置方法 →</a></p>
 
 - **定时出题**：每轮生成一道中文 Candy V2 糖果题，发给这一轮要检测的所有线路，每个监控项只发一次请求。
 - **本地判分**：独立求解器验算标准答案，分别统计答错、格式错误和请求失败，省去裁判模型的费用。

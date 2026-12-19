@@ -75,12 +75,12 @@ cd CandyWatch</code></pre>
 docker compose logs --tail 30 candywatch</code></pre>
         <p lang="en"><b>GHCR image:</b> run these commands from the directory containing <code>.env</code>. This uses <code>candywatch-data</code>, a different volume from Compose.</p>
         <p lang="zh"><b>GHCR 镜像：</b>在 <code>.env</code> 所在目录执行。此命令使用 <code>candywatch-data</code> 卷，与 Compose 的数据卷不同。</p>
-        <pre id="image"><code>docker pull ghcr.io/starlight0798/candywatch:v1.0.1 &amp;&amp; \
+        <pre id="image"><code>docker pull ghcr.io/starlight0798/candywatch:v1.0.2 &amp;&amp; \
 docker run -d --name candywatch --restart unless-stopped \
   --env-file .env \
   -p 127.0.0.1:8080:8080 \
   -v candywatch-data:/data \
-  ghcr.io/starlight0798/candywatch:v1.0.1</code></pre>
+  ghcr.io/starlight0798/candywatch:v1.0.2</code></pre>
         <h3 data-zh="4. 登录本机控制台">4. Sign in over loopback</h3>
         <p lang="en">On the Docker host, open <code>http://127.0.0.1:8080</code> and enter the value of <code>CANDY_PASSWORD</code>. For a remote host run this on your computer, replacing <code>user@server</code>, keep the tunnel open and visit the same local address.</p>
         <p lang="zh">在 Docker 宿主机打开 <code>http://127.0.0.1:8080</code>，用 <code>CANDY_PASSWORD</code> 的值登录。远程部署时在个人电脑上执行下方命令，替换 <code>user@server</code>，保持连接并访问同一本地地址。</p>
@@ -106,8 +106,8 @@ docker run -d --name candywatch --restart unless-stopped \
       </section>
       <section id="board">
         <h2 data-zh="公开看板">Public board</h2>
-        <p lang="en">The v1.0.1 board reads saved checks. Sharing starts off with no routes selected. <a href="../#board">See the board →</a></p>
-        <p lang="zh">v1.0.1 公开看板读取已保存的检测结果。分享默认关闭，初始不选中任何线路。<a href="../#board">查看看板示例 →</a></p>
+        <p lang="en">The public board reads saved checks. Sharing starts off with no routes selected. <a href="../#board">See the board →</a></p>
+        <p lang="zh">公开看板读取已保存的检测结果。分享默认关闭，初始不选中任何线路。<a href="../#board">查看看板示例 →</a></p>
         <h3 data-zh="同一进程，两个端口">One process, two ports</h3>
         <p lang="en">On Linux, verify the release ZIP against <code>SHA256SUMS</code>, extract it and rename the binary (e.g. <code>candywatch-linux-amd64</code>) to <code>candywatch</code>. Set <code>CANDY_KEY</code> and <code>CANDY_PASSWORD</code> in the environment. Keep your existing database path and add the board listener to the same process. Admin requires a loopback IP; the board needs IPv4 and a different port.</p>
         <p lang="zh">以 Linux 为例，按 <code>SHA256SUMS</code> 校验发布包，解压后将可执行文件（如 <code>candywatch-linux-amd64</code>）改名为 <code>candywatch</code>。在环境中设置 <code>CANDY_KEY</code> 和 <code>CANDY_PASSWORD</code>。保留原数据库路径，在同一进程增加看板监听。管理端必须绑定回环 IP，看板使用 IPv4 地址和另一端口。</p>
@@ -117,7 +117,7 @@ docker run -d --name candywatch --restart unless-stopped \
         <p lang="zh">Linux Docker 用户可用下方命令替换<a href="#image">镜像启动命令</a>，将两个端口直接绑定到宿主机回环地址。此模式共享宿主机网络。已有容器请先停机并移除旧容器，沿用原数据卷和密钥。</p>
         <pre><code>docker run -d --name candywatch --restart unless-stopped \
   --env-file .env --network host --entrypoint /candywatch \
-  -v candywatch-data:/data ghcr.io/starlight0798/candywatch:v1.0.1 \
+  -v candywatch-data:/data ghcr.io/starlight0798/candywatch:v1.0.2 \
   -db /data/candywatch.db -listen 127.0.0.1:8080 \
   -public-listen 127.0.0.1:8082</code></pre>
         <h3 data-zh="预览与发布">Preview and publish</h3>
@@ -202,6 +202,11 @@ docker run -d --name candywatch --restart unless-stopped \
         <p lang="en">Click the stethoscope next to a Chat or Responses monitor. Choose 1–10 rounds (default: 3). Each round compares both protocols with streaming on and off at medium effort, plus streaming Responses at low effort, on the same puzzle. Review the count and estimate before starting. Diagnostics are billed separately, outside regular budgets, run limits, statistics and alerts.</p>
         <p lang="zh">关闭弹窗后诊断继续，可重新打开查看进度或取消。展开查看逐轮用量、缓存、费用和耗时。仅推荐每轮都答对的组合，优先比较总费用，再比较平均延迟。确认应用后才会修改配置。保存监控系统配置会中止进行中的诊断。</p>
         <p lang="en">Closing the dialog keeps the job running. Reopen it to cancel or inspect each round’s usage, cache reads, cost and latency. Recommendations rank combinations that passed every round by total cost, then mean latency. Applying one requires confirmation. Saving monitor settings stops active diagnostics.</p>
+        <h3 id="context" data-zh="上下文开销">Context overhead</h3>
+        <p lang="zh">在「费用 → 上下文分析」查看接口上报的输入 Token 与估算基线的差值。选择时间范围，比较同轮线路、缓存占比和费用差值。缓存折扣可能让差值为负；缺少影响计价的缓存数据时，只显示费用差值上限。</p>
+        <p lang="en">Open context analysis under Costs to compare reported input tokens with an estimated baseline. Select a time window to compare routes in the same round, cache shares and cost differences. Cache discounts can make the difference negative. If missing cache data affects pricing, only an upper bound is shown.</p>
+        <p lang="zh">已有 Candy V2 题目和用量可在本地回算，无需再次请求模型。上下文开销独立于健康评分。变化提醒和公开看板的上下文指标默认关闭。</p>
+        <p lang="en">Retained Candy V2 puzzles and usage are processed locally without extra model requests. Overhead is separate from health scoring. Change notifications and public board metrics for context are off by default.</p>
         <div class="note" data-zh="切换界面语言后，检测题仍为中文。随机性、推理强度、协议和路由都会影响结果。若同条件下通过率持续变化，用行为指纹对照变化前后的缓存命中、输入分布和响应元数据。">The puzzle stays in Chinese in both interfaces. Randomness, reasoning effort, protocol and routing can affect scores. If pass rates shift across matched rounds, use behavioral fingerprints to compare cache hits, input distributions and response metadata before and after the change.</div>
       </section>
       <section id="pricing">
