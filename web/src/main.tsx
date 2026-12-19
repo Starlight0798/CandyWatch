@@ -2319,7 +2319,7 @@ async function start() {
   try {
     const res = await fetch("./api/access", {
       headers: { "X-CandyWatch": "1" },
-      credentials: "omit",
+      credentials: "same-origin",
       cache: "no-store",
       redirect: "error",
     });
