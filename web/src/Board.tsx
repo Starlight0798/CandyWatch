@@ -800,17 +800,11 @@ function Timeline({
 }) {
   const [active, setActive] = useState<number | null>(null);
   const { bins, index, route } = row;
-  const scroll = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = scroll.current!;
-    node.scrollLeft = node.scrollWidth;
-  }, [bins]);
   const last = bins.map((bin) => bin.length > 0).lastIndexOf(true);
   return (
-    <div className="bd-track-scroll" ref={scroll}>
+    <div className="bd-track-wrap">
       <div
         className="bd-track pulse-track"
-        style={{ minWidth: bins.length > 24 ? bins.length * 18 : undefined }}
         data-testid="board-timeline"
         data-route-index={index}
         role="group"
