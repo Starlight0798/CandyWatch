@@ -19,6 +19,7 @@ import {
   Calculator,
   GitCommitHorizontal,
   Database,
+  Layers,
   LayoutDashboard,
   Cable,
   ChartNoAxesCombined,
@@ -95,6 +96,7 @@ const Storage = lazy(() =>
   import("./Storage").then((m) => ({ default: m.Storage })),
 );
 const Billing = lazy(() => import("./Billing"));
+const Context = lazy(() => import("./Context"));
 const BoardSettings = lazy(() => import("./BoardSettings"));
 const Diagnostics = lazy(() =>
   import("./Diagnostics").then((m) => ({ default: m.Diagnostics })),
@@ -136,11 +138,12 @@ const nav = [
   [tr("数据管理", "Data management"), Database],
   [tr("费用分析", "Cost analysis"), ReceiptText],
   [tr("公开分享", "Public sharing"), Radio],
+  [tr("上下文分析", "Context analysis"), Layers],
 ] as const;
 const sections = [
   [tr("工作区", "Workspace"), [0, 1, 2]],
   [tr("质量分析", "Quality"), [10, 11, 12, 8, 4]],
-  [tr("费用", "Costs"), [16, 6, 13, 9]],
+  [tr("费用", "Costs"), [16, 18, 6, 13, 9]],
   [tr("记录", "Logs"), [3, 5, 14]],
   [tr("设置", "Settings"), [7, 15, 17]],
 ] as const;
@@ -218,6 +221,7 @@ const descriptions = [
     "Review cost coverage, route costs and input overhead",
   ),
   tr("选择对外展示的线路、数据和访问方式", "Choose which routes and metrics to share, and who can see them"),
+  tr("对比输入差额、缓存和费用影响", "Compare input deltas, caching and cost impact"),
 ];
 
 // Delegate to one floating label, including controls in native modal dialogs.
@@ -379,7 +383,19 @@ function timing(r: Run) {
   const first = r.ttftMs === undefined ? "—" : `${r.ttftMs} ms`;
   return `${tr("流式", "Streaming")} · ${total} · ${tr("首字", "TTFT")} ${first} · ${r.tps === undefined ? "—" : r.tps.toFixed(1)} TPS`;
 }
-function Detail({ r, close }: { r: Run; close: () => void }) {
+function contextLabel(r: Run, compact: boolean) {
+  const o = r.overhead!;
+  const signed = (v: number) => (v > 0 ? "+" : "") + v.toLocaleString(english ? "en-US" : "zh-CN");
+  const ratio = `${((o.base + o.delta) / o.base).toFixed(2)}×`;
+  const cache = r.cached == null || !r.input ? "—" : `${(100 * r.cached / r.input).toFixed(1)}%`;
+  const label = `${tr("上下文", "Context")} ${signed(o.delta)} · ${ratio}`;
+  if (compact) return `${label} · ${tr("缓存", "Cache")} ${cache}`;
+  const source = o.source === "history" ? tr("历史中位数", "Historical median") : o.source === "peer" ? tr("同轮最低", "Round minimum") : `${tr("本地估算", "Local estimate")} (${o.source})`;
+  const cost = o.extraCny !== undefined ? `¥${o.extraCny.toFixed(6)}` : o.upperExtraCny !== undefined ? `≤ ¥${o.upperExtraCny.toFixed(6)}` : "—";
+  return `${source} ${value(o.base)} · ${tr("上游输入", "Reported input")} ${value(r.input)} · ${label} · ${tr("缓存", "Cache")} ${cache} · ${tr("未缓存", "Uncached")} ${r.cached == null || r.input == null ? "—" : value(r.input-r.cached)} · ${tr("相对无缓存基线费用差", "Cost delta vs uncached baseline")} ${cost}`;
+}
+
+function Detail({ r, close, analyze }: { r: Run; close: () => void; analyze: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current!.showModal();
@@ -534,6 +550,7 @@ function Detail({ r, close }: { r: Run; close: () => void }) {
           </>
         )}
       </p>
+      {r.overhead && <p>{contextLabel(r, false)}{" "}<button type="button" className="link" onClick={analyze}>{tr("查看上下文分析", "View context analysis")} <ArrowUpRight size={13} /></button></p>}
       <CostDetail r={r} />
       <details>
         <summary
@@ -737,6 +754,7 @@ function App() {
     [initialTab, setInitialTab] = useState("overview"),
     [focus, setFocus] = useState(""),
     [diagnosis, diagnose] = useState<string>(),
+    [contextView, analyze] = useState<{ monitor?: string }>(),
     [selected, show] = useState<Run>(),
     [form, edit] = useState<{
       kind: Kind;
@@ -824,6 +842,7 @@ function App() {
       edit(undefined);
       show(undefined);
       diagnose(undefined);
+      analyze(undefined);
       setLogin(true);
     };
     window.addEventListener("expired", expired);
@@ -1186,7 +1205,7 @@ function App() {
                       aria-label={s}
                       aria-current={page === i ? "page" : undefined}
                       className={page === i ? "active" : ""}
-                      onClick={() => go(i)}
+                      onClick={() => i === 18 ? analyze({}) : go(i)}
                     >
                       <Icon size={17} />
                       <span>{s}</span>
@@ -1666,6 +1685,11 @@ function App() {
                                 </span>
                               )}
                             </p>
+                            {st.last?.overhead && (
+                              <button type="button" className="link context-chip" data-tip={contextLabel(st.last, false)} onClick={() => analyze({ monitor: m.id })}>
+                                <Layers size={12} /> {contextLabel(st.last, true)}
+                              </button>
+                            )}
                           </div>
                           <div
                             className="rate"
@@ -2317,7 +2341,8 @@ function App() {
             )}
           </main>
         </Tabs.Root>
-        {selected && <Detail r={selected} close={() => show(undefined)} />}
+        {selected && <Detail r={selected} close={() => show(undefined)} analyze={() => {show(undefined); analyze({monitor:selected.monitor});}} />}
+        {contextView && <Suspense fallback={<Loading />}><Context monitor={contextView.monitor} onClose={() => analyze(undefined)} /></Suspense>}
         {target && (
           <Suspense fallback={<Loading />}>
             <Diagnostics

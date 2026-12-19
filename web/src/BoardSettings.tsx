@@ -23,6 +23,23 @@ const costs = {
   multiplier: t("分组倍率", "Group multiplier"),
   price: t("价格", "Price"),
 };
+const contextOptions = {
+  contextHeatmap: {
+    label: t("上下文热力图", "Context heatmap"),
+    requires: ["timeline", "tokens"],
+    hint: t("逐次公开输入与基线的 Token 差值。需开启时间轴和 Token 用量。", "Shares each input token difference from baseline. Requires timeline and token usage."),
+  },
+  contextPatterns: {
+    label: t("上下文模式分布", "Context pattern distribution"),
+    requires: ["tokens"],
+    hint: t("公开每条线路的差值模式和样本数。需开启 Token 用量。", "Shares the delta pattern and sample count for each route. Requires token usage."),
+  },
+  contextCost: {
+    label: t("上下文费用差额", "Context cost impact"),
+    requires: ["price", "multiplier"],
+    hint: t("按线路公开相对未缓存基线的人民币费用差额。需开启价格和分组倍率。", "Shares cost differences in CNY per route against an uncached baseline. Requires price and group multiplier."),
+  },
+} as const;
 const sections = {
   summary: {
     icon: LayoutDashboard, title: t("概览", "Summary"),
@@ -49,8 +66,9 @@ type Section = keyof typeof sections;
 const sectionKeys = Object.keys(sections) as Section[];
 const nameKeys = Object.keys(names) as (keyof typeof names)[];
 const costKeys = Object.keys(costs) as (keyof typeof costs)[];
+const contextKeys = Object.keys(contextOptions) as (keyof typeof contextOptions)[];
 const flags = [
-  ...nameKeys, ...costKeys, "details", "timeline", "filters", "summary", "ranking", "events", "method",
+  ...nameKeys, ...costKeys, ...contextKeys, "details", "timeline", "filters", "summary", "ranking", "events", "method",
 ] as const;
 const periods = [1, 7, 30] as const;
 const maxSamples = 10000;
@@ -94,6 +112,7 @@ async function request(init: RequestInit): Promise<Settings> {
     flags.some((key) => typeof data[key] !== "boolean") ||
     !Array.isArray(data.order) || data.order.length !== sectionKeys.length ||
     sectionKeys.some((key) => !data.order.includes(key)) ||
+    contextKeys.some((key) => data[key] && !contextOptions[key].requires.every((flag) => data[flag])) ||
     (data.details && !data.timeline) || !Array.isArray(data.routes) ||
     data.routes.some((r) => !r || typeof r.id !== "string" || typeof r.alias !== "string") ||
     new Set(data.routes.map((r) => r.id)).size !== data.routes.length
@@ -282,7 +301,11 @@ function BoardForm({ initial, config, reload }: {
   }
 
   function change(patch: Partial<Settings>) {
-    setDraft({ ...draft, ...patch });
+    const next = { ...draft, ...patch };
+    for (const key of contextKeys) {
+      if (contextOptions[key].requires.some((flag) => patch[flag] === false)) next[key] = false;
+    }
+    setDraft(next);
     setSuccess(false);
     setError("");
   }
@@ -469,6 +492,20 @@ function BoardForm({ initial, config, reload }: {
                 ))}
               </div>
               <small>{t("价格和倍率可能暴露上游成本。Token 用量随时间轴展示。", "Prices and multipliers can reveal supplier costs. Token usage appears in the timeline.")}</small>
+            </div>
+            <div className="bs-group">
+              <strong>{t("上下文差值", "Context differences")}</strong>
+              {contextKeys.map((key) => {
+                const { label, requires, hint } = contextOptions[key];
+                return (
+                  <label className="bs-check bs-note" key={key}>
+                    <input type="checkbox" checked={draft[key]} disabled={!requires.every((flag) => draft[flag])}
+                      onChange={(e) => change({ [key]: e.target.checked })} />
+                    <span><strong>{label}</strong><small>{hint}</small></span>
+                  </label>
+                );
+              })}
+              <small>{t("关闭所需字段会同步关闭对应的分享项。", "Turning off a required field also turns off the corresponding sharing options.")}</small>
             </div>
             <div className="bs-group">
               <strong>{t("单次检测", "Individual checks")}</strong>

@@ -91,6 +91,7 @@ dialog.dg-dialog {
 }
 .dg-matrix,
 .dg-results,
+.dg-pairs,
 .dg-progress,
 .dg-error,
 .dg-preflight,
@@ -188,12 +189,26 @@ dialog.dg-dialog {
 .dg-warn {
   color: var(--warning);
 }
+.dg-pairs {
+  background: var(--bg);
+  padding: 12px;
+  line-height: 1.55;
+}
+.dg-pairs p + p {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+}
+.dg-pairs b {
+  color: var(--accent);
+  margin-inline-end: 6px;
+}
 .dg-results details + details {
   border-top: 1px solid var(--line);
 }
 .dg-results summary {
   display: grid;
-  grid-template-columns: minmax(210px, 1.9fr) 5fr;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 10px;
   color: var(--text);
@@ -217,9 +232,9 @@ dialog.dg-dialog {
 }
 .dg-stats {
   display: grid;
-  grid-template-columns: 0.9fr 1fr 1.4fr 1fr 1.1fr;
+  grid-template-columns: 0.8fr 0.85fr 1.35fr 0.95fr 1.3fr 1fr 1.1fr;
   gap: 8px;
-  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .dg-stats small {
   display: block;
@@ -233,13 +248,11 @@ dialog.dg-dialog {
 .dg-table :is(td, th) {
   padding: 9px;
   text-align: right;
+  white-space: nowrap;
 }
 @media (max-width: 920px) {
-  .dg-results summary {
-    grid-template-columns: 1fr;
-  }
   .dg-stats {
-    text-align: left;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 @media (max-width: 600px) {
@@ -271,7 +284,7 @@ dialog.dg-dialog {
     flex-basis: 100%;
   }
   .dg-stats {
-    grid-template-columns: 1fr 1fr 1.4fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .dg-pick button,
   .dg-preflight button {

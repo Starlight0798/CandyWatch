@@ -1,0 +1,12 @@
+.candy-editor .ce-context-notify {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.candy-editor .ce-context-notify .ce-choice:not(.ce-channel) {
+  align-items: flex-start;
+}
+.candy-editor .ce-context-notify span small {
+  display: block;
+  margin-top: 3px;
+}

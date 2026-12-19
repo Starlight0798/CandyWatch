@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { t } from "./i18n";
 import type { Config, Monitor } from "./types";
+import type { Overhead } from "./overhead";
 import "./diagnostics.css";
 
 export type Variant = {
@@ -28,6 +29,7 @@ type Result = {
   reasoning: number | null;
   cny: number | null;
   upperCny: number | null;
+  overhead?: Overhead;
 };
 type Job = {
   id: string;
@@ -64,6 +66,16 @@ type Props = {
 const locale = t("zh-CN", "en-US");
 const amount = new Intl.NumberFormat(locale, { maximumSignificantDigits: 7 });
 const money = (value: number) => `¥${amount.format(value)}`;
+const signed = new Intl.NumberFormat(locale, {
+  signDisplay: "exceptZero",
+  maximumFractionDigits: 1,
+});
+const signedCost = new Intl.NumberFormat(locale, {
+  style: "currency",
+  currency: "CNY",
+  signDisplay: "exceptZero",
+  maximumSignificantDigits: 7,
+});
 const unknown = t("未知", "Unknown");
 const jobLabels = {
   running: t("诊断中", "Running"),
@@ -142,6 +154,24 @@ function cost(rows: Result[]) {
     : { value: null, text: "—" };
 }
 
+function extraCost(rows: Result[]) {
+  let sum = 0,
+    upper = false;
+  for (const { overhead } of rows) {
+    if (overhead?.extraCny !== undefined) sum += overhead.extraCny;
+    else if (overhead?.upperExtraCny !== undefined) {
+      sum += overhead.upperExtraCny;
+      upper = true;
+    } else return unknown;
+  }
+  return rows.length ? (upper ? "≤ " : "") + signedCost.format(sum) : "—";
+}
+
+const cacheShare = (cached: number | null, input: number | null) =>
+  cached !== null && input !== null && input > 0
+    ? `${((cached / input) * 100).toFixed(1)}%`
+    : "—";
+
 function compare(job: Job) {
   const groups = job.variants.map((variant, index) => {
     const rows = job.results
@@ -156,6 +186,7 @@ function compare(job: Job) {
     const input = reported.reduce((n, r) => n + r.input!, 0);
     const cached = reported.reduce((n, r) => n + r.cached!, 0);
     const inputs = rows.flatMap((r) => (r.input === null ? [] : [r.input]));
+    const deltas = rows.flatMap((r) => (r.overhead ? [r.overhead.delta] : []));
     const min = Math.min(...inputs),
       max = Math.max(...inputs);
     return {
@@ -164,9 +195,13 @@ function compare(job: Job) {
       passed,
       latency,
       price: cost(rows),
+      extra: extraCost(rows),
+      delta: deltas.length
+        ? `${signed.format(deltas.reduce((a, b) => a + b, 0) / deltas.length)} · ${deltas.length}/${rows.length}`
+        : "—",
       cache:
         `${reported.length}/${rows.length}` +
-        (input > 0 ? ` · ${((cached / input) * 100).toFixed(1)}%` : ""),
+        (input > 0 ? ` · ${cacheShare(cached, input)}` : ""),
       range: !inputs.length ? "—" : min === max ? String(max) : `${min}–${max}`,
     };
   });
@@ -185,6 +220,111 @@ function compare(job: Job) {
       : a.price.value! - b.price.value!,
   )[0];
   return { groups, best };
+}
+
+function pairedSummary(chat: Result[], responses: Result[]) {
+  const passes = (rows: Result[]) =>
+    rows.filter((r) => r.status === "pass").length;
+  const a = passes(chat),
+    b = passes(responses),
+    n = chat.length;
+  const leader = a > b ? "Chat" : "Responses";
+  const quality =
+    a === b
+      ? t(`两者均答对 ${a}/${n}。`, `Both passed ${a}/${n}.`)
+      : t(
+          `${leader} 答对更多（Chat ${a}/${n}，Responses ${b}/${n}）。`,
+          `${leader} passed more checks (Chat ${a}/${n}, Responses ${b}/${n}).`,
+        );
+  const left = cost(chat),
+    right = cost(responses);
+  let price: string;
+  if (left.value === null || right.value === null)
+    price = t("费用不全，无法比较。", "Cost data is incomplete.");
+  else if ([...chat, ...responses].some((r) => r.cny === null))
+    price = t(
+      `费用含上限（Chat ${left.text}，Responses ${right.text}），不比较高低。`,
+      `Costs include bounds (Chat ${left.text}, Responses ${right.text}); no cost ranking.`,
+    );
+  else if (left.text === right.text)
+    price = t(
+      `按显示精度，两者总费用均为 ${left.text}。`,
+      `Both cost ${left.text} at the displayed precision.`,
+    );
+  else {
+    const cheaper = left.value < right.value ? "Chat" : "Responses";
+    const difference = money(Math.abs(left.value - right.value));
+    price = t(
+      `${cheaper} 总费用低 ${difference}。`,
+      `${cheaper} cost ${difference} less.`,
+    );
+  }
+  let input: string;
+  if ([...chat, ...responses].some((r) => r.input === null))
+    input = t("输入量上报不全。", "Input counts are incomplete.");
+  else {
+    const tokens = (rows: Result[]) =>
+      rows.reduce((sum, r) => sum + r.input!, 0);
+    const delta = tokens(chat) - tokens(responses);
+    const leaner = delta < 0 ? "Chat" : "Responses";
+    const difference = Math.abs(delta).toLocaleString(locale);
+    input =
+      delta === 0
+        ? t("总输入量相同。", "Total input was equal.")
+        : t(
+            `${leaner} 少用 ${difference} 个输入 Token。`,
+            `${leaner} used ${difference} fewer input ${Math.abs(delta) === 1 ? "token" : "tokens"}.`,
+          );
+  }
+  return [quality, price, input].join(t("", " "));
+}
+
+function ProtocolPairs({ groups }: Pick<ReturnType<typeof compare>, "groups">) {
+  const pairs = groups.flatMap(({ variant, rows }) => {
+    if (variant.protocol !== "chat") return [];
+    const other = groups.find(
+      ({ variant: v }) =>
+        v.protocol === "responses" &&
+        v.stream === variant.stream &&
+        v.effort === variant.effort,
+    );
+    if (!other) return [];
+    const chat: Result[] = [],
+      responses: Result[] = [];
+    for (const row of rows) {
+      const match = other.rows.find((r) => r.round === row.round);
+      if (!match || row.status === "cancelled" || match.status === "cancelled")
+        continue;
+      chat.push(row);
+      responses.push(match);
+    }
+    return chat.length
+      ? [{ variant, summary: pairedSummary(chat, responses) }]
+      : [];
+  });
+  return (
+    <div className="dg-pairs">
+      <strong>{t("协议配对对比", "Paired protocol comparison")}</strong>
+      <p>
+        {t(
+          "仅比较同轮、流式设置和推理强度相同的 Chat 与 Responses，排除已取消的请求。",
+          "Chat and Responses are matched by round, streaming and effort. Cancelled requests are excluded.",
+        )}
+      </p>
+      {pairs.length ? (
+        pairs.map(({ variant, summary }) => (
+          <p key={label(variant)}>
+            <b>
+              {mode(variant)} · {effortLabels[variant.effort]}
+            </b>{" "}
+            {summary}
+          </p>
+        ))
+      ) : (
+        <p>{t("暂无可配对的结果。", "No matched results yet.")}</p>
+      )}
+    </div>
+  );
 }
 
 function Comparison({
@@ -300,6 +440,7 @@ function Comparison({
           </p>
         )
       )}
+      <ProtocolPairs groups={groups} />
       <div className="dg-results">
         {groups.map((g, index) => (
           <details key={index} data-best={g === best}>
@@ -327,8 +468,18 @@ function Comparison({
                   {g.rows.some(high) && " ↑"}
                 </span>
                 <span>
+                  <small>
+                    {t("平均输入差值 · 覆盖", "Mean input Δ · coverage")}
+                  </small>
+                  {g.delta}
+                </span>
+                <span>
                   <small>{t("费用", "Cost")}</small>
                   {g.price.text}
+                </span>
+                <span>
+                  <small>{t("费用差值", "Cost Δ")}</small>
+                  {g.extra}
                 </span>
               </span>
             </summary>
@@ -348,10 +499,13 @@ function Comparison({
                         "HTTP",
                         "ms",
                         t("输入", "Input"),
+                        t("输入差值", "Input Δ"),
                         t("缓存", "Cached"),
+                        t("缓存占比", "Cache %"),
                         t("输出", "Output"),
                         t("推理", "Reasoning"),
                         t("费用", "Cost"),
+                        t("费用差值", "Cost Δ"),
                       ].map((h) => (
                         <th scope="col" key={h}>
                           {h}
@@ -381,10 +535,15 @@ function Comparison({
                               <b className="dg-warn"> · {spread.ratio}×</b>
                             )}
                           </td>
+                          <td>
+                            {r.overhead ? signed.format(r.overhead.delta) : "—"}
+                          </td>
                           <td>{r.cached ?? "—"}</td>
+                          <td>{cacheShare(r.cached, r.input)}</td>
                           <td>{r.output ?? "—"}</td>
                           <td>{r.reasoning ?? "—"}</td>
                           <td>{cost([r]).text}</td>
+                          <td>{extraCost([r])}</td>
                         </tr>
                       );
                     })}
@@ -401,6 +560,10 @@ function Comparison({
         {t(
           "展开查看逐轮详情。≤ 为费用上限。缓存显示上报次数 / 结果数及已上报输入中的缓存占比。× 标记同轮最大输入相对最小正值的倍数。",
           "Expand for each round. ≤ means upper bound. Cache shows reports/results and cached share of reported input. × compares the largest input to the smallest positive input in that round.",
+        )}
+        {t(
+          " 输入差值 = 输入 − 基线（Token），均值仅统计有基线的结果。覆盖为有基线的结果数 / 总结果数。费用差值与未缓存的基线费用相比，负值表示节省。",
+          " Input Δ = input − baseline (tokens). The mean uses results with a baseline. Coverage shows those results / all results. Cost Δ is relative to the uncached baseline. Negative values mean savings.",
         )}
         {threshold !== null &&
           t(

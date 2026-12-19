@@ -593,6 +593,18 @@ article .line > div:first-child {
 .route-grid .actions button:enabled:hover {
   background: var(--hover);
 }
+.identity .link.context-chip {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  white-space: normal;
+  gap: 5px;
+}
+.identity .link.context-chip:hover {
+  color: var(--accent);
+}
 .identity p {
   display: flex;
   flex-wrap: wrap;

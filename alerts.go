@@ -258,7 +258,7 @@ func (p *peerRound) finish(a *App, tx *sql.Tx, r *Run, now int64) error {
 		s := groups[group{run.Model, run.Effort}]
 		st := a.states[run.Monitor]
 		// Do not supersede more recent results, or report a different target.
-		if s.count < 2 || st == nil || st.Last != run {
+		if s.count < 2 || st == nil || st.Last == nil || st.Last.ID != run.ID {
 			continue
 		}
 		m := a.cfg.monitor(run.Monitor)

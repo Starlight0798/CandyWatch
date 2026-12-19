@@ -35,6 +35,7 @@ import type {
 import { matchPrice } from "./pricing";
 import { t, english } from "./i18n";
 import "./editor.css";
+import { ContextNotify } from "./ContextNotify";
 
 type Props = {
   config: Config;
@@ -891,6 +892,37 @@ function updatedConfig(
         `The backoff multiplier must be an integer from 2 to ${maxBackoffFactor}.`,
       ),
     );
+  const threshold = text("contextDailyCny");
+  const contextNotify = {
+    enabled: data.has("contextEnabled"),
+    baseline: data.has("contextBaseline"),
+    newMode: data.has("contextNewMode"),
+    dailySummary: data.has("contextDailySummary"),
+    dailyCny: threshold === "" ? undefined : Number(threshold),
+  };
+  if (
+    contextNotify.dailyCny !== undefined &&
+    (!Number.isFinite(contextNotify.dailyCny) || contextNotify.dailyCny <= 0)
+  )
+    throw new FieldError(
+      "contextDailyCny",
+      t("额外费用阈值须大于 0。", "The extra cost threshold must be positive."),
+    );
+  const hasContextRule =
+    contextNotify.baseline ||
+    contextNotify.newMode ||
+    contextNotify.dailySummary ||
+    contextNotify.dailyCny !== undefined;
+  if (contextNotify.enabled && !data.has("channels"))
+    throw new FieldError(
+      "contextEnabled",
+      t("启用上下文提醒需绑定通知渠道。", "Context reminders require a notification channel."),
+    );
+  if (contextNotify.enabled && !hasContextRule)
+    throw new FieldError(
+      "contextEnabled",
+      t("请至少选择一项上下文提醒。", "Choose at least one context reminder."),
+    );
   const settings = {
     protocol,
     stream,
@@ -903,6 +935,7 @@ function updatedConfig(
     consecutive: number("consecutive"),
     recovery: number("recovery"),
     channels: data.getAll("channels") as string[],
+    ...(hasContextRule && { contextNotify }),
     inputPrice,
     outputPrice,
     cachedPrice,
@@ -3294,6 +3327,13 @@ function MonitorFields({
               `Both values must be greater than 1 and at most ${maxInputRatio}. Decimals are allowed. A drift factor of 2 sets the normal range from half to twice the median.`,
             )}
           </small>
+        </AdvancedSection>
+        <AdvancedSection
+          icon={BellRing}
+          title={t("上下文变化提醒", "Context reminders")}
+          hint={t("仅供参考", "Informational only")}
+        >
+          <ContextNotify value={item?.contextNotify} />
         </AdvancedSection>
         <AdvancedSection
           icon={Bell}

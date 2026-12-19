@@ -46,6 +46,11 @@
 .board :is([data-tone="format"], [data-tone="quality"]) { --tone: var(--warning); --paint: #f4ac3b; }
 .board :is([data-tone="wrong"], [data-tone="drift"], [data-tone="checks"]) { --tone: var(--violet); --paint: #a077ed; }
 .board [data-tone="gap"] { --paint: var(--line); }
+.board [data-tone="nonpositive"] { --paint: #bbdcfb; }
+.board [data-tone="small"] { --paint: #7cbaf4; }
+.board [data-tone="medium"] { --paint: #388ae1; }
+.board [data-tone="large"] { --paint: #1955ad; }
+.board [data-tone="missing"] { --paint: repeating-linear-gradient(135deg, var(--line) 0 3px, var(--muted) 3px 4px); }
 .board [data-tone="accuracy"] { --tone: var(--accent); }
 .board [data-tone="availability"] { --tone: var(--aqua); }
 .bd-wrap { width: min(1140px, 92%); margin-inline: auto; }
@@ -189,6 +194,12 @@
 .bd-stats { display: flex; gap: 26px; flex: none; color: var(--muted); font-size: 12px; text-align: right; }
 .bd-stats span { min-width: 84px; }
 .bd-stats b { display: block; font-size: 15px; color: var(--text); font-weight: 600; margin-top: 2px; letter-spacing: -.02em; }
+.bd-context { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 14px; font-size: 12px; color: var(--muted); }
+.bd-context :is(strong, b) { color: var(--text); font-weight: 600; }
+.bd-distribution { margin: 0 var(--pad) 16px; padding: 12px 16px; border-radius: 12px; background: var(--bg); }
+.bd-distribution small { flex-basis: 100%; font-size: inherit; }
+.bd-pattern { display: inline-flex; align-items: center; gap: 6px; }
+.bd-pattern .bd-meter { --tone: #388ae1; margin: 0; width: 46px; }
 .bd-track { position: relative; display: flex; margin: 12px -2px -3px; }
 .bd-track > * { flex: 1; height: 34px; padding: 4px 2px; border: none; background: transparent; }
 .bd-track > *::before {
@@ -392,6 +403,7 @@ body:has(.bd-drawer[open]) { overflow: hidden; }
   .bd-compare { grid-template-columns: 1fr auto; gap: 8px; }
   .bd-compare .bd-identity { grid-column: 1 / -1; }
   .bd-compare .bd-badge { justify-self: start; }
+  .bd-content .bd-stats:has(span:nth-child(4)) { display: grid; grid-template-columns: repeat(2, 1fr); }
   .bd-content .bd-stats span { padding: 9px; font-size: 11px; }
   .bd-content .bd-stats b { font-size: 13px; }
   .bd-round select { font-size: 12px; }

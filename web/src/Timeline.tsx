@@ -10,6 +10,7 @@ import { ArrowUpRight, ChartNoAxesColumn, ChevronDown, X } from "lucide-react";
 import { toast } from "sonner";
 import { t, english } from "./i18n";
 import type { Run, Verdict } from "./types";
+import type { Overhead } from "./overhead";
 import "./timeline.css";
 
 const counts = {
@@ -36,7 +37,7 @@ type Sample = Pick<
   | "ttftMs"
   | "reasoning"
   | "text"
-> & { answer: number };
+> & { answer: number; overhead?: Overhead };
 type Group = Record<Verdict, number> & {
   from: number;
   to: number;
@@ -59,6 +60,29 @@ const labels = {
   incomplete: t("回答不完整", "Incomplete response"),
 };
 const locale = t("zh-CN", "en-US");
+const deltaLegend = {
+  nonpositive: "≤ 0",
+  small: "+1–99",
+  medium: "+100–999",
+  large: "≥ +1,000",
+  empty: legend.empty,
+};
+const deltaLabel = t("上下文差值", "Context delta");
+const signed = new Intl.NumberFormat(locale, { signDisplay: "exceptZero" });
+const extraCost = new Intl.NumberFormat(locale, {
+  style: "currency",
+  currency: "CNY",
+  signDisplay: "exceptZero",
+  maximumSignificantDigits: 7,
+});
+function deltaTone(overhead?: Overhead): keyof typeof deltaLegend {
+  if (!overhead) return "empty";
+  const { delta } = overhead;
+  if (delta <= 0) return "nonpositive";
+  if (delta < 100) return "small";
+  if (delta < 1000) return "medium";
+  return "large";
+}
 const checks = (n: number) =>
   english
     ? `${n.toLocaleString(locale)} ${n === 1 ? "check" : "checks"}`
@@ -130,6 +154,7 @@ export function useTimeline(
   const [list, setList] = useState<Mode>("24");
   const [single, setSingle] = useState<Mode>("100");
   const mode = monitor ? single : list;
+  const [context, setContext] = useState(false);
   const [retry, refresh] = useState(0);
   const [result, setResult] = useState<{
     key: string;
@@ -178,6 +203,8 @@ export function useTimeline(
   }
   return {
     mode,
+    context,
+    setContext,
     setMode: monitor ? setSingle : setList,
     open,
     retry: () => refresh((n) => n + 1),
@@ -192,7 +219,8 @@ export function TimelineTools({
   timeline: TimelineState;
   to: number;
 }) {
-  const { mode, setMode, result, retry } = timeline;
+  const { mode, setMode, context, setContext, result, retry } = timeline;
+  const lastOnly = t("每格取时段最后一次检测", "Last check in each interval");
   const tip =
     t(
       `截至全局结束时间 ${stamp(to)}，独立回看，按时间从左到右排列。`,
@@ -200,10 +228,12 @@ export function TimelineTools({
     ) +
     (mode in counts
       ? t("每格一次检测。", "Each cell represents one check.")
-      : t(
-          "等分为 24 格，混合时突出最常见的异常，颜色越深异常占比越高。",
-          "The range is split into 24 equal intervals. Each cell highlights the most common failure type. Darker colors indicate a higher failure rate.",
-        ));
+      : context
+        ? lastOnly
+        : t(
+            "等分为 24 格，混合时突出最常见的异常，颜色越深异常占比越高。",
+            "The range is split into 24 equal intervals. Each cell highlights the most common failure type. Darker colors indicate a higher failure rate.",
+          ));
   return (
     <div className="pulse-toolbar">
       <div className="pulse-controls">
@@ -235,14 +265,29 @@ export function TimelineTools({
           </select>
           <ChevronDown size={13} />
         </label>
+        <label>
+          <select
+            aria-label={t("时间线指标", "Timeline metric")}
+            value={context ? "context" : "status"}
+            onChange={(e) => setContext(e.target.value === "context")}
+          >
+            <option value="status">{t("检测结果", "Check result")}</option>
+            <option value="context">{deltaLabel}</option>
+          </select>
+          <ChevronDown size={13} />
+        </label>
       </div>
       <div className="pulse-legend">
-        {Object.entries(legend).map(([k, v]) => (
+        {context && (
+          <span>{t("输入 − 基线 (Token)", "Input − baseline (tokens)")}</span>
+        )}
+        {Object.entries(context ? deltaLegend : legend).map(([k, v]) => (
           <span key={k}>
             <i data-tone={k} />
             {v}
           </span>
         ))}
+        {context && !(mode in counts) && <span>{lastOnly}</span>}
       </div>
       {result?.error && (
         <div role="alert">
@@ -318,12 +363,12 @@ export function Timeline({
   timeline: TimelineState;
   id: string;
 }) {
-  const { mode, result, open } = timeline;
+  const { mode, context, result, open } = timeline;
   const [hover, setHover] = useState<Hover>();
   const line = result?.data?.lines[id];
   useEffect(() => {
     setHover(undefined);
-  }, [mode]);
+  }, [mode, context]);
   if (!line)
     return (
       <div className="pulse-load">
@@ -388,6 +433,9 @@ export function Timeline({
               tabIndex={i === cells.length - 1 ? 0 : -1}
               aria-label={
                 describe(cell) +
+                (context && sample
+                  ? ` · ${group ? t("最后一次", "Last check") + " · " : ""}${deltaLabel}: ${sample.overhead ? signed.format(sample.overhead.delta) : legend.empty}`
+                  : "") +
                 (sample
                   ? group
                     ? t(
@@ -397,7 +445,7 @@ export function Timeline({
                     : t("，查看详情", ". View check details")
                   : "")
               }
-              data-tone={tone}
+              data-tone={context ? deltaTone(sample?.overhead) : tone}
               data-active={active === cell}
               onPointerEnter={(e) => {
                 if (e.pointerType === "mouse") peek(e.currentTarget, i, false);
@@ -422,7 +470,7 @@ export function Timeline({
                 else inspect(sample);
               }}
             >
-              <i style={{ opacity: cell.strength }} />
+              <i style={{ opacity: context ? undefined : cell.strength }} />
             </button>
           );
         })}
@@ -443,6 +491,7 @@ export function Timeline({
         <Preview
           hover={hover}
           cell={active}
+          context={context}
           close={() => setHover(undefined)}
           inspect={inspect}
         />
@@ -454,17 +503,20 @@ export function Timeline({
 function Preview({
   hover,
   cell,
+  context,
   close,
   inspect,
 }: {
   hover: Hover;
   cell: Cell;
+  context: boolean;
   close: () => void;
   inspect: (s: Sample) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const { node, pinned } = hover;
   const { sample: s, group: g, tone } = cell;
+  const overhead = s?.overhead;
   useLayoutEffect(() => {
     if (!node.isConnected) {
       close();
@@ -503,7 +555,7 @@ function Preview({
       data-pinned={pinned}
     >
       <header>
-        <i data-tone={tone} />
+        <i data-tone={context ? deltaTone(overhead) : tone} />
         <b>{g ? checks(total(g)) : labels[tone]}</b>
         {s && !g && <span>#{s.round}</span>}
         {pinned && (
@@ -516,6 +568,47 @@ function Preview({
           </button>
         )}
       </header>
+      {context && s && (
+        <dl className="pulse-delta">
+          <dt>
+            {g
+              ? t("最后一次 · 上下文差值", "Last check · Context delta")
+              : deltaLabel}
+          </dt>
+          <dd>
+            {overhead
+              ? `${signed.format(overhead.delta)} ${t("Token", Math.abs(overhead.delta) === 1 ? "token" : "tokens")}`
+              : legend.empty}
+          </dd>
+          {overhead && (
+            <>
+              <dt>{t("输入 / 基线", "Input / Baseline")}</dt>
+              <dd>
+                {(overhead.base + overhead.delta).toLocaleString(locale)} /{" "}
+                {overhead.base.toLocaleString(locale)}
+              </dd>
+              <dt>{t("基线来源", "Baseline source")}</dt>
+              <dd>
+                {overhead.source === "peer"
+                  ? t("同轮对照", "Round peers")
+                  : overhead.source === "history"
+                    ? t("历史", "History")
+                    : overhead.source}
+              </dd>
+              <dt>
+                {t("相对未缓存基线的费用差值", "Cost Δ vs. uncached baseline")}
+              </dt>
+              <dd>
+                {overhead.extraCny !== undefined
+                  ? extraCost.format(overhead.extraCny)
+                  : overhead.upperExtraCny !== undefined
+                    ? `≤ ${extraCost.format(overhead.upperExtraCny)}`
+                    : "—"}
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
       {g ? (
         <>
           <small>{interval(g)}</small>

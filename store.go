@@ -76,6 +76,7 @@ type Run struct {
 	GroupID    string          `json:"groupId,omitempty"`
 	Pricing    *Pricing        `json:"pricing,omitempty"`
 	Baseline   *float64        `json:"baseline,omitempty"`
+	Overhead   *Overhead       `json:"overhead,omitempty"`
 	Question   *candy.Question `json:"question,omitempty"`
 }
 type Event struct {
@@ -111,7 +112,7 @@ CREATE TABLE IF NOT EXISTS reports(channel TEXT PRIMARY KEY,day TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS changes(id INTEGER PRIMARY KEY,at INTEGER NOT NULL,monitor TEXT NOT NULL,cutoff INTEGER NOT NULL,label TEXT NOT NULL,detail TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS changes_at ON changes(at);
 CREATE INDEX IF NOT EXISTS monitor_time ON runs(monitor,at);
-CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,data TEXT NOT NULL);`
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,data TEXT NOT NULL);` + contextNotifySchema
 
 func open(path string, key []byte) (*Store, error) {
 	block, err := aes.NewCipher(key)

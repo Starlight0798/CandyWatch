@@ -1,5 +1,14 @@
 # Changelog
 
+## 未发布 · Unreleased
+
+### 上下文开销 · Context overhead
+
+- 管理端卡片、检测详情、渠道诊断和蓝色时间轴热力图展示输入差值。上下文分析支持近 1 小时、24 小时、7 天或 30 天筛选，查看趋势、模式、同轮对比和费用影响。
+- 启动时根据保留的 Candy V2 题目和用量在本地重算，不增加模型请求，不改变健康判定。阶跃变化、新模式、预算、摘要通知及公开看板的上下文选项默认关闭，可独立开启。
+- View input deltas on admin cards, in check details and channel diagnostics, or on a blue timeline heatmap. Filter context analysis by 1h, 24h, 7d or 30d to compare trends, patterns, same-round peers and cost impact.
+- Recompute history locally at startup from retained Candy V2 puzzles and usage, with no extra model calls or changes to health scoring. Notifications for level shifts, new patterns, budgets and digests are off by default, as are the separate public board controls.
+
 ## v1.0.1 — 2026-12-19
 
 ### 公开看板 · Public status board

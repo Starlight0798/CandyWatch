@@ -28,17 +28,18 @@ type diagnosticVariant struct {
 
 // Keep only comparison metrics, never upstream response text or routing secrets.
 type diagnosticResult struct {
-	Round     int      `json:"round"`
-	Variant   int      `json:"variant"`
-	Status    string   `json:"status"`
-	HTTP      int      `json:"http"`
-	MS        int64    `json:"ms"`
-	Input     *int     `json:"input"`
-	Cached    *int     `json:"cached"`
-	Output    *int     `json:"output"`
-	Reasoning *int     `json:"reasoning"`
-	CNY       *float64 `json:"cny"`
-	UpperCNY  *float64 `json:"upperCny"`
+	Round     int       `json:"round"`
+	Variant   int       `json:"variant"`
+	Status    string    `json:"status"`
+	HTTP      int       `json:"http"`
+	MS        int64     `json:"ms"`
+	Input     *int      `json:"input"`
+	Cached    *int      `json:"cached"`
+	Output    *int      `json:"output"`
+	Reasoning *int      `json:"reasoning"`
+	CNY       *float64  `json:"cny"`
+	UpperCNY  *float64  `json:"upperCny"`
+	Overhead  *Overhead `json:"overhead,omitempty"`
 }
 
 type diagnosticJob struct {
@@ -274,10 +275,18 @@ func (a *App) runDiagnostic(ctx context.Context, m Monitor, conn Connection, pri
 			if ctx.Err() != nil && r.Status == "error" {
 				r.Status = "cancelled"
 			}
+			if err := r.reference(a.store, q.Prompt); err != nil {
+				log.Print("诊断上下文估算失败：", err)
+				job.Status = "failed"
+			}
 			job.Results = append(job.Results, diagnosticResult{
 				Round: round + 1, Variant: i, Status: r.Status, HTTP: r.HTTP, MS: r.MS,
 				Input: r.Input, Cached: r.Cached, Output: r.Output, Reasoning: r.Reasoning, CNY: r.CNY, UpperCNY: r.UpperCNY,
+				Overhead: r.Overhead,
 			})
+			if job.Status == "failed" {
+				break
+			}
 			if len(job.Results) < job.Rounds*len(job.Variants) && ctx.Err() == nil {
 				if _, err := a.store.Exec(`UPDATE diagnostics SET data=? WHERE id=?`, encoded(job), job.ID); err != nil {
 					log.Print("保存诊断进度失败：", err)

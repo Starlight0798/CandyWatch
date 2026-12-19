@@ -29,6 +29,7 @@ type Point = {
   ms: number;
   input?: number;
   output?: number;
+  contextDelta?: number;
 };
 type Counts = { total: number; valid: number; correct: number };
 type Route = Counts & {
@@ -41,9 +42,12 @@ type Route = Counts & {
   avgMs: number | null;
   multiplier?: number;
   price?: { input: number; output: number };
+  contextPatterns?: { samples: number; pattern: keyof typeof patternLabels };
+  contextCost?: { known: number; extraCny?: number; upper: number; upperExtraCny?: number; missing: number };
   points: Point[];
 };
 type Data = {
+  contextHeatmap?: boolean;
   updated: number;
   title: string;
   description: string;
@@ -89,6 +93,22 @@ const states = {
   gap: t("无检测", "No checks"),
 };
 const severity: Point["status"][] = ["ok", "format", "wrong", "error"];
+const deltaLabel = t("上下文差值", "Context delta");
+const deltaLegend = {
+  nonpositive: "≤ 0", small: "+1–99", medium: "+100–999", large: "≥ +1,000",
+  missing: t("无差值", "No delta"), gap: states.gap,
+};
+const signed = new Intl.NumberFormat(locale, { signDisplay: "exceptZero" }).format;
+const signedCNY = new Intl.NumberFormat(locale, {
+  style: "currency", currency: "CNY", signDisplay: "exceptZero", maximumSignificantDigits: 7,
+}).format;
+function deltaTone(delta?: number): keyof typeof deltaLegend {
+  if (delta === undefined) return "missing";
+  if (delta <= 0) return "nonpositive";
+  if (delta < 100) return "small";
+  if (delta < 1000) return "medium";
+  return "large";
+}
 
 async function request(url: string, signal: AbortSignal, post?: { code?: string }) {
   const res = await fetch(url, {
@@ -433,22 +453,25 @@ function Badge({ status }: { status: keyof typeof states }) {
   return <span className="bd-badge" data-tone={status}>{states[status]}</span>;
 }
 
-function Timeline({ row, select }: { row: Row; select: (point: Selection) => void }) {
+function Timeline({ row, select, context }: { row: Row; select: (point: Selection) => void; context: boolean }) {
   const [active, setActive] = useState<number | null>(null);
   const { bins, index, route } = row;
   const last = bins.map((bin) => bin.length > 0).lastIndexOf(true);
   if (last < 0) return <p className="bd-blank">{t("此时段暂无检测", "No checks in this window")}</p>;
-  const describe = (point: Point, count: number) =>
-    `${stamp(point.at)} · ${states[point.status]} · ${latency(point.ms)}${count > 1 ? t(`（共 ${count} 次）`, ` (${count} checks)`) : ""}`;
   return (
     <div className="bd-track" role="group" aria-label={`${route.name} · ${t("检测历史", "Check history")}`}>
       {bins.map((bin, i) => {
         if (!bin.length) return <i key={i} data-tone="gap" />;
-        const point = bin.reduce((a, b) => severity.indexOf(a.status) > severity.indexOf(b.status) ? a : b);
-        const text = describe(point, bin.length);
+        const point = context ? bin[bin.length - 1]
+          : bin.reduce((a, b) => severity.indexOf(a.status) > severity.indexOf(b.status) ? a : b);
+        const tone = context ? deltaTone(point.contextDelta) : point.status;
+        const summary = context
+          ? `${deltaLabel} · ${point.contextDelta === undefined ? deltaLegend.missing : signed(point.contextDelta)}`
+          : `${states[point.status]} · ${latency(point.ms)}`;
+        const time = stamp(point.at) + (bin.length > 1 ? t(` · 共 ${bin.length} 次`, ` · ${bin.length} checks`) : "");
         const offset = bins.length === 1 ? 50 : 100 * i / (bins.length - 1);
         return (
-          <button key={i} data-tone={point.status} aria-label={text} aria-haspopup="dialog"
+          <button key={i} data-tone={tone} aria-label={`${time} · ${summary}`} aria-haspopup="dialog"
             tabIndex={i === last ? 0 : -1}
             onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)}
             onFocus={() => setActive(i)} onBlur={() => setActive(null)}
@@ -463,8 +486,7 @@ function Timeline({ row, select }: { row: Row; select: (point: Selection) => voi
             }}
             onClick={() => { setActive(null); select({ index, at: point.at, slot: point.slot }); }}>
             {active === i && <span aria-hidden="true" style={{ left: `${offset}%`, transform: `translateX(-${offset}%)` }}>
-              <b>{states[point.status]} · {latency(point.ms)}</b>
-              {stamp(point.at)}{bin.length > 1 && t(` · 共 ${bin.length} 次`, ` · ${bin.length} checks`)}
+              <b>{summary}</b>{time}
             </span>}
           </button>
         );
@@ -542,7 +564,7 @@ function Dashboard({ base, config, data, auto, busy, setAuto, load, detailError 
       {config.order.map((section) => {
         switch (section) {
           case "summary": return config.summary && <Summary key={section} rows={visible} timeline={config.timeline} />;
-          case "routes": return <Routes key={section} visible={visible} timeline={config.timeline} start={start} updated={data.updated} select={select} />;
+          case "routes": return <Routes key={section} visible={visible} timeline={config.timeline} heatmap={data.contextHeatmap} start={start} updated={data.updated} select={select} />;
           case "ranking": return config.ranking && <Ranking key={section} rows={visible} min={data.minSamples} />;
           case "events": return config.events && <Events key={JSON.stringify([section, model, provider, data.hours])} data={data} rows={visible} />;
           case "method": return config.method && <Method key={section} config={config} />;
@@ -555,23 +577,33 @@ function Dashboard({ base, config, data, auto, busy, setAuto, load, detailError 
   );
 }
 
-function Routes({ visible, timeline, start, updated, select }: {
+function Routes({ visible, timeline, heatmap, start, updated, select }: {
   visible: Row[];
   timeline: boolean;
+  heatmap?: boolean;
   start: number;
   updated: number;
   select: (point: Selection) => void;
 }) {
+  const [showContext, setShowContext] = useState(false);
+  const context = !!heatmap && showContext;
   const history = timeline && visible.some(({ route }) => route.total > 0);
   return (
     <section className="bd-panel">
       <div className="bd-heading bd-between">
         <h2><Activity />{t("线路状态", "Route status")} <small>{visible.length}</small></h2>
         {timeline && <div className="bd-legend">
-          {severity.map((s) => <Badge key={s} status={s} />)}
-          <Badge status="gap" />
+          {heatmap && <select aria-label={t("时间轴指标", "Timeline metric")} value={context ? "context" : "status"}
+            onChange={(e) => setShowContext(e.target.value === "context")}>
+            <option value="status">{t("检测结果", "Check result")}</option>
+            <option value="context">{deltaLabel}</option>
+          </select>}
+          {context ? Object.entries(deltaLegend).map(([tone, label]) => (
+            <span key={tone} className="bd-badge" data-tone={tone}>{label}</span>
+          )) : <>{severity.map((s) => <Badge key={s} status={s} />)}<Badge status="gap" /></>}
         </div>}
       </div>
+      {visible.some(({ route }) => route.contextPatterns) && <Patterns rows={visible} />}
       {history && <div className="bd-axis bd-between">
         <span>{stamp(start)}</span><i /><span>{stamp(updated)}</span>
       </div>}
@@ -588,12 +620,58 @@ function Routes({ visible, timeline, start, updated, select }: {
                 <span>{labels.speed}<b>{latency(r.avgMs)}</b></span>
               </div>
             </div>
-            {timeline && <Timeline row={row} select={select} />}
+            {timeline && <Timeline row={row} select={select} context={context} />}
+            {r.contextPatterns && <div className="bd-context">
+              <strong>{t("上下文模式", "Context pattern")}</strong>
+              <span>{patternLabels[r.contextPatterns.pattern]}</span>
+              <span>{t("可比样本", "Matched checks")} {number(r.contextPatterns.samples)} / {number(r.total)}</span>
+            </div>}
+            {r.contextCost && <CostImpact cost={r.contextCost} />}
           </div>
         );
       })}
-      {history && <p className="bd-note">{t("时间轴随记录和采样间隔缩放，每格显示该时段最严重的结果。点击色块查看详情，或用左右方向键选择后按回车。", "The timeline scales to available history and check frequency. Each block shows the worst result in its interval. Click a block or use ← → and Enter for details.")}</p>}
+      {history && <p className="bd-note">{context
+        ? t("每格取时段内最后一次检测的输入 Token 数减去估算基线。蓝色越深，差值越大。", "Each block shows the last check’s input tokens minus the estimated baseline. Darker blue means a larger difference.")
+        : t("时间轴随记录和采样间隔缩放，每格显示该时段最严重的结果。", "The timeline scales to available history and check frequency. Each block shows the worst result in its interval.")}
+        {t("点击色块查看详情，或用左右方向键选择后按回车。", " Click a block or use ← → and Enter for details.")}</p>}
+      {visible.some(({ route }) => route.contextCost) && <p className="bd-note">{t(
+        "费用差额 = 实际费用 − 基线输入未缓存时的费用。按线路汇总，只有上限的记录单列，缺失记录不计入金额。",
+        "Cost impact = actual cost − cost with uncached baseline input. Each route totals known differences and upper bounds separately, excluding missing values.",
+      )}</p>}
     </section>
+  );
+}
+
+const patternLabels = {
+  low: t("低附加量", "Low overhead"), fixed: t("固定", "Fixed"), multi: t("多档", "Multiple levels"),
+  shift: t("阶跃变化", "Level shift"), dynamic: t("动态", "Dynamic"), pending: t("样本待积累", "Pending"),
+};
+function Patterns({ rows }: { rows: Row[] }) {
+  return (
+    <div className="bd-context bd-distribution">
+      <strong>{t("上下文模式分布", "Context pattern distribution")}</strong>
+      {Object.entries(patternLabels).map(([pattern, label]) => {
+        const count = rows.filter(({ route }) => route.contextPatterns?.pattern === pattern).length;
+        return (
+          <span key={pattern} className="bd-pattern">
+            {label}<span className="bd-meter"><i style={{ width: `${100 * count / rows.length}%` }} /></span>
+            <b>{number(count)}</b>
+          </span>
+        );
+      })}
+      <small>{t("每条可见线路计一次，按所选时段内与最近一次可比检测基线来源相同的输入差值分类。", "Each visible route counts once. Patterns use input differences in this window with the same baseline source as the latest matched check.")}</small>
+    </div>
+  );
+}
+
+function CostImpact({ cost }: { cost: NonNullable<Route["contextCost"]> }) {
+  return (
+    <div className="bd-context">
+      <strong>{t("费用差额", "Cost impact")} · CNY</strong>
+      <span>{t("已知", "Known")} ({number(cost.known)}) <b>{cost.extraCny !== undefined ? signedCNY(cost.extraCny) : "—"}</b></span>
+      <span>{t("仅上限", "Upper bound only")} ({number(cost.upper)}) <b>{cost.upperExtraCny !== undefined ? signedCNY(cost.upperExtraCny) : "—"}</b></span>
+      <span>{t("缺失", "Missing")} {number(cost.missing)}</span>
+    </div>
   );
 }
 
@@ -681,7 +759,7 @@ function Method({ config }: { config: Config }) {
       <summary><BookOpen size={17} />{t("统计方法与局限", "Method & limitations")}<ChevronRight size={16} /></summary>
       <p>{t("当前状态取自监控服务，正常线路数以启用线路为基数。历史指标按所选时段和筛选条件汇总每次检测，含现已暂停线路的历史样本。", "Current states come from the monitor. Healthy routes are counted against enabled routes. Historical metrics pool individual checks in the selected window and filters, including earlier checks on paused routes.")}</p>
       <p>{t("可用率 = 有效检测 / 全部检测。正确率 = 正确 / 有效检测。答错和格式错误计为有效但不正确，请求失败计入总数。平均耗时越短越快。无数据时显示 —。", "Availability = valid checks / all checks. Accuracy = correct / valid checks. Wrong answers and format errors are valid but not correct. Failed requests count toward the total. Lower average latency is faster. A dash means no measurement.")}</p>
-      {config.timeline && <p>{t("趋势和时间轴按等长时段展示。时间轴依次优先显示请求失败、答错、格式错误、正确。同轮对比只展示同一轮收到同一道题的线路。", "Trends and timelines use equal intervals. Blocks prioritize failed requests, then wrong answers, format errors and correct answers. Comparisons only include routes given the same puzzle in the same round.")}</p>}
+      {config.timeline && <p>{t("趋势和时间轴按等长时段展示。检测结果模式依次优先显示请求失败、答错、格式错误、正确。同轮对比只展示同一轮收到同一道题的线路。", "Trends and timelines use equal intervals. Result mode prioritizes failed requests, then wrong answers, format errors and correct answers. Comparisons only include routes given the same puzzle in the same round.")}</p>}
       <p>{t("时间为浏览器本地时间。定时抽样可能遗漏短暂故障；题目、网络和样本量会影响结果，数据仅反映探测表现，不能作为服务承诺或模型身份凭证。", "Times are local to your browser. Periodic checks can miss brief outages. Questions, network conditions and sample size affect results. These measurements do not establish an SLA or verify model identity.")}</p>
     </details>
   );
@@ -738,6 +816,7 @@ function Drawer({ base, bins, config, data, selection, select, detailError }: Dr
             <span>{t("耗时", "Latency")}<b>{latency(point.ms)}</b></span>
             {point.input !== undefined && <span>{t("输入词元", "Input tokens")}<b>{number(point.input)}</b></span>}
             {point.output !== undefined && <span>{t("输出词元", "Output tokens")}<b>{number(point.output)}</b></span>}
+            {data.contextHeatmap && <span>{deltaLabel}<b>{point.contextDelta === undefined ? "—" : signed(point.contextDelta)}</b></span>}
           </div>
           {config.details && <Answer key={query.toString()} url={`${base}/detail?${query}`} onError={detailError} />}
           <h2><GitCompareArrows />{t("同轮对比", "Same-round comparison")}<small>{comparisons.length}</small></h2>

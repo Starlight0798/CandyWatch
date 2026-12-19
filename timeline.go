@@ -15,16 +15,17 @@ import (
 const timelineBuckets = 24
 
 type timelineSample struct {
-	ID        int64  `json:"id"`
-	At        int64  `json:"at"`
-	Round     int64  `json:"round"`
-	Status    string `json:"status"`
-	MS        int64  `json:"ms"`
-	HTTP      int    `json:"http"`
-	TTFTMS    *int64 `json:"ttftMs,omitempty"`
-	Reasoning *int   `json:"reasoning"`
-	Answer    int    `json:"answer"`
-	Text      string `json:"text"`
+	ID        int64     `json:"id"`
+	At        int64     `json:"at"`
+	Round     int64     `json:"round"`
+	Status    string    `json:"status"`
+	MS        int64     `json:"ms"`
+	HTTP      int       `json:"http"`
+	TTFTMS    *int64    `json:"ttftMs,omitempty"`
+	Reasoning *int      `json:"reasoning"`
+	Answer    int       `json:"answer"`
+	Text      string    `json:"text"`
+	Overhead  *Overhead `json:"overhead,omitempty"`
 }
 
 type timelineBucket struct {
@@ -132,7 +133,7 @@ func (s *Store) timeline(ctx context.Context, monitors []Monitor, to int64, limi
 }
 
 const timelineFields = `r.id,r.at,r.round,r.data->>'status',r.data->>'ms',r.data->>'http',
- r.data->>'ttftMs',r.data->>'reasoning',q.question->>'answer',substr(r.data->>'text',1,40)`
+ r.data->>'ttftMs',r.data->>'reasoning',q.question->>'answer',substr(r.data->>'text',1,40),r.data->'overhead'`
 
 const timelineRecent = `SELECT ` + timelineFields + `
  FROM current_runs r LEFT JOIN rounds q ON q.id=r.round
@@ -175,12 +176,18 @@ func (line *timelineLine) load(ctx context.Context, db *sql.DB, monitor string, 
 		var b timelineBucket
 		var slot int
 		var fields []any
+		var raw []byte
 		if limit == 0 {
 			fields = []any{&slot, &b.Pass, &b.Wrong, &b.Format, &b.Error, &b.Incomplete, &b.Timeout}
 		}
-		fields = append(fields, &sample.ID, &sample.At, &sample.Round, &sample.Status, &sample.MS, &sample.HTTP, &sample.TTFTMS, &sample.Reasoning, &sample.Answer, &sample.Text)
+		fields = append(fields, &sample.ID, &sample.At, &sample.Round, &sample.Status, &sample.MS, &sample.HTTP, &sample.TTFTMS, &sample.Reasoning, &sample.Answer, &sample.Text, &raw)
 		if err := rows.Scan(fields...); err != nil {
 			return err
+		}
+		if raw != nil {
+			if err := json.Unmarshal(raw, &sample.Overhead); err != nil {
+				return err
+			}
 		}
 		if limit > 0 {
 			line.Samples = append(line.Samples, sample)

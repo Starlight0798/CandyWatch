@@ -96,6 +96,16 @@ Open **Channel diagnostics** from the stethoscope icon in Monitors. The default 
 
 Review the request count and estimated cost before starting. **Diagnostics incur separate charges outside monitor budgets, statistics and alerts.** Only combinations that pass every round qualify for a recommendation. Review and confirm before applying it.
 
+### Why do input tokens differ for the same puzzle?
+
+**Context overhead** is reported input tokens minus an estimated baseline. Check the delta on admin cards, in check details and channel diagnostics, or switch the timeline to a blue heatmap. In **Context analysis**, select 1h, 24h, 7d or 30d and filter by provider, model or protocol to see trends, patterns, same-round comparisons and cost impact.
+
+- For OpenAI Chat and Responses, CandyWatch counts puzzle tokens locally with `o200k_base` (GPT-4o, GPT-4.1, GPT-5, GPT-6, o1, o3, o4) or `cl100k_base` (GPT-3.5, GPT-4), plus an estimated 7 framing tokens.
+- For unsupported models, use the lowest reported input for the same model and protocol in the same round (at least two samples, including this check). With no peer, use the median of the monitor’s last 20 matching checks (at least five), matching on group, model, protocol, transport and reasoning effort. Missing input or baseline means the delta is unknown.
+- Cost impact is actual cost minus the cost of uncached baseline input with the same output and rates frozen at check time. Cache savings can make it negative. Missing cache usage yields an upper bound when it affects pricing.
+
+At startup, CandyWatch recomputes history locally from retained Candy V2 puzzles and usage. Analysis adds no model API calls and leaves health checks unchanged. Notifications for level shifts, new patterns, budgets and digests can be enabled independently. These notifications and public board options for context data default to off.
+
 ### Share a public dashboard
 
 Your team can filter routes by model and provider on a separate status page. Choose a time window from one hour to 30 days. The timeline adapts to the actual check interval.

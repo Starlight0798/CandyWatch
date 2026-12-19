@@ -37,6 +37,7 @@ type fillPatch struct {
 	Version                                  int
 	Pricing                                  *Pricing
 	BaseCost, Cost, CNY, UpperCost, UpperCNY *float64
+	Overhead                                 *Overhead
 }
 
 var errPreviewChanged = errors.New("配置或待补算记录已变化，请重新预览")
@@ -127,6 +128,9 @@ func (a *App) fillCosts(ctx context.Context, f fillFilter) (fillSummary, error) 
 				continue
 			}
 			r.estimate(p)
+			if o := r.Overhead; o != nil {
+				r.setReference(o.Base, o.Source)
+			}
 			if r.Cost != nil {
 				out.Known++
 				out.Cost += *r.Cost
@@ -137,7 +141,7 @@ func (a *App) fillCosts(ctx context.Context, f fillFilter) (fillSummary, error) 
 				out.UpperCNY += *r.UpperCNY
 			}
 			if token != "" {
-				pending = append(pending, fillPatch{id, at, monitor, version, r.Pricing, r.BaseCost, r.Cost, r.CNY, r.UpperCost, r.UpperCNY})
+				pending = append(pending, fillPatch{id, at, monitor, version, r.Pricing, r.BaseCost, r.Cost, r.CNY, r.UpperCost, r.UpperCNY, r.Overhead})
 			}
 		}
 		if err := rows.Err(); err != nil {
@@ -161,6 +165,9 @@ func (a *App) fillCosts(ctx context.Context, f fillFilter) (fillSummary, error) 
 		for id, price := range latest {
 			last := *a.states[id].Last
 			last.estimate(price)
+			if o := last.Overhead; o != nil {
+				last.setReference(o.Base, o.Source)
+			}
 			last.Backfilled = true
 			a.states[id].Last = &last
 		}
@@ -181,6 +188,11 @@ func writeFill(ctx context.Context, tx *sql.Tx, r fillPatch, cursor int64) error
 		return err
 	} else if n != 1 {
 		return fmt.Errorf("补算记录 %d 不存在", r.ID)
+	}
+	if r.Overhead != nil {
+		if err := saveOverhead(tx, r.ID, r.Overhead); err != nil {
+			return err
+		}
 	}
 	if r.ID > cursor || r.Cost == nil {
 		return nil

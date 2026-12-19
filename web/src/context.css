@@ -1,0 +1,346 @@
+dialog.ctx-dialog {
+  --ctx-pad: clamp(14px, 2.1vw, 26px);
+  --ctx-tint: color-mix(in srgb, var(--accent) 8%, var(--card));
+  --ctx-soft: color-mix(in srgb, var(--accent) 43%, var(--card));
+  width: min(96vw, 1260px);
+  height: min(94dvh, 1100px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 24px 80px #10142530;
+  font-size: 13px;
+  overflow: hidden;
+}
+.ctx-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.ctx-dialog::backdrop {
+  background: #12131755;
+  backdrop-filter: blur(4px);
+}
+.ctx-dialog header,
+.ctx-dialog header h2,
+.ctx-line,
+.ctx-pager,
+.ctx-empty,
+.ctx-key,
+.ctx-key b,
+.ctx-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ctx-dialog header {
+  padding: 14px var(--ctx-pad);
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+.ctx-dialog header h2 {
+  flex: 1;
+  font-size: 18px;
+}
+.ctx-dialog header h2 svg,
+.ctx-blue,
+.ctx-metrics > div:last-child strong {
+  color: var(--accent);
+}
+.ctx-body {
+  padding: 18px var(--ctx-pad) var(--ctx-pad);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ctx-empty {
+  justify-content: center;
+  flex-direction: column;
+  padding: 60px 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.ctx-line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ctx-dialog small,
+.ctx-filters label,
+.ctx-dialog p,
+.ctx-axis,
+.ctx-key {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ctx-filters,
+.ctx-metrics,
+.ctx-modes,
+.ctx-charts,
+.ctx-panels {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ctx-filters {
+  grid-template-columns: 1fr 1fr 1.3fr 1fr 1fr 1fr 1.4fr auto;
+  align-items: end;
+  gap: 9px;
+}
+.ctx-filters label {
+  min-width: 0;
+}
+.ctx-filters select {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  padding-inline: 8px;
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+.ctx-filters :is(button, select),
+.ctx-dialog header :is(button, select) {
+  height: 36px;
+}
+.ctx-metrics {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-block: 18px 8px;
+}
+.ctx-metrics > div,
+.ctx-panels > section {
+  padding: 16px 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: var(--shadow);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ctx-metrics > div:last-child {
+  background: linear-gradient(120deg, var(--ctx-tint), var(--card));
+  border-color: color-mix(in srgb, var(--accent) 19%, var(--line));
+}
+.ctx-metrics strong {
+  display: block;
+  margin: 4px 0;
+  font-size: clamp(19px, 1.8vw, 25px);
+  line-height: 1.3;
+  letter-spacing: -.035em;
+}
+.ctx-tabs {
+  position: sticky;
+  top: -18px;
+  z-index: 2;
+  overflow-x: auto;
+  background: var(--bg);
+  padding-block: 8px 12px;
+}
+.ctx-tabs button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ctx-tabs button:hover,
+.ctx-tabs button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--accent);
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+}
+.ctx-scroll {
+  overflow: auto;
+  max-height: 55dvh;
+  margin-top: 12px;
+  scrollbar-width: thin;
+}
+.ctx-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.ctx-scroll :is(td, th) {
+  text-align: right;
+  padding: 10px;
+}
+.ctx-scroll :is(td, th):first-child,
+.ctx-scroll .ctx-identity {
+  text-align: left;
+}
+.ctx-scroll td small {
+  display: block;
+  margin-top: 2px;
+}
+.ctx-scroll .ctx-identity {
+  white-space: normal;
+  min-width: 185px;
+  max-width: 270px;
+}
+.ctx-scroll tbody tr:hover,
+.ctx-focus {
+  background: var(--ctx-tint);
+}
+.ctx-round {
+  margin: 9px 0 16px;
+  max-width: 100%;
+}
+.ctx-modes {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 20px;
+  margin: 18px 0;
+}
+.ctx-modes > div > div:last-child,
+.ctx-modes i {
+  display: block;
+  height: 5px;
+  border-radius: 6px;
+  background: var(--line);
+}
+.ctx-modes i {
+  margin-top: 7px;
+  background: var(--accent);
+}
+.ctx-charts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 14px;
+}
+.ctx-key {
+  flex-wrap: wrap;
+}
+.ctx-key b {
+  font-weight: 500;
+  color: var(--text);
+}
+.ctx-key b::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.ctx-key b + b::before {
+  background: var(--ctx-soft);
+}
+.ctx-plot {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 10px;
+  margin-block: 12px 6px;
+  height: 132px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+}
+.ctx-plot span:nth-child(2) {
+  grid-row: 2;
+  align-self: end;
+}
+.ctx-bars,
+.ctx-channel > div {
+  position: relative;
+  display: flex;
+  gap: 3px;
+}
+.ctx-bars {
+  grid-area: 1 / 2 / 3 / 3;
+  border-block: 1px solid var(--line);
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 -1px / 100% 33.33%;
+}
+.ctx-zero {
+  position: absolute;
+  width: 100%;
+  border-top: 1px solid var(--muted);
+}
+.ctx-bars button,
+.ctx-channel button {
+  flex: 1;
+  position: relative;
+  border: 0;
+  padding: 0;
+  gap: 1px;
+  background: transparent;
+  border-radius: 3px;
+  align-items: flex-end;
+}
+.ctx-bars button[aria-pressed="true"] {
+  background: var(--ctx-tint);
+  box-shadow: 0 0 0 1px var(--ctx-soft);
+}
+.ctx-bars button i {
+  flex: 1;
+  min-height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.ctx-bars button .ctx-delta {
+  position: absolute;
+  width: 78%;
+}
+.ctx-bars button .ctx-cached {
+  background: var(--ctx-soft);
+}
+.ctx-gradient {
+  width: 70px;
+  height: 9px;
+  border-radius: 3px;
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 16%, var(--card)), var(--accent));
+}
+.ctx-heat {
+  min-width: 660px;
+  padding: 3px 0;
+}
+.ctx-channel {
+  display: grid;
+  grid-template-columns: 155px 1fr 165px;
+  gap: 12px;
+  margin-bottom: 6px;
+  align-items: center;
+}
+.ctx-channel span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctx-channel button {
+  height: 22px;
+  background: var(--hover);
+}
+.ctx-channel button[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--card), 0 0 0 2px var(--accent);
+}
+.ctx-dialog .ctx-missing {
+  width: 12px;
+  min-height: 12px;
+  background: repeating-linear-gradient(135deg, var(--hover) 0 3px, var(--control) 3px 5px);
+}
+.ctx-heat .ctx-axis {
+  margin-inline: 167px 177px;
+}
+@media (max-width: 1050px) {
+  .ctx-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ctx-metrics > div { padding: 12px; }
+  .ctx-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 780px) {
+  dialog.ctx-dialog {
+    width: 100vw;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .ctx-charts { grid-template-columns: minmax(0, 1fr); }
+  .ctx-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .ctx-panels > section { padding: 14px; }
+}
+@media (max-width: 560px) {
+  .ctx-dialog header { gap: 6px; padding: 10px; }
+  .ctx-dialog header h2 { font-size: 15px; line-height: 1.15; }
+  .ctx-dialog header h2 svg { display: none; }
+  .ctx-dialog header select { padding-inline: 5px; }
+  .ctx-filters, .ctx-metrics, .ctx-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ctx-tabs { gap: 2px; }
+  .ctx-tabs button { flex: 1; padding-inline: 5px; font-size: 12px; }
+  .ctx-bars { gap: 1px; }
+  .ctx-channel span { position: sticky; left: 0; z-index: 1; background: var(--card); }
+}

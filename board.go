@@ -61,6 +61,10 @@ type BoardOptions struct {
 	Multiplier   bool         `json:"multiplier"`
 	Price        bool         `json:"price"`
 	Routes       []BoardRoute `json:"routes"`
+
+	ContextHeatmap  bool `json:"contextHeatmap"`
+	ContextPatterns bool `json:"contextPatterns"`
+	ContextCost     bool `json:"contextCost"`
 }
 type boardSettings struct {
 	BoardOptions
@@ -72,6 +76,15 @@ func boardModules() []string {
 }
 func boardText(v string, n int) bool {
 	return strings.TrimSpace(v) == v && utf8.RuneCountInString(v) <= n && strings.IndexFunc(v, unicode.IsControl) < 0
+}
+func (b BoardOptions) validateContext() error {
+	if b.ContextHeatmap && (!b.Timeline || !b.Tokens) || b.ContextPatterns && !b.Tokens {
+		return errors.New("上下文分布需公开 Token 用量，热力图还需开启时间轴 / Context patterns require token sharing; the heatmap also requires the timeline")
+	}
+	if b.ContextCost && (!b.Price || !b.Multiplier) {
+		return errors.New("费用差额需公开价格和倍率 / Cost impact requires sharing prices and multipliers")
+	}
+	return nil
 }
 func (b boardSettings) validate(c Config) error {
 	if b.Mode != "open" && b.Mode != "link" && b.Mode != "password" || (b.Mode == "open") != (b.Digest == [32]byte{}) {
@@ -99,7 +112,7 @@ func (b boardSettings) validate(c Config) error {
 		}
 		ids[r.ID], names[r.Alias] = true, true
 	}
-	return nil
+	return b.validateContext()
 }
 
 // A deleted or retargeted monitor must never transfer consent to its replacement.

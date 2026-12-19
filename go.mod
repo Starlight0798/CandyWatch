@@ -2,9 +2,13 @@ module github.com/Starlight0798/CandyWatch
 
 go 1.26.12
 
-require modernc.org/sqlite v1.64.0
+require (
+	github.com/tiktoken-go/tokenizer v0.10.0
+	modernc.org/sqlite v1.64.0
+)
 
 require (
+	github.com/dlclark/regexp2/v2 v2.5.1 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

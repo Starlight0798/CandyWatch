@@ -21,6 +21,8 @@ type boardPoint struct {
 	MS     int64  `json:"ms"`
 	Input  *int   `json:"input,omitempty"`
 	Output *int   `json:"output,omitempty"`
+
+	ContextDelta *int `json:"contextDelta,omitempty"`
 }
 
 type boardEvent struct {
@@ -32,6 +34,19 @@ type boardEvent struct {
 type boardPrice struct {
 	Input  float64 `json:"input"`
 	Output float64 `json:"output"`
+}
+
+type boardPatterns struct {
+	Pattern string `json:"pattern"`
+	Samples int    `json:"samples"`
+}
+
+type boardContextCost struct {
+	Known         int      `json:"known"`
+	ExtraCNY      *float64 `json:"extraCny,omitempty"`
+	Upper         int      `json:"upper"`
+	UpperExtraCNY *float64 `json:"upperExtraCny,omitempty"`
+	Missing       int      `json:"missing"`
 }
 
 type boardLine struct {
@@ -48,6 +63,42 @@ type boardLine struct {
 	Valid      int          `json:"valid"`
 	Correct    int          `json:"correct"`
 	AvgMS      *float64     `json:"avgMs"`
+
+	ContextPatterns *boardPatterns    `json:"contextPatterns,omitempty"`
+	ContextCost     *boardContextCost `json:"contextCost,omitempty"`
+}
+
+// Classify only this board window's aligned checks, newest first. Keep the
+// latest reference source separate from other baselines without publishing it.
+func boardDistribution(samples []*Overhead) *boardPatterns {
+	rows := make([]contextRow, 0, len(samples))
+	indices := make([]int, 0, len(samples))
+	for i := len(samples) - 1; i >= 0; i-- {
+		if samples[i].Source == samples[len(samples)-1].Source {
+			indices = append(indices, len(rows))
+			rows = append(rows, contextRow{Overhead: samples[i]})
+		}
+	}
+	return &boardPatterns{Pattern: contextPattern(rows, indices), Samples: len(rows)}
+}
+
+func (cost *boardContextCost) add(h *Overhead) {
+	switch {
+	case h != nil && h.ExtraCNY != nil:
+		cost.Known++
+		if cost.ExtraCNY == nil {
+			cost.ExtraCNY = new(float64)
+		}
+		*cost.ExtraCNY += *h.ExtraCNY
+	case h != nil && h.UpperExtraCNY != nil:
+		cost.Upper++
+		if cost.UpperExtraCNY == nil {
+			cost.UpperExtraCNY = new(float64)
+		}
+		*cost.UpperExtraCNY += *h.UpperExtraCNY
+	default:
+		cost.Missing++
+	}
 }
 
 // Use the scheduler connection only to locate the WAL database (or when the
@@ -127,6 +178,9 @@ const boardSamples = `WITH cutoffs AS (
 
 // publishBoard gates public access; the admin preview also works before enabling sharing.
 func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (any, error) {
+	if err := opt.validateContext(); err != nil {
+		return nil, err
+	}
 	if hours <= 0 || hours > opt.Days*24 {
 		return nil, sql.ErrNoRows
 	}
@@ -139,6 +193,7 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 	type summary struct {
 		ms          int64
 		drift       *float64
+		overheads   []*Overhead
 		kind, alert string
 	}
 	sums := make([]summary, len(lines))
@@ -149,6 +204,9 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 		sums[i].drift = m.DriftRatio
 		l := &lines[i]
 		l.Points = []boardPoint{}
+		if opt.ContextCost {
+			l.ContextCost = &boardContextCost{}
+		}
 		l.Enabled = m.Enabled && g.Enabled && p.Enabled
 		if opt.ShowProvider {
 			l.Provider = p.Name
@@ -185,9 +243,10 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 	}
 	err = boardRead(s, func(db *sql.DB) error {
 		rows, err := db.Query(boardSamples+`SELECT x.idx,x.stamp,x.slot,x.alert,r.data->>'status',r.data->>'ms',
- r.data->>'input',r.data->>'output',r.data->>'baseline'
+ r.data->>'input',r.data->>'output',r.data->>'baseline',CASE WHEN ?6 THEN r.data->>'overhead' END
  FROM samples x CROSS JOIN runs r ON r.id=x.id WHERE x.stamp>=?2 ORDER BY x.stamp,x.round,x.idx`,
-			encoded(targets), now-int64(hours)*storageHour, now, now, candy.Version)
+			encoded(targets), now-int64(hours)*storageHour, now, now, candy.Version,
+			opt.ContextHeatmap || opt.ContextPatterns || opt.ContextCost)
 		if err != nil {
 			return err
 		}
@@ -197,10 +256,25 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 			var pt boardPoint
 			var alert string
 			var r Run
-			if err := rows.Scan(&i, &pt.At, &pt.Slot, &alert, &r.Status, &pt.MS, &r.Input, &r.Output, &r.Baseline); err != nil {
+			var overhead []byte
+			if err := rows.Scan(&i, &pt.At, &pt.Slot, &alert, &r.Status, &pt.MS, &r.Input, &r.Output, &r.Baseline, &overhead); err != nil {
 				return err
 			}
 			l, sum := &lines[i], &sums[i]
+			if overhead != nil {
+				if err := json.Unmarshal(overhead, &r.Overhead); err != nil {
+					return err
+				}
+			}
+			if opt.ContextPatterns && r.Overhead != nil {
+				sum.overheads = append(sum.overheads, r.Overhead)
+			}
+			if l.ContextCost != nil {
+				l.ContextCost.add(r.Overhead)
+			}
+			if opt.ContextHeatmap && r.Overhead != nil {
+				pt.ContextDelta = &r.Overhead.Delta
+			}
 			l.Total++
 			sum.ms += pt.MS
 			switch r.Status {
@@ -248,6 +322,9 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 	}
 	for i := range lines {
 		l, sum := &lines[i], &sums[i]
+		if opt.ContextPatterns {
+			l.ContextPatterns = boardDistribution(sum.overheads)
+		}
 		switch {
 		case !l.Enabled:
 			l.Status = "paused"
@@ -270,7 +347,11 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 		}
 	}
 	slices.Reverse(events)
-	return map[string]any{"updated": now, "title": opt.Title, "description": opt.Description, "hours": hours, "days": opt.Days, "minSamples": opt.MinSamples, "routes": lines, "events": events}, nil
+	data := map[string]any{"updated": now, "title": opt.Title, "description": opt.Description, "hours": hours, "days": opt.Days, "minSamples": opt.MinSamples, "routes": lines, "events": events}
+	if opt.ContextHeatmap {
+		data["contextHeatmap"] = true
+	}
+	return data, nil
 }
 
 func boardDetail(s *Store, cfg Config, opt BoardOptions, now int64, route int, at int64, slot int) (any, error) {

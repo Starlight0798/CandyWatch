@@ -102,6 +102,7 @@ export interface Config {
 export type Verdict =
   "pass" | "wrong" | "format" | "timeout" | "incomplete" | "error";
 export interface Run {
+  overhead?: import("./overhead").Overhead;
   systemFingerprint?: string;
   serviceTier?: string;
   finishReason?: string;

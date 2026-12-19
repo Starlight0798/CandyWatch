@@ -188,6 +188,7 @@ func (a *App) routes(password string) http.Handler {
 }
 
 func (a *App) managementRoutes(api *http.ServeMux) {
+	api.HandleFunc("GET /api/context", a.contextAnalysis)
 	api.HandleFunc("GET /api/diagnostics/{id}", a.diagnosticHistory)
 	api.HandleFunc("POST /api/diagnostics/{id}", a.startDiagnostic)
 	api.HandleFunc("POST /api/diagnostics/{id}/cancel", a.cancelDiagnostic)

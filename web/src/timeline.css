@@ -102,6 +102,18 @@
 :is(.pulse-line, .pulse-legend, .pulse-preview) [data-tone="empty"] {
   --tone: color-mix(in srgb, var(--muted) 18%, var(--card));
 }
+:is(.pulse-line, .pulse-legend, .pulse-preview) [data-tone="nonpositive"] {
+  --tone: #bbdcfb;
+}
+:is(.pulse-line, .pulse-legend, .pulse-preview) [data-tone="small"] {
+  --tone: #7cbaf4;
+}
+:is(.pulse-line, .pulse-legend, .pulse-preview) [data-tone="medium"] {
+  --tone: #388ae1;
+}
+:is(.pulse-line, .pulse-legend, .pulse-preview) [data-tone="large"] {
+  --tone: #1955ad;
+}
 .pulse-line,
 .pulse-load {
   min-width: 0;
@@ -199,6 +211,23 @@
     gap: 5px 12px;
   }
 }
+@media (max-width: 520px) {
+  .pulse-controls {
+    width: 100%;
+    gap: 6px;
+  }
+  .pulse-controls strong {
+    width: 100%;
+  }
+  .pulse-controls label {
+    flex: 1 1 125px;
+    min-width: 0;
+  }
+  .pulse-controls select {
+    width: 100%;
+    min-width: 0;
+  }
+}
 @media (pointer: coarse) {
   .pulse-line .pulse-cells {
     --height: 30px;
@@ -259,6 +288,10 @@
   border-top: 1px solid var(--line);
   margin: 10px 0 0;
   padding: 10px 0 0;
+}
+.pulse-preview .pulse-delta {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
 }
 .pulse-preview dt {
   color: var(--muted);

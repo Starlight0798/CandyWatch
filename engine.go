@@ -225,6 +225,9 @@ func newApp(s *Store) (*App, error) {
 	if err := s.initFingerprint(); err != nil {
 		return nil, err
 	}
+	if err := s.restoreOverhead(); err != nil {
+		return nil, err
+	}
 	c, err := s.load()
 	if err != nil {
 		return nil, err
@@ -784,6 +787,9 @@ func (a *App) execute(j job, conn Connection, pricing *Pricing) {
 	st.observeInput(m, r.Input)
 	now := time.Now().Unix()
 	err := a.store.transaction(func(tx *sql.Tx) error {
+		if err := r.reference(tx, q.Prompt); err != nil {
+			return err
+		}
 		res, err := tx.Exec(`INSERT INTO runs(round,monitor,at,data) VALUES(?,?,?,?)`, round, m.ID, r.At, encoded(r))
 		if err != nil {
 			return err
@@ -792,8 +798,14 @@ func (a *App) execute(j job, conn Connection, pricing *Pricing) {
 		if err != nil {
 			return err
 		}
+		if err := peerReferences(tx, &r, a.states); err != nil {
+			return err
+		}
 		r.Question = &q
 		st.Last = &r
+		if err := a.observeContext(tx, m, r, now); err != nil {
+			return err
+		}
 		changes, err := a.observeFingerprint(tx, m, r)
 		if err != nil {
 			return err

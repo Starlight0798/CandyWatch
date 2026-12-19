@@ -152,6 +152,9 @@ func (a *App) finishDelivery(id int64, ch Channel, e Event, attempt int, now int
 
 // Discard pending private data when its destination or scope is revoked.
 func (a *App) reconcileNotifications(tx *sql.Tx, c Config, states map[string]*State) error {
+	if err := a.reconcileContext(tx, c); err != nil {
+		return err
+	}
 	for _, old := range a.cfg.Channels {
 		ch := c.channel(old.ID)
 		changed := ch.ID == "" || old.target() != ch.target() || old.SiteURL != ch.SiteURL
@@ -274,6 +277,22 @@ func (a *App) notifications(ctx context.Context, now time.Time, startup bool) er
 		return err
 	}
 	day := now.Format(time.DateOnly)
+	for _, m := range a.cfg.Monitors {
+		cfg := m.ContextNotify
+		if cfg == nil || !cfg.Enabled || !cfg.DailySummary || len(m.Channels) == 0 {
+			continue
+		}
+		key := "context:" + m.ID
+		if a.reported[key] == day || a.states[m.ID].Running {
+			continue
+		}
+		if err := a.store.transaction(func(tx *sql.Tx) error {
+			return a.contextSummary(tx, m, now)
+		}); err != nil {
+			return err
+		}
+		a.reported[key] = day
+	}
 	for _, ch := range a.cfg.Channels {
 		if ch.Bot {
 			a.startBot(ctx, ch)

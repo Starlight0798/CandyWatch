@@ -86,6 +86,8 @@ type Monitor struct {
 	BudgetUnit     string   `json:"budgetUnit"`
 	PriceID        string   `json:"priceId,omitempty"`
 	InputThreshold *int     `json:"inputThreshold"`
+
+	ContextNotify *ContextNotifyConfig `json:"contextNotify,omitempty"`
 }
 type Config struct {
 	Revision       int          `json:"revision"`
@@ -314,6 +316,12 @@ func (c *Config) prepare(old Config) error {
 		}
 		if m.RunLimit != nil && *m.RunLimit <= 0 || m.InputThreshold != nil && *m.InputThreshold <= 0 {
 			return errors.New("检测次数上限和输入 Token 阈值须为正整数")
+		}
+		if err := m.ContextNotify.validate(); err != nil {
+			return err
+		}
+		if m.ContextNotify != nil && m.ContextNotify.Enabled && len(m.Channels) == 0 {
+			return errors.New("启用上下文提醒需绑定通知渠道 / Context reminders require a notification channel")
 		}
 		if m.DailyBudget != nil && (*m.DailyBudget <= 0 || m.InputPrice == nil && price == nil) {
 			return errors.New("每日预算须大于 0，并同时设置输入和输出单价")
