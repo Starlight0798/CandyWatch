@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-zh="CandyWatch · 你的 AI，今天降智了吗？">CandyWatch · Is your AI getting dumber?</title>
+  <meta name="description" content="Self-hosted AI API monitoring. Check reasoning, compare routes and estimate the token cost of scheduled probes.">
+  <meta property="og:title" content="CandyWatch · Is your AI getting dumber?">
+  <meta property="og:description" content="Compare LLM routes, spot reasoning drift and track token costs with one request per check.">
+  <meta property="og:image" content="https://starlight0798.github.io/CandyWatch/assets/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="./assets/logo.svg">
+  <script src="./site.js"></script>
+  <link rel="stylesheet" href="./site.css">
+  <script defer src="./calculator.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main" data-zh="跳至正文">Skip to content</a>
+  <header>
+    <nav class="wrap">
+      <a class="brand" href="./"><img width="32" height="32" src="./assets/logo.svg" alt="">CandyWatch</a>
+      <div class="links">
+        <a href="#method" data-zh="工作原理">How it works</a>
+        <a href="#calculator" data-zh="成本计算器">Cost calculator</a>
+        <a href="./docs/" data-zh="文档">Docs</a>
+      </div>
+      <a class="language" href="?lang=zh" data-zh="English">中文</a>
+      <a class="github" href="https://github.com/Starlight0798/CandyWatch">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap">
+        <div class="badge"><i></i> HTTP 200 <b>≠</b> <span data-zh="回答正确">correct</span></div>
+        <h1 lang="en">Is your AI getting <em>dumber?</em></h1>
+        <h1 lang="zh">你的 AI，今天<em>降智了吗？</em></h1>
+        <p class="lead" data-zh="自托管的 AI 接口质量监控。用同一道随机糖果题考不同线路，本地判分，追踪回答质量、延迟和真实用量。">Self-hosted monitoring for AI APIs. Give routes the same randomized candy puzzle, score answers locally and track quality, latency and token use.</p>
+        <div class="actions">
+          <a class="button primary" href="./docs/#quickstart"><span data-zh="快速开始">Get started</span> →</a>
+          <a class="button" href="./demo/"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2.5 13 8l-9 5.5Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.6" fill="none"/></svg><span data-zh="体验模拟演示">Try the simulated demo</span></a>
+          <a class="text-link" href="./assets/tour.mp4" data-zh="观看 21 秒模拟演示 →">Watch the 21-second simulated tour →</a>
+        </div>
+        <figure>
+          <div class="window">
+            <div class="bar"><span class="lights" aria-hidden="true"></span>127.0.0.1:8080<a href="./assets/dashboard.webp" data-zh-href="./assets/dashboard-zh.webp"><span data-zh="原图">Full size</span> ↗</a></div>
+            <img src="./assets/dashboard.webp" data-zh-src="./assets/dashboard-zh.webp" width="1440" height="940" alt="CandyWatch dashboard showing route health and recent checks" data-zh-alt="CandyWatch 控制台的线路状态与近期检测记录" fetchpriority="high">
+          </div>
+          <figcaption data-zh="控制台预览（模拟数据） · 单个 Go 进程 · SQLite 本地存储">Dashboard preview (simulated data) · One Go process · Local SQLite storage</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="wrap block" id="method">
+      <div class="eyebrow" data-zh="工作原理">How it works</div>
+      <h2 data-zh="一次请求，就能核对答案。">One request. A checkable answer.</h2>
+      <p class="intro" data-zh="每个监控项每轮只发一次请求。没有裁判模型，没有自动重试，也不需要读取你的业务对话。">One probe per monitor per round. No judge model, no automatic retries, no access to your production conversations needed.</p>
+      <div class="example">
+        <article>
+          <div class="eyebrow">Candy V2 <span data-zh="/ 示例">/ Example</span></div>
+          <h3 data-zh="最少要抽多少颗糖？">How few candies can you draw?</h3>
+          <p data-zh="能摸出形状，抽完才知道口味。提前定好两种形状各抽几颗，不放回。怎样保证抽到形状不同的苹果糖和桃子糖各一颗？">You can feel shapes but only learn flavors at the end. Fix both draw counts in advance, without replacement. Guarantee an apple and a peach of different shapes.</p>
+          <table class="puzzle">
+            <thead><tr><th data-zh="库存">Stock</th><th data-zh="苹果">Apple</th><th data-zh="桃子">Peach</th><th data-zh="西瓜">Melon</th></tr></thead>
+            <tbody>
+              <tr><th><span aria-hidden="true">●</span> <span data-zh="圆形">Round</span></th><td>12</td><td>9</td><td>4</td></tr>
+              <tr><th><span aria-hidden="true">★</span> <span data-zh="星形">Star</span></th><td>7</td><td>9</td><td>5</td></tr>
+            </tbody>
+          </table>
+          <details><summary data-zh="查看本地解法">Show local solution</summary>
+            <p data-zh="答案是 20。抽 5 颗圆形保证至少一颗苹果或桃子，抽 15 颗星形保证两种口味都有。程序也会核对反过来抽和两种指定配对，取最小值。">20. Five round candies guarantee apple or peach; 15 stars guarantee both. The solver also checks the reverse and both fixed flavor pairings, then takes the minimum.</p>
+          </details>
+        </article>
+        <article class="verdicts">
+          <div class="eyebrow" data-zh="同轮对比 / 示例回答">Same round / Sample replies</div>
+          <h3 data-zh="都是 200，结果却不同。">Same 200. Different outcomes.</h3>
+          <div><code>20</code><strong data-zh="通过">Pass</strong></div>
+          <div><code>21</code><strong data-zh="答错">Wrong answer</strong></div>
+          <div><code data-zh="答案是 20。">The answer is 20.</code><strong data-zh="格式错误">Format error</strong></div>
+          <p data-zh="只接受一个规范整数。超时、截断等单独计入可用性。连续异常值得排查，单题表现无法验证模型身份。">Only a plain integer passes the format check. Timeouts and truncation affect availability separately. Repeated failures merit investigation; a puzzle cannot verify model identity.</p>
+          <a class="text-link" href="./docs/#scoring" data-zh="了解判分与告警 →">Read the scoring rules →</a>
+        </article>
+      </div>
+      <div class="features">
+        <a href="./docs/#routes"><small>01 / API</small><h3 data-zh="按实际协议探测 ↗">Probe your protocol ↗</h3><p data-zh="支持 OpenAI Chat、Responses、Anthropic Messages 和 Gemini，均可选 SSE 流式探测。">OpenAI Chat, Responses, Anthropic Messages and Gemini, each with optional SSE streaming.</p></a>
+        <a href="./docs/#compare"><small>02 / <span data-zh="分析">Insights</span></small><h3 data-zh="公平比较线路 ↗">Compare like for like ↗</h3><p data-zh="只看共同轮次，结合首字延迟、输入异常和每次答对成本选择线路。">Match rounds across routes. Inspect time to first token, input spikes and cost per correct answer.</p></a>
+        <a href="./docs/#alerts"><small>03 / <span data-zh="通知">Alerts</span></small><h3 data-zh="接收异常与恢复提醒 ↗">Know when it recovers ↗</h3><p data-zh="通过 Telegram、钉钉、Bark 或 Webhook 接收告警。为监控、分组或供应商设置预算。">Send alerts to Telegram, DingTalk, Bark or a webhook. Set budgets per monitor, group or provider.</p></a>
+      </div>
+    </section>
+    <section id="calculator" class="wrap block">
+      <div class="eyebrow" data-zh="成本计算器">Cost calculator</div>
+      <h2 data-zh="监控一个月，要花多少钱？">What will monitoring cost?</h2>
+      <p class="intro" data-zh="以下是示例数据。填入同配置监控的平均用量和基础单价，在浏览器本地试算，无需密钥，不发请求。">Start with illustrative numbers. Enter average usage and base prices for identical monitors. Calculated in your browser, with no keys or API calls.</p>
+      <form class="calculator" novalidate>
+        <div class="inputs">
+          <fieldset>
+            <legend data-zh="定时检测">Schedule</legend>
+            <label><span data-zh="监控项数量">Monitors</span><input type="number" name="monitors" min="1" value="1" required></label>
+            <label><span data-zh="间隔（秒）">Interval (seconds)</span><input type="number" name="interval" min="10" max="86400" value="120" required></label>
+          </fieldset>
+          <fieldset>
+            <legend data-zh="每次请求的 Token">Tokens per request</legend>
+            <label><span data-zh="总输入">Total input</span><input type="number" name="input" min="0" value="500" required></label>
+            <label><span data-zh="其中缓存读取">Of which cached</span><input type="number" name="cached" min="0" value="0" required></label>
+            <label><span data-zh="输出（含推理）">Output incl. reasoning</span><input type="number" name="output" min="0" value="200" required></label>
+          </fieldset>
+          <fieldset>
+            <legend data-zh="基础单价（美元 / 百万 Token）">Base prices ($ per million tokens)</legend>
+            <label><span data-zh="输入">Input</span><input type="number" name="inputPrice" min="0" max="1000000000" step="any" value="2" required></label>
+            <label><span data-zh="缓存读取（可选）">Cached (optional)</span><input type="number" name="cachedPrice" min="0" max="1000000000" step="any" placeholder="= input" data-zh-placeholder="同输入"></label>
+            <label><span data-zh="输出">Output</span><input type="number" name="outputPrice" min="0" max="1000000000" step="any" value="8" required></label>
+          </fieldset>
+          <fieldset>
+            <legend data-zh="供应商计费">Provider billing</legend>
+            <label><span data-zh="分组倍率 ×">Group multiplier ×</span><input type="number" name="multiplier" min="0" max="1000000000" step="any" value="1" required></label>
+            <label><span data-zh="充值实付 ¥">Paid ¥</span><input type="number" name="paid" min="0" max="1000000000" step="any" value="100" required></label>
+            <label><span data-zh="到账额度 $">Credits received $</span><input type="number" name="credits" min="0" max="1000000000" step="any" value="100" required></label>
+          </fieldset>
+          <button type="reset" data-zh="恢复示例值">Reset example</button>
+        </div>
+        <div class="result" aria-live="polite" aria-atomic="true">
+          <div class="eyebrow" data-zh="30 天预计站内额度">Estimated credits · 30 days</div>
+          <strong id="monthly">—</strong>
+          <div id="yuan">—</div>
+          <p id="error" hidden></p>
+          <dl>
+            <dt data-zh="日均请求数">Avg. requests / day</dt><dd id="requests">—</dd>
+            <dt data-zh="单次额度">Credits / request</dt><dd id="single">—</dd>
+            <dt data-zh="日均额度">Credits / day</dt><dd id="daily">—</dd>
+            <dt data-zh="日均人民币成本">CNY / day</dt><dd id="dailyYuan">—</dd>
+          </dl>
+          <p data-zh="按全天连续调度估算。$ 是站内额度，按充值比例折算人民币。缓存单价留空按普通输入计费。未计停机、限额、手动检测或额外收费。">Assumes continuous scheduling. $ denotes provider credits; ¥ uses your top-up ratio. Blank cache price uses the input rate. Excludes downtime, limits, manual probes and surcharges.</p>
+          <a href="./docs/#pricing" data-zh="计费公式与预算规则 →">Pricing formula & budget rules →</a>
+        </div>
+      </form>
+    </section>
+    <section class="cta wrap">
+      <h2 data-zh="从第一条线路开始。">Start with one route.</h2>
+      <a class="button primary" href="./docs/#quickstart" data-zh="部署 CandyWatch →">Deploy CandyWatch →</a>
+    </section>
+  </main>
+  <footer class="wrap"><b>CandyWatch</b><a href="./docs/" data-zh="使用文档">Documentation</a><a href="./demo/" data-zh="模拟演示">Simulated demo</a><a href="https://github.com/Starlight0798/CandyWatch">GitHub ↗</a></footer>
+</body>
+</html>

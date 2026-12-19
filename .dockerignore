@@ -1,0 +1,17 @@
+*
+!go.mod
+!go.sum
+!*.go
+!internal/
+!internal/**
+!web/
+web/*
+!web/package*.json
+!web/src/
+!web/src/**
+!web/index.html
+!web/tsconfig.json
+!web/vite.config.ts
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.md

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="260" viewBox="0 0 1260 260" role="img" aria-labelledby="title">
+  <title id="title">CandyWatch · Continuous LLM quality monitoring</title>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".22"><stop stop-color="#11132c"/><stop offset="1" stop-color="#20224b"/></linearGradient>
+    <linearGradient id="brand" x2="1" y2="1"><stop stop-color="#41b9ff"/><stop offset=".55" stop-color="#5360ff"/><stop offset="1" stop-color="#b949f1"/></linearGradient>
+    <linearGradient id="signal"><stop stop-color="#6664ff" stop-opacity=".1"/><stop offset=".45" stop-color="#9787ff"/><stop offset="1" stop-color="#5de1cd"/></linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.35" fill="#bcbaff" opacity=".19"/></pattern>
+    <radialGradient id="halo"><stop stop-color="#6555fb" stop-opacity=".38"/><stop offset="1" stop-color="#6555fb" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1260" height="260" rx="24" fill="url(#bg)"/>
+  <ellipse cx="915" cy="130" rx="340" ry="130" fill="url(#halo)"/>
+  <rect x="648" y="12" width="576" height="236" fill="url(#dots)"/>
+  <g transform="translate(52 52) scale(2.4)">
+    <g transform="rotate(-32 32 32)">
+      <path fill="#5388ff" d="M11 25 4 20Q0 18 1 23L3 32 1 41Q0 46 4 44L11 39A22 22 0 0 1 11 25"/>
+      <path fill="#ca78ff" d="M53 25 60 20Q64 18 63 23L61 32 63 41Q64 46 60 44L53 39A22 22 0 0 0 53 25"/>
+      <circle fill="url(#brand)" cx="32" cy="32" r="18.5"/>
+    </g>
+    <path d="M17 33h7l4-10 7 19 4-9h8" fill="none" stroke="white" stroke-width="3.8" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g font-family="Inter, Helvetica, Arial, sans-serif"><text x="236" y="139" font-size="76" font-weight="700" letter-spacing="-4" fill="#fff">CandyWatch</text><text x="241" y="184" font-size="24" letter-spacing="-.4" fill="#cfceec">Continuous LLM quality monitoring</text></g>
+  <path d="M696 132H812l17-21 19 38 24-70 33 125 38-160 27 106 16-18h172" fill="none" stroke="url(#signal)" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"/>
+  <circle cx="1158" cy="132" r="23" fill="#5de1cd" opacity=".13"/><circle cx="1158" cy="132" r="9" fill="#5de1cd"/>
+</svg>

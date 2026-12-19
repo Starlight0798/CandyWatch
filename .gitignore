@@ -1,0 +1,14 @@
+web/node_modules/
+web/dist/
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+/data/
+*.before-restore-*
+/backup/
+/candywatch
+/candywatch.exe
+/release/
+.DS_Store

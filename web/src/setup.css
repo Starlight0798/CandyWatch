@@ -1,0 +1,11 @@
+.cw-setup {max-width: 530px; margin: 12px auto; padding: 0 12px; text-align: start; color: var(--text);}
+.cw-setup-intro > span {display:block; font: 600 11px var(--mono); color:var(--accent); letter-spacing:.07em; margin-bottom:10px}
+.cw-setup .cw-setup-intro h2 {font-size:21px;letter-spacing:-.04em; color:var(--text)}
+.cw-setup ol {list-style:none;padding:0;margin:22px 0}
+.cw-setup ol li {display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:14px;margin:8px 0}
+.cw-setup ol li > span {display:grid;place-items:center;flex-shrink:0;width:32px;height:32px;border-radius:9px;background:var(--hover)}
+.cw-setup ol li[aria-current] {background:color-mix(in srgb, var(--accent) 4%,var(--card));border-color:color-mix(in srgb, var(--accent) 42%,var(--card))}
+.cw-setup ol li[aria-current] > span {background:var(--solid);color:white}
+.cw-setup li small {margin-inline-start:12px;color:var(--good)}
+.cw-setup li p {margin-bottom:0}
+.cw-setup button.primary {width:100%;margin:0;min-height:40px}

@@ -1,0 +1,14 @@
+services:
+  candywatch:
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 6m
+    environment:
+      CANDY_PASSWORD: ${CANDY_PASSWORD:?Set CANDY_PASSWORD in .env}
+      CANDY_KEY: ${CANDY_KEY:?Set CANDY_KEY in .env}
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - candy-data:/data
+volumes:
+  candy-data:

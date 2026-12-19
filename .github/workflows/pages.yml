@@ -1,0 +1,37 @@
+name: Deploy static site
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main' && github.repository == 'Starlight0798/CandyWatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare static HTML for the /CandyWatch/ project site
+        run: |
+          test -s site/index.html || { echo '::error::Missing or empty site/index.html'; exit 1; }
+          touch site/.nojekyll
+      # GitHub Pages mounts the artifact root at /CandyWatch/.
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+      - uses: actions/deploy-pages@v4
+        id: deployment

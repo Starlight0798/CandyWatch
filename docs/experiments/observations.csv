@@ -1,0 +1,9 @@
+sample,version,route,mode,attempts,gradable,pass,http400,http502,priced,unknown_cost,input,cached,output,elapsed_ms
+five_rounds,pre-V2,A,nonstream,5,0,0,5,0,,,,,,
+five_rounds,pre-V2,B,nonstream,5,3,3,0,2,,,,,,
+five_rounds,pre-V2,C,nonstream,5,5,5,0,0,,,,,,
+separate_pair,pre-V2,A,nonstream,1,0,0,1,0,,,,,,531
+separate_pair,pre-V2,A,stream,1,1,1,0,0,,,6305,,48,2229
+usage_example_05:27,pre-V2,B,nonstream,1,,,,,,,235,0,34,
+usage_example_05:30,pre-V2,C,nonstream,1,,,,,,,3720,3328,41,
+separate_snapshot,V2,seven_monitors,,151,,,,,134,17,,,,

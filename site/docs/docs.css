@@ -1,0 +1,42 @@
+.docs { display: grid; grid-template-columns: 228px minmax(0, 756px); gap: clamp(36px, 7vw, 100px); padding-block: 64px 100px; align-items: start; }
+aside { position: sticky; top: 110px; max-height: calc(100vh - 130px); overflow: auto; font-size: .92rem; color: var(--muted); }
+aside a { display: block; border-left: 2px solid var(--line); padding: 7px 14px; }
+aside a:hover, aside [aria-current] { background: var(--wash); border-color: var(--indigo); }
+[aria-current] { color: var(--indigo); font-weight: 600; }
+article { min-width: 0; overflow-wrap: anywhere; }
+h1 { font-size: clamp(2.25rem,4vw,3.45rem); letter-spacing: -.052em; margin-top: 16px; }
+h2 { font-size: clamp(1.76rem,3vw,2.2rem); margin-bottom: 20px; }
+h3 { font-size: 1.24rem; margin: 32px 0 12px; }
+section { border-top: 1px solid var(--line); padding: 38px 0 28px; }
+p, ul, ol, .note, .scroll, pre { margin-block: 16px; }
+li, article p { color: #474960; line-height: 1.8; }
+b, article strong { color: var(--ink); }
+article a { color: var(--indigo); text-decoration: underline; text-underline-offset: .18em; }
+article a:hover { color: #30218f; }
+ol, ul { padding-left: 1.4em; }
+li { padding-left: .25em; margin-block: 10px; }
+li::marker { color: var(--indigo); font-weight: 600; }
+.note { padding: 16px 20px; border-left: 3px solid #7864f0; border-radius: 0 10px 10px 0; color: #3a356c; background: var(--wash); }
+code { font-size: .88em; }
+:not(pre) > code { background: #eeeff9; color: #3d3977; padding: .16em .32em; border-radius: 5px; }
+pre, .scroll { overflow: auto; }
+pre { padding: 18px; color: #f7f6ff; border-radius: 12px; background: #1d1e34; line-height: 1.55; }
+.commands { margin-block: 18px; background: #292a45; border-radius: 12px; }
+.commands pre { margin: 0; border-radius: 0 0 12px 12px; }
+.commands div { padding: 7px 16px; display: flex; justify-content: space-between; align-items: center; font: .8rem var(--mono); color: #b8b7dd; }
+.commands button { color: #f7f6ff; font: 500 .83rem/1.6 system-ui, sans-serif; }
+.commands button:hover { text-decoration: underline; }
+.scroll table { white-space: nowrap; font-size: .86rem; }
+thead, tbody th { background: var(--wash); }
+td { color: #474960; }
+summary { color: var(--ink); font-size: 1rem; padding: 14px 0; }
+details { border-bottom: 1px solid var(--line); }
+details p { margin-top: 0; }
+@media (max-width: 860px) {
+  .docs { grid-template-columns: 100%; padding-block: 32px 60px; gap: 38px; }
+  aside { display: grid; grid-template-columns: 1fr 1fr; position: static; max-height: none; font-size: .87rem; }
+  aside .eyebrow { grid-column: span 2; }
+  aside a { padding: 6px 9px; }
+  pre { font-size: .92rem; padding: 14px; }
+  table { font-size: .84rem; }
+}

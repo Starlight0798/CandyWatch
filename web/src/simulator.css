@@ -1,0 +1,161 @@
+.simulator {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.simulator h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.simulator h2 svg,
+.sim-base b,
+.simulator button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.sim-usage,
+.sim-rates,
+.sim-source {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 14px;
+  margin-top: 16px;
+}
+.sim-source {
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.sim-rates {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 10px;
+}
+.sim-form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.sim-form :is(select, input, button) {
+  height: 38px;
+}
+.sim-form :is(select, input) {
+  width: 100%;
+  font-weight: 400;
+}
+.sim-form input:read-only {
+  background: var(--bg);
+  border-color: var(--line);
+}
+.sim-form input[aria-invalid="true"] {
+  border-color: var(--warning);
+}
+.sim-base {
+  color: var(--muted);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sim-base b {
+  font-size: 18px;
+}
+.sim-results table {
+  margin-top: 16px;
+  white-space: normal;
+  table-layout: fixed;
+}
+.sim-results th:first-child {
+  width: 25%;
+  border-radius: 8px 0 0 8px;
+}
+.sim-results th:nth-child(2),
+.sim-results th:nth-child(3) {
+  width: 12%;
+}
+.sim-results:lang(en) th:nth-child(2) {
+  width: 15%;
+}
+.sim-results th:last-child {
+  border-radius: 0 8px 8px 0;
+}
+.sim-results tr:last-child td,
+.sim-results th {
+  border-bottom: none;
+}
+.sim-results :is(th, td):nth-child(n + 3) {
+  text-align: right;
+}
+.sim-results tbody tr:hover {
+  background: var(--bg);
+}
+.sim-track {
+  background: var(--line);
+  height: 4px;
+  border-radius: 4px;
+  margin-top: 4px;
+}
+.sim-track div {
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+@container (max-width: 800px) {
+  .sim-results :is(table, tbody) {
+    display: block;
+  }
+  .sim-results thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .sim-results tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+  }
+  .sim-results tbody td {
+    border: none;
+    padding: 0;
+  }
+  .sim-results tbody td:nth-child(odd) {
+    text-align: left;
+  }
+  .sim-results td:nth-child(even) {
+    text-align: right;
+  }
+  .sim-results td[data-label]::before {
+    display: block;
+    content: attr(data-label);
+    font-size: 12px;
+    color: var(--muted);
+  }
+}
+@container (max-width: 640px) {
+  .simulator .panel {
+    padding: 16px;
+  }
+  .sim-usage,
+  .sim-rates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .sim-rates label:nth-child(2) {
+    order: 1;
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width: 420px) {
+  .sim-source {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}

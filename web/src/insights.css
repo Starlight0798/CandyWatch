@@ -1,0 +1,290 @@
+.cw-insights {
+  --ci-wash: color-mix(in srgb, var(--accent) 7%, var(--card));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  container-type: inline-size;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ci-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ci-heading,
+.ci-meta,
+.ci-tabs,
+.ci-tags,
+.ci-weights,
+.ci-heading label,
+.ci-weights label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ci-heading {
+  justify-content: space-between;
+  gap: 12px;
+}
+.ci-heading h3,
+.cw-insights p {
+  margin: 0;
+}
+.ci-heading h3 {
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+.ci-heading select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.ci-heading label,
+.ci-weights label,
+.ci-meta,
+.cw-insights small,
+.cw-insights p,
+.ci-picks span,
+.ci-cards span {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.ci-heading input {
+  width: 86px;
+  color: var(--text);
+}
+.ci-routing {
+  background:
+    linear-gradient(115deg, var(--ci-wash), transparent 60%), var(--card);
+}
+.ci-weights {
+  gap: 10px 18px;
+}
+.ci-weights label {
+  flex: 1 1 144px;
+  flex-wrap: nowrap;
+}
+.ci-weights b {
+  font-family: var(--mono);
+  min-width: 3ch;
+  text-align: right;
+  color: var(--text);
+}
+.ci-weights input {
+  flex: 1;
+  width: 64px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.ci-picks,
+.ci-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.ci-cards {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ci-picks > div,
+.ci-cards button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: start;
+  gap: 5px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.ci-picks strong,
+.ci-cards strong {
+  font-size: 16px;
+  max-width: 100%;
+  line-height: 1.45;
+}
+.ci-picks small,
+.ci-cards small {
+  margin-top: auto;
+}
+.ci-picks > div:last-child,
+.cw-insights button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--accent);
+  background: var(--ci-wash);
+}
+.ci-tags span {
+  padding: 4px 9px;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--good) 8%, var(--card));
+  color: var(--good);
+  font-size: 12px;
+}
+.ci-tags span.ci-out {
+  background: var(--hover);
+  color: var(--muted);
+}
+.ci-tabs button {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.ci-scroll {
+  overflow: auto;
+  max-height: 480px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.ci-scroll table {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+  text-align: right;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.ci-scroll th,
+.ci-scroll td {
+  background: var(--card);
+  padding: 10px 13px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  line-height: 1.6;
+  height: auto;
+}
+.ci-scroll th:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 1px 0 var(--line);
+  z-index: 1;
+}
+.ci-scroll thead th {
+  position: sticky;
+  top: 0;
+  font-weight: 500;
+  font-size: 12px;
+  background: var(--hover);
+  color: var(--muted);
+  z-index: 2;
+}
+.ci-scroll thead th:first-child {
+  z-index: 3;
+}
+.ci-scroll tbody tr:hover > * {
+  background: var(--ci-wash);
+}
+.ci-scroll small {
+  display: block;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ci-meta {
+  column-gap: 18px;
+}
+.ci-meta b {
+  color: var(--text);
+}
+.ci-plot {
+  display: flex;
+  gap: 6px;
+  height: 124px;
+  margin-top: 18px;
+  background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 25%);
+  border-bottom: 1px solid var(--line);
+}
+.ci-plot > div {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  text-align: center;
+  cursor: help;
+}
+.ci-plot i {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  min-height: 2px;
+  background: var(--accent);
+  opacity: 0.66;
+  border-radius: 5px 5px 0 0;
+}
+.ci-plot > div:is(:hover, :focus) i {
+  opacity: 1;
+}
+.ci-plot span {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 11px;
+}
+@container (max-width:800px) {
+  .ci-picks,
+  .ci-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ci-picks > div:last-child {
+    grid-column: 1/-1;
+  }
+  .ci-plot span {
+    display: none;
+  }
+  .ci-plot {
+    margin-top: 0;
+  }
+  .ci-panel {
+    padding: 12px;
+  }
+  .ci-weights label {
+    flex-basis: 42%;
+  }
+}
+@container (max-width:450px) {
+  .ci-weights label {
+    flex-basis: 100%;
+  }
+  .ci-weights button {
+    width: 100%;
+  }
+  .ci-cards button,
+  .ci-picks > div {
+    padding: 8px;
+  }
+  .ci-cards strong,
+  .ci-picks strong {
+    font-size: 14px;
+  }
+  .ci-scroll th:first-child {
+    max-width: 100px;
+  }
+  .ci-heading select {
+    width: 100%;
+  }
+  .ci-plot {
+    gap: 2px;
+  }
+}

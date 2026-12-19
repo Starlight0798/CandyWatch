@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-zh="使用文档 · CandyWatch">Documentation · CandyWatch</title>
+  <meta name="description" content="Deploy CandyWatch with Docker, configure your first route, interpret quality alerts and plan token budgets.">
+  <link rel="icon" href="../assets/logo.svg">
+  <script src="../site.js"></script>
+  <link rel="stylesheet" href="../site.css">
+  <link rel="stylesheet" href="./docs.css">
+  <script defer src="./docs.js"></script>
+</head>
+<body>
+  <a class="skip" href="#quickstart" data-zh="跳至快速开始">Skip to quick start</a>
+  <header>
+    <nav class="wrap">
+      <a class="brand" href="../"><img width="32" height="32" src="../assets/logo.svg" alt="">CandyWatch</a>
+      <div class="links">
+        <a href="../demo/" data-zh="模拟演示">Simulated demo</a>
+        <a href="../#calculator" data-zh="成本计算器">Cost calculator</a>
+        <a href="./" aria-current="page" data-zh="文档">Docs</a>
+      </div>
+      <a class="language" href="?lang=zh" data-zh="English">中文</a>
+      <a class="github" href="https://github.com/Starlight0798/CandyWatch">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main class="wrap docs" id="top">
+    <aside>
+      <div class="eyebrow" data-zh="使用文档">Documentation</div>
+      <a href="#quickstart" data-zh="快速开始">Quick start</a>
+      <a href="#first" data-zh="第一次检测">Your first check</a>
+      <a href="#routes" data-zh="协议与流式探测">Protocols & streaming</a>
+      <a href="#scoring" data-zh="糖果题与判分">Puzzle & scoring</a>
+      <a href="#compare" data-zh="比较与排查线路">Compare routes</a>
+      <a href="#pricing" data-zh="Token 与计费">Tokens & pricing</a>
+      <a href="#limits" data-zh="预算与运行限制">Budgets & limits</a>
+      <a href="#alerts" data-zh="告警与通知">Alerts & delivery</a>
+      <a href="#operations" data-zh="备份与运维">Backup & operations</a>
+      <a href="#troubleshooting" data-zh="常见问题">Troubleshooting</a>
+    </aside>
+    <article>
+      <div class="eyebrow" data-zh="CandyWatch / 使用指南">CandyWatch / User guide</div>
+      <h1 data-zh="从部署到读懂每次检测">From setup to your first diagnosis</h1>
+      <p class="intro" lang="en">CandyWatch schedules synthetic requests to AI endpoints. Each monitor sends one randomized puzzle per round. Your server checks the answer locally and stores the evidence in SQLite. <a href="../demo/">Explore simulated data first →</a></p>
+      <p class="intro" lang="zh">CandyWatch 定时向 AI 接口发起独立探测。每个监控项每轮只问一道随机糖果题，服务器本地判分，记录存入 SQLite。<a href="../demo/">先看模拟数据 →</a></p>
+      <section id="quickstart">
+        <h2 data-zh="快速开始">Quick start</h2>
+        <p data-zh="在 Linux 上准备 Docker、OpenSSL 和一个空工作目录。两种部署方式任选其一，首次部署都需要手动创建密钥和密码。">On Linux, prepare Docker, OpenSSL and a fresh working directory. Choose one deployment path. Both require you to create the key and password explicitly.</p>
+        <h3 data-zh="1. 准备目录">1. Prepare your directory</h3>
+        <p lang="en"><b>Build with Compose</b> (recommended): install Git and Docker Compose v2+, then clone the repository. For the planned container image instead, skip this clone and stay in your empty directory.</p>
+        <p lang="zh"><b>Compose 源码构建</b>（推荐）：安装 Git 和 Docker Compose v2 或更高版本，然后克隆仓库。若改用计划中的容器镜像，跳过克隆，留在空目录。</p>
+        <pre><code>git clone https://github.com/Starlight0798/CandyWatch.git
+cd CandyWatch</code></pre>
+        <h3 data-zh="2. 首次部署时创建 .env">2. Create .env once</h3>
+        <p lang="en">Run this in the chosen directory. It refuses to overwrite an existing file. Continue only on success. For an existing database, restore its original secrets instead.</p>
+        <p lang="zh">在选定目录中执行。以下命令拒绝覆盖现有文件，成功后再继续。已有数据库请恢复原有密钥和密码。</p>
+        <p lang="en"><b>From the clone:</b> simply run <code>sh init.sh</code> once and proceed to step 3. Use the manual alternative below only when deploying without the script.</p>
+        <p lang="zh"><b>克隆仓库后：</b>首次执行 <code>sh init.sh</code>，成功后直接进入第 3 步。只有在没有脚本时才需要下面的手动方案。</p>
+        <pre><code>(
+  set -euC
+  umask 077
+  key=$(openssl rand -hex 32)
+  password=$(openssl rand -hex 18)
+  printf 'CANDY_KEY=%s\nCANDY_PASSWORD=%s\n' "$key" "$password" &gt; .env
+)</code></pre>
+        <div class="note" lang="en">Both variables are required. Back up <code>CANDY_KEY</code> (32 random bytes, 64 hex characters) separately. Losing it makes encrypted configuration unreadable. <code>CANDY_PASSWORD</code> is your admin password (at least 12 bytes). Never commit <code>.env</code> or paste it into a support request.</div>
+        <div class="note" lang="zh">两个变量均必填。请独立备份 <code>CANDY_KEY</code>（32 随机字节，64 位十六进制字符），丢失后无法解密配置。<code>CANDY_PASSWORD</code> 是管理密码，至少 12 字节。不要提交 <code>.env</code> 或将它贴到问题反馈中。</div>
+        <h3 data-zh="3. 启动一个实例">3. Start one instance</h3>
+        <p lang="en"><b>Compose:</b> in the repository, build locally. Compose reads both variables from <code>.env</code> and persists data in the <code>candy-data</code> volume.</p>
+        <p lang="zh"><b>Compose：</b>在仓库目录本地构建。Compose 从 <code>.env</code> 读取两个变量，使用 <code>candy-data</code> 卷持久化数据。</p>
+        <pre><code>docker compose up -d --build
+docker compose logs --tail 30 candywatch</code></pre>
+        <p lang="en"><b>Alternative: GHCR image.</b> Check that <code>docker pull ghcr.io/starlight0798/candywatch:v1.0.0</code> succeeds first. Pass the same two required variables via <code>--env-file</code>. This uses a different volume from Compose; do not mix the two procedures.</p>
+        <p lang="zh"><b>备选：GHCR 镜像。</b>请先确认 <code>docker pull ghcr.io/starlight0798/candywatch:v1.0.0</code> 成功。通过 <code>--env-file</code> 传入上述两个必填变量。此命令的数据卷与 Compose 不同，勿混用两种流程。</p>
+        <pre><code>docker run -d --name candywatch --restart unless-stopped \
+  --env-file .env \
+  -p 127.0.0.1:8080:8080 \
+  -v candywatch-data:/data \
+  ghcr.io/starlight0798/candywatch:v1.0.0</code></pre>
+        <h3 data-zh="4. 登录本机控制台">4. Sign in over loopback</h3>
+        <p lang="en">On the Docker host, open <code>http://127.0.0.1:8080</code> and enter the value of <code>CANDY_PASSWORD</code>. For a remote host run this on your computer, replacing <code>user@server</code>, keep the tunnel open and visit the same local address.</p>
+        <p lang="zh">在 Docker 宿主机打开 <code>http://127.0.0.1:8080</code>，用 <code>CANDY_PASSWORD</code> 的值登录。远程部署时在个人电脑上执行下方命令，替换 <code>user@server</code>，保持连接并访问同一本地地址。</p>
+        <pre><code>ssh -N -L 8080:127.0.0.1:8080 user@server</code></pre>
+      </section>
+      <section id="first">
+        <h2 data-zh="第一次检测">Your first check</h2>
+        <p lang="en">A <b>provider</b> represents a billing account. A <b>group</b> holds an endpoint and credentials. A <b>monitor</b> tests one model and configuration on that group. Start with a single route; enabled probes consume real API credits.</p>
+        <p lang="zh"><b>供应商</b>对应充值账户，<b>分组</b>保存连接与密钥，<b>监控项</b>检测该分组下的一个模型及其配置。建议先建一条线路；启用后会真实消耗 API 额度。</p>
+        <ol lang="en">
+          <li><b>Providers (供应商):</b> add a provider. Enter actual CNY paid and credits received, then a versioned base URL such as <code>https://relay.example/v1</code>. Replace the example host with your provider’s.</li>
+          <li>Expand the provider and add a group. Enter the API key, <a href="#routes">protocol</a>, streaming mode and billing multiplier. A blank group URL inherits the provider URL; override only for a different endpoint.</li>
+          <li><b>Monitors (监控项):</b> select the group and exact upstream model ID. Confirm reasoning effort, output cap, interval, timeout and <a href="#pricing">price</a>. For a bounded trial set the run limit to <b>1</b>. Select any <a href="#alerts">notification channels</a> before saving.</li>
+          <li><b>Overview (概览):</b> wait for the scheduled check. Select its colored cell and inspect prompt, response, duration and reported usage. The test-tube action sends an extra billable request that counts toward statistics, limits and alerts.</li>
+        </ol>
+        <ol lang="zh">
+          <li><b>供应商 → 添加供应商：</b>填写实付人民币、到账额度和带版本路径的默认地址，如 <code>https://relay.example/v1</code>，域名替换为实际站点。</li>
+          <li>展开站点添加分组，填写 API Key、<a href="#routes">协议</a>、流式设置和计费倍率。分组地址留空继承站点地址；仅在地址不同时覆盖。</li>
+          <li><b>监控项 → 添加监控：</b>选择分组，填写上游要求的准确模型 ID，确认推理强度、输出上限、间隔、超时与<a href="#pricing">价格</a>。只试一次可把运行上限设为 <b>1</b>。需要推送时保存前勾选<a href="#alerts">通知渠道</a>。</li>
+          <li><b>概览：</b>等待定时检测，点状态色块核对原题、回复、耗时和上报用量。试管按钮会额外发起一次可能计费的检测，参与统计、限额与告警。</li>
+        </ol>
+        <p data-zh="确认结果后可调整上限，按需重置已用次数。暂停监控只停定时任务；暂停分组或供应商也会拦停下属手动检测。已发出的请求仍会完成。">After verifying the result, adjust the limit and reset the used count if needed. Pausing a monitor stops scheduled probes only. Pausing its group or provider also blocks manual probes. In-flight requests finish.</p>
+      </section>
+      <section id="routes">
+        <h2 data-zh="协议与流式探测">Protocols & streaming</h2>
+        <p data-zh="只填到版本路径。CandyWatch 自动追加下表路径。监控可覆盖分组的协议与流式设置。">Stop the base URL at the version segment. CandyWatch appends the paths below. A monitor can override its group’s protocol and streaming mode.</p>
+        <div class="scroll" tabindex="0">
+          <table>
+            <thead><tr><th data-zh="协议">Protocol</th><th data-zh="版本示例">Base suffix</th><th data-zh="追加路径（非流式）">Appended (non-streaming)</th><th data-zh="输出上限">Output limit</th></tr></thead>
+            <tbody>
+              <tr><td>OpenAI Chat</td><td>/v1</td><td>/chat/completions</td><td>max_completion_tokens</td></tr>
+              <tr><td>OpenAI Responses</td><td>/v1</td><td>/responses</td><td>max_output_tokens</td></tr>
+              <tr><td>Anthropic Messages</td><td>/v1</td><td>/messages</td><td>max_tokens</td></tr>
+              <tr><td>Google Gemini</td><td>/v1beta</td><td>/models/{id}:generateContent</td><td>maxOutputTokens</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div lang="en">
+          <p>Use a bare Gemini ID. Anthropic needs a positive output cap; elsewhere zero omits the field. The OpenAI protocols support <code>low</code>, <code>medium</code> and <code>high</code> effort; leave blank to omit. Allow room for hidden reasoning before the visible integer.</p>
+          <p>For custom routing, use group JSON headers such as <code>{"X-Group":"vip"}</code> only if your provider specifies them. Reserved fields including authentication, model and prompt cannot be overridden. When changing effective URL or group protocol, re-enter the key and custom fields; <code>{}</code> clears a custom field set.</p>
+          <h3>Reading a stream</h3>
+          <p>Groups start non-streaming. Enable SSE for stream-only endpoints. Gemini switches to <code>:streamGenerateContent?alt=sse</code>. There is no redirect, mode fallback or retry. A missing end marker or broken stream stays incomplete even if a number appeared. Switching modes rebuilds the scoring window and input baseline while preserving history, usage counts and daily spend.</p>
+          <p><b>TTFT</b> runs from request start to the first nonempty visible text, including initial reasoning. <b>End-to-end TPS</b> divides reported output tokens (including reasoning) by total seconds for complete streams. Missing metrics are excluded from averages, not counted as zero.</p>
+        </div>
+        <div lang="zh">
+          <p>Gemini 填裸模型 ID。Anthropic 要求正数输出上限，其余协议填 0 时省略该字段。两种 OpenAI 协议支持 <code>low</code>、<code>medium</code>、<code>high</code> 推理强度，留空不发。要为输出整数前的隐藏推理留足空间。</p>
+          <p>如上游要求自定义路由，可在分组填 JSON 请求头，例如 <code>{"X-Group":"vip"}</code>。认证、模型、题目等保留字段不可覆盖。更换生效地址或分组协议时，须重填密钥与原有自定义字段；填 <code>{}</code> 可清除对应自定义字段。</p>
+          <h3>如何读流式指标</h3>
+          <p>分组默认非流式。只接受流式的线路请开启 SSE。Gemini 改用 <code>:streamGenerateContent?alt=sse</code>。探测不跟随重定向、不切换模式、不重试。即使已出现数字，断流或缺结束标记仍算不完整。切换实际模式会重建判定窗口和输入基线，保留历史、已用次数与当日费用。</p>
+          <p><b>首字延迟 TTFT</b> 从请求开始算到首段非空可见文本，包含前置推理。<b>端到端 TPS</b> 用完整流报告的输出 Token（含推理）除以总秒数。缺失指标不参与平均，不按零计算。</p>
+        </div>
+      </section>
+      <section id="scoring">
+        <h2 data-zh="糖果题与判分">Puzzle & scoring</h2>
+        <p lang="en">Candy V2 asks in Chinese for the fewest draws that guarantee an apple–peach pair of opposite shapes. You can select shapes by touch, but must fix both counts before revealing flavors. For round counts <code>a,b,c</code> and star counts <code>d,e,f</code> in apple, peach, watermelon order, the solver checks four strategies:</p>
+        <p lang="zh">Candy V2 的中文题目要求以最少抽取数保证得到形状不同的苹果糖和桃子糖。可摸出形状，但必须事先决定两种形状各抽多少，抽完才揭晓口味。圆形按苹果、桃子、西瓜依次为 <code>a,b,c</code>，星形为 <code>d,e,f</code>，本地求解器比较四种策略：</p>
+        <pre><code>c + f + 2 + min(max(a,b), max(d,e), b+d, a+e)</code></pre>
+        <p lang="en">Guarantee both target flavors in one shape and either flavor in the other, or guarantee one specific cross-shape pairing. Before sending, CandyWatch independently enumerates possibilities to check the result. A failed self-check cancels the batch without consuming runs or budget. <a href="../#method">Work through an example →</a></p>
+        <p lang="zh">保证一种形状两味齐全，另一种有任意目标味；或直接保证一种指定的跨形状配对。发出前会独立枚举验证结果。自检失败整批取消，不消耗次数和预算。<a href="../#method">查看例题 →</a></p>
+        <p lang="en">After trimming whitespace, only ASCII digits without extra leading zeros are compliant. If the answer is <code>20</code>, <code>21</code> is wrong, while <code>020</code> and <code>20.</code> are format failures. Both count against quality. Timeouts, truncated output, missing text and API errors are ungradable; they neither advance nor reset a quality streak.</p>
+        <p lang="zh">去除首尾空白后，只接受无多余前导零的 ASCII 数字。若答案为 <code>20</code>，<code>21</code> 算答错，<code>020</code> 和 <code>20.</code> 算格式错误。两类均为质量失败。超时、截断、无文本和接口错误不可判定，不推进也不中断质量连续计数。</p>
+        <p data-zh="例：12 次检测中有 8 次通过、1 次答错、1 次格式错误、2 次超时。分母为零时显示短横线。">Example: 12 checks, with 8 passes, 1 wrong answer, 1 format error and 2 timeouts. A zero denominator displays a dash.</p>
+        <table>
+          <tbody>
+            <tr><th data-zh="可用率">Availability</th><td data-zh="可判定 / 全部">Gradable / all</td><td>10/12 = 83.3%</td></tr>
+            <tr><th data-zh="严格通过率">Strict pass rate</th><td data-zh="通过 / 可判定">Pass / gradable</td><td>8/10 = 80%</td></tr>
+            <tr><th data-zh="数学正确率">Math accuracy</th><td data-zh="通过 / 格式合规">Pass / compliant</td><td>8/9 = 88.9%</td></tr>
+            <tr><th data-zh="格式遵循率">Format compliance</th><td data-zh="格式合规 / 可判定">Compliant / gradable</td><td>9/10 = 90%</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section id="compare">
+        <h2 data-zh="比较与排查线路">Compare routes</h2>
+        <ol lang="en">
+          <li>Copy a monitor to a second group. Match model ID, protocol, effort, streaming mode, output cap and interval. Scheduled probes aligned in the same batch usually share a puzzle; two manual checks create different rounds.</li>
+          <li>Open the same-round comparison (同轮对比). Verify the actual question, both responses and input counts. In model comparison (模型对比), filter by exact requested ID and effort. Enable common rounds to include only rounds with records for every selected route, including API errors.</li>
+          <li>Read availability before strict pass rate. If only format compliance drops, inspect raw replies for extra explanations. If availability drops, open incident analysis for consecutive outages, durations and recovery times. Check configuration changes around the first affected sample.</li>
+          <li>Compare cost per pass: total estimated cost of all V2 requests divided by passes. Missing prices or no passes prevent ranking. Route insights (智能选线) normally require 30 matched samples and recommend rather than switch routes.</li>
+        </ol>
+        <ol lang="zh">
+          <li>复制监控到另一分组，统一模型 ID、协议、推理强度、流式模式、输出上限与间隔。同批次定时任务通常共享题目；两次手动检测属于不同轮次。</li>
+          <li>打开「同轮对比」核实原题、两边回答和输入量。「模型对比」按请求 ID 精确匹配，再筛选推理强度。开启共同轮次后只看所有选中线路都有记录的轮次，接口错误也算参与。</li>
+          <li>先看可用率，再看严格通过率。只有格式遵循率下降时查看原文是否带解释。可用率下降时在「故障分析」核对连续故障、时长与恢复时间，并检查首个异常样本前后的配置变更。</li>
+          <li>答对成本为所有 V2 请求预估总费用除以通过次数。缺费用或无通过时不排名。「智能选线」默认至少需要 30 个同条件样本，只推荐，不切换线路。</li>
+        </ol>
+        <div class="note" data-zh="行为指纹会比较缓存、输入分布和响应元数据的变化。题目表现也受随机性、推理强度和路由影响。上游返回的模型名与这些信号都无法单独验证模型身份。">Behavioral fingerprints compare cache, input distribution and response metadata. Randomness, effort and routing can all change puzzle performance. Neither these signals nor the upstream model name can independently verify model identity.</div>
+      </section>
+      <section id="pricing">
+        <h2 data-zh="Token 与计费">Tokens & pricing</h2>
+        <p lang="en">Auto pricing matches an exact, case-sensitive model ID or alias in the local price library. If unmatched, link an entry manually or set custom rates. Neither changes the requested ID. Verify rates against the provider; the library does not sync online. New settings affect future requests, not saved snapshots.</p>
+        <p lang="zh">自动计价按模型 ID 或别名精确匹配本地价格库，区分大小写。未匹配时可手动关联条目或设独立自定义价格，两者都不改变请求 ID。价格库不联网同步，请对照供应商核价。修改只影响后续请求，不改变旧快照。</p>
+        <h3 data-zh="从 Token 换算到人民币">From tokens to cash</h3>
+        <p data-zh="单价单位为美元 / 百万 Token。I 为总输入，C 为其中的缓存读取，O 为含推理的总输出；小写 i、c、o 为对应单价，M 为分组倍率。">Prices are dollars per million tokens. I is total input, C the cached subset and O total output including reasoning. Lowercase i, c and o are the respective prices; M is the group multiplier.</p>
+        <pre><code>$ = ((I − C) × i + C × c + O × o) × M / 1,000,000
+¥ = $ × <span data-zh="充值实付人民币 / 到账美元额度">CNY paid / credits received</span></code></pre>
+        <p lang="en">Example: 500 input, 100 cached, 200 output at $2 / $0.50 / $8 respectively. Base cost is $0.00245. At 0.15×, one probe uses $0.0003675 of provider credit. Paying ¥60 for $100 makes that ¥0.0002205. At 120 seconds, one monitor schedules 720 requests/day or 21,600 in 30 days: <b>$7.938 in credits, about ¥4.76</b>.</p>
+        <p lang="zh">示例：总输入 500，其中缓存读取 100，输出 200，对应单价 $2 / $0.50 / $8。基础费用 $0.00245，分组倍率 0.15×，单次扣站内额度 $0.0003675。若 ¥60 到账 $100，单次约 ¥0.0002205。每 120 秒一次，单项每天计划 720 次，30 天共 21,600 次，<b>消耗 $7.938 额度，约 ¥4.76</b>。</p>
+        <ul lang="en">
+          <li>Leave the cache price blank to bill all input at the regular rate. Explicit zero means free cache reads. Do not add reasoning tokens again. Cache writes and flat fees may differ on the actual bill.</li>
+          <li>Missing price or required usage means unknown cost. If only cache usage is missing and it matters, the higher rate gives an upper bound, still excluded from known spend. Check the individual record for the reason.</li>
+          <li>In cost analysis, an admin can preview and confirm historical backfill for missing costs. It prefers saved prices, then current settings. Backfill does not change the budget ledger or clear a daily block.</li>
+        </ul>
+        <ul lang="zh">
+          <li>缓存单价留空时全量输入按普通单价计费；明确填 0 表示缓存读取免费。不要重复加推理 Token。缓存写入溢价、按次收费等以实际账单为准。</li>
+          <li>缺少价格或计费所需用量时费用未知。仅缺缓存用量且影响计费时，用较高单价估算上限，仍不计入已知金额。打开单次记录可查原因。</li>
+          <li>管理员可在「费用分析」预览并确认历史缺失费用回填。优先使用原快照，其次使用当前配置。回填不改变预算账本，不解除当日拦停。</li>
+        </ul>
+        <a class="text-link" href="../#calculator" data-zh="用自己的价格试算 →">Estimate with your own rates →</a>
+      </section>
+      <section id="limits">
+        <h2 data-zh="预算与运行限制">Budgets & limits</h2>
+        <div lang="en">
+          <p><b>Schedule.</b> Intervals range from 10 to 86,400 seconds. Timeouts range from 1 to 300 seconds and cannot exceed the interval. The form starts at 120 and 90 seconds. A monitor never overlaps itself. Missed intervals do not replay one by one. Response bodies are limited to 2 MiB.</p>
+          <p><b>Run limit.</b> Blank means unlimited. Each scheduled or manual dispatch uses one run, even on error. Pausing, restarting or removing the limit preserves the count. Resetting can immediately allow an enabled monitor to run.</p>
+          <p><b>Daily budget.</b> Set independent CNY or credit limits at provider, group or monitor level. Blank means unlimited. Every covered monitor needs pricing. Requests sharing a budget settle in sequence, which can delay probes. All applicable limits must have room before dispatch. The last bill can overshoot.</p>
+          <p>Reaching a budget or having any unknown cost in its scope that day blocks further automatic and manual probes, even for costs incurred before enabling the budget. A blocked request uses no run. Daily budgets reset at server-local midnight; the minimal container defaults to UTC. Run counts do not reset daily.</p>
+        </div>
+        <div lang="zh">
+          <p><b>调度：</b>间隔 10–86400 秒，超时 1–300 秒且不超过间隔。表单预填 120 秒和 90 秒。同一监控不重叠执行，停机漏掉的周期不逐个补跑。单次响应体上限 2 MiB。</p>
+          <p><b>运行上限：</b>留空不限。自动或手动检测每次发出前扣一次，失败也不返还。暂停、重启或移除上限均保留计数。重置后已启用的监控可能立即运行。</p>
+          <p><b>每日预算：</b>供应商、分组、监控可独立选人民币或站内额度，留空不限。涉及的所有监控都要有价格。共享预算的请求依次结算，可能延长间隔。发出前各级限制都须有余额，最后一笔可能超额。</p>
+          <p>达到预算，或预算范围内当日有任何未知费用（包括开启预算之前的记录），都会拦停后续自动与手动检测。被拦停的请求不扣次数。预算按服务器本地时间每日零点重置，精简容器默认 UTC。运行次数不随日期清零。</p>
+        </div>
+      </section>
+      <section id="alerts">
+        <h2 data-zh="告警与通知">Alerts & delivery</h2>
+        <p data-zh="在「通知渠道」添加钉钉机器人、Telegram Bot（令牌和 Chat ID）、Bark 设备地址或 Webhook。保存后测试推送，再编辑监控勾选渠道。测试只发消息，不验证绑定；未绑定则只记事件。">Add a DingTalk bot, Telegram bot (token and chat ID), Bark device URL or webhook under notification channels (通知渠道). Save, send a test, then edit the monitor and select the channel. The test only sends a message; it does not verify the binding. Unbound monitors log events only.</p>
+        <p data-zh="请只使用可信渠道：告警和报表可能包含线路名称、回答节选、诊断、用量和费用。只要启用 Bot 查询，即使未绑定监控，服务也会轮询 Telegram。">Use trusted channels: alerts and reports may include route names, answer excerpts, diagnostics, usage and costs. Telegram bot queries start polling Telegram even if no monitor is linked.</p>
+        <h3 data-zh="默认触发与恢复条件">Default triggers and recovery</h3>
+        <ul lang="en">
+          <li><b>Quality:</b> 3 consecutive gradable failures or at least 4 failures in a full 10-answer window. Three consecutive passes clear the window.</li>
+          <li><b>API:</b> 3 consecutive timeouts, request errors or incomplete responses. Three gradable responses in a row recover, even if incorrect. Optional 2–30× backoff slows scheduled probes during repeated API failures; one gradable reply restores frequency.</li>
+          <li><b>Optional input alerts:</b> set an absolute token cap, compare to the minimum of at least two same-round inputs for the same model and effort, or compare with a median baseline built from 10 valid samples. Missing references leave the alert unchanged.</li>
+        </ul>
+        <ul lang="zh">
+          <li><b>质量：</b>连续 3 次可判定回答失败，或最近 10 次可判定回答已满且至少 4 次失败。连续 3 次通过后恢复并清空窗口。</li>
+          <li><b>接口：</b>连续 3 次超时、接口错误或不完整。连续 3 次可判定即恢复，即使答错。可选 2–30 倍自动降频，连续接口异常时减慢定时检测，取得一次可判定回答后恢复频率。</li>
+          <li><b>可选输入告警：</b>设置绝对 Token 上限，或与同轮同模型同推理强度至少两条有效输入中的最小值比较，或与 10 个有效样本的中位数基线比较。缺少参照时保持原状态。</li>
+        </ul>
+        <p lang="en">By default you receive transitions into and out of incidents. Enable ongoing reminders, daily reports or 80% / 100% budget notifications per channel. A webhook should acknowledge JSON POST <code>{"text":"CandyWatch · …"}</code> with HTTP 2xx. Check delivery history for failures. Automatic messages get up to four attempts; test pushes are not retried.</p>
+        <p lang="zh">默认进入异常和恢复时各通知一次。各渠道可选持续提醒、日报、80% 预算预警及 100% 耗尽提醒。Webhook 接收 JSON POST <code>{"text":"CandyWatch · …"}</code> 后应返回 HTTP 2xx。失败时看「异常与投递」。自动通知最多尝试四次，测试推送不重试。</p>
+      </section>
+      <section id="operations">
+        <h2 data-zh="备份与运维">Backup & operations</h2>
+        <p lang="en">Use one scheduler per database and keep admin access private. For a domain, restrict access at an HTTPS reverse proxy pointing to loopback and set <code>X-Forwarded-Proto: https</code>. Restarting invalidates sessions. The key protects configuration; check history, responses and alerts are plaintext. Restrict access to volumes and backup files.</p>
+        <p lang="zh">每个数据库只运行一个调度进程，管理端限制访问。域名访问请用 HTTPS 反向代理到回环地址，在代理限制来源并设置 <code>X-Forwarded-Proto: https</code>。重启后须重新登录。密钥保护配置，检测历史、回复和告警为明文，须限制数据卷和备份访问。</p>
+        <h3 data-zh="Compose 离线备份">Offline Compose backup</h3>
+        <p data-zh="在仓库目录执行，目标目录必须是新的。停服后复制整个数据目录，成功后再启动。另存一份异机备份，并独立保管配套密钥。">Run from the repository with a new destination directory. Stop before copying all data and restart after a successful copy. Keep an off-host copy and store the matching key separately.</p>
+        <pre><code>docker compose stop candywatch &amp;&amp; \
+  mkdir -m 700 ./backup &amp;&amp; \
+  docker compose cp candywatch:/data/. ./backup &amp;&amp; \
+  docker compose start candywatch</code></pre>
+        <p lang="en">Before updating, verify the backup contains <code>candywatch.db</code>. Update with <code>git pull --ff-only &amp;&amp; docker compose up -d --build</code>. To restore, stop the service, restore the whole matching directory and key, and ensure UID/GID <code>10001:10001</code> can write to <code>/data</code>. Avoid <code>docker compose down -v</code>: it deletes the volume.</p>
+        <p lang="zh">更新前确认备份含 <code>candywatch.db</code>。执行 <code>git pull --ff-only &amp;&amp; docker compose up -d --build</code> 更新。恢复时停服，还原同一份完整数据目录和密钥，并确保 <code>10001:10001</code> 对 <code>/data</code> 可写。不要执行 <code>docker compose down -v</code>，它会删除数据卷。</p>
+        <p data-zh="在数据管理中检查数据库大小。定时备份与原始记录清理默认关闭。开启清理须至少保留 90 天；小时与日汇总不能恢复逐次回答。">Check database size in storage management. Scheduled backups and raw-record pruning start disabled. Pruning requires at least 90 days of retention; hourly and daily summaries cannot recover individual replies.</p>
+      </section>
+      <section id="troubleshooting">
+        <h2 data-zh="常见问题">Troubleshooting</h2>
+        <details><summary data-zh="HTTP 200，为什么没有进入正确率？">Why is an HTTP 200 missing from accuracy?</summary><p data-zh="检查结束原因和可见文本。推理可能耗尽输出额度，流式连接也可能提前断开。核实上游协议，按需提高输出上限或调整超时，再看下一轮。">Inspect the finish reason and visible text. Reasoning may have exhausted the output cap or the stream may have closed early. Verify protocol support, adjust cap or timeout if appropriate and inspect the next round.</p></details>
+        <details><summary data-zh="为什么没有新的检测？">Why did checks stop?</summary><p data-zh="逐级检查供应商、分组和监控开关，然后查次数、各级预算、未知费用和接口降频。检查服务器时区和下一次调度时间，别用手动检测绕过限额。">Check the provider, group and monitor switches, then run count, all budgets, unknown charges and API backoff. Verify the server timezone and next scheduled time. Manual checks also respect limits.</p></details>
+        <details><summary data-zh="为何返回 401、403 或 404？">Why am I seeing 401, 403 or 404?</summary><p data-zh="401 或 403 先查密钥、模型权限与分组；404 核对版本路径和协议，移除手填的完整推理接口后缀。不要把密钥放入截图。">For 401 or 403 verify credentials, model access and group. For 404 check version path and protocol; remove any manually appended inference endpoint. Keep keys out of screenshots.</p></details>
+        <details><summary data-zh="投递测试成功，为什么没收到告警？">Why did the test succeed but no alert arrived?</summary><p data-zh="确认监控已绑定该渠道，并已达到对应告警阈值。检查是否已恢复，恢复会取消未发出的告警；在投递记录核对接收端确认。">Check the channel binding and threshold. Recovery cancels pending alerts. Review the delivery log for acknowledgements from the destination.</p></details>
+      </section>
+      <a class="text-link" href="#top" data-zh="返回目录 ↑">Back to contents ↑</a>
+    </article>
+  </main>
+  <footer class="wrap"><b>CandyWatch</b><a href="../" data-zh="首页">Home</a><a href="../demo/" data-zh="模拟演示">Simulated demo</a><a href="https://github.com/Starlight0798/CandyWatch">GitHub ↗</a></footer>
+</body>
+</html>

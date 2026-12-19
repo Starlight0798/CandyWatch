@@ -1,0 +1,2424 @@
+import {
+  useMemo,
+  useCallback,
+  useState,
+  useEffect,
+  useRef,
+  lazy,
+  Suspense,
+} from "react";
+import { createRoot } from "react-dom/client";
+import { t as tr, english, changeLanguage } from "./i18n";
+import Share from "./Share";
+import { Setup } from "./Setup";
+import {
+  Activity,
+  Route,
+  Fingerprint as PrintIcon,
+  HeartPulse,
+  Calculator,
+  GitCommitHorizontal,
+  Database,
+  LayoutDashboard,
+  Cable,
+  ChartNoAxesCombined,
+  History,
+  Table2,
+  Siren,
+  Wallet,
+  ReceiptText,
+  Tags,
+  DollarSign,
+  JapaneseYen,
+  Bell,
+  Sun,
+  Moon,
+  Languages,
+  LogOut,
+  Plus,
+  Play,
+  Pause,
+  Settings2,
+  FlaskConical,
+  X,
+  ChevronRight,
+  ArrowLeft,
+  RefreshCw,
+  CheckCircle2,
+  TriangleAlert,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ArrowDownWideNarrow,
+  ListFilter,
+  Search,
+  Clock,
+  CircleDot,
+  ArrowUpRight,
+} from "lucide-react";
+import type {
+  Config,
+  Comparison,
+  Snapshot,
+  History as Page,
+  Run,
+  Bucket,
+  Currency,
+  Monitor,
+  State,
+} from "./types";
+import { Editor } from "./Editor";
+import { Providers, blockedReason } from "./Providers";
+import { Prices } from "./Prices";
+import { CurrencyContext } from "./pricing";
+import { CostLabel, CostDetail } from "./Cost";
+import { toast, Toaster } from "sonner";
+import * as Tabs from "@radix-ui/react-tabs";
+import { useAnimate } from "motion/react-mini";
+import candyMark from "./candy.svg";
+import "@fontsource-variable/geist/index.css";
+import "@fontsource-variable/geist-mono/index.css";
+import "./style.css";
+import { Audit, marks, RangeBar, useWindow, type AuditData } from "./Window";
+import { Timeline, TimelineTools, useTimeline } from "./Timeline";
+const Insights = lazy(() =>
+  import("./Insights").then((m) => ({ default: m.Insights })),
+);
+const Fingerprint = lazy(() =>
+  import("./Fingerprint").then((m) => ({ default: m.Fingerprint })),
+);
+const Incidents = lazy(() =>
+  import("./Incidents").then((m) => ({ default: m.Incidents })),
+);
+const Storage = lazy(() =>
+  import("./Storage").then((m) => ({ default: m.Storage })),
+);
+const Billing = lazy(() => import("./Billing"));
+const Simulator = lazy(() =>
+  import("./Simulator").then((m) => ({ default: m.Simulator })),
+);
+const Matrix = lazy(() =>
+  import("./Analytics").then((m) => ({ default: m.Matrix })),
+);
+const Overview = lazy(() =>
+  import("./Analytics").then((m) => ({ default: m.Overview })),
+);
+const Analytics = lazy(() =>
+  import("./Analytics").then((m) => ({ default: m.Analytics })),
+);
+const Usage = lazy(() =>
+  import("./Analytics").then((m) => ({ default: m.Usage })),
+);
+const Compare = lazy(() =>
+  import("./Compare").then((m) => ({ default: m.Compare })),
+);
+const nav = [
+  [tr("概览", "Overview"), LayoutDashboard],
+  [tr("监控项", "Monitors"), Activity],
+  [tr("供应商", "Providers"), Cable],
+  [tr("检测记录", "Check history"), History],
+  [tr("同轮对比", "Round comparison"), Table2],
+  [tr("异常与投递", "Alerts & delivery"), Siren],
+  [tr("用量统计", "Usage"), Wallet],
+  [tr("通知渠道", "Notifications"), Bell],
+  [tr("模型对比", "Model comparison"), ChartNoAxesCombined],
+  [tr("模型价格", "Model pricing"), Tags],
+  [tr("智能选线", "Smart routing"), Route],
+  [tr("行为指纹", "Fingerprints"), PrintIcon],
+  [tr("故障分析", "Incidents"), HeartPulse],
+  [tr("成本模拟", "Cost simulator"), Calculator],
+  [tr("配置变更", "Config changes"), GitCommitHorizontal],
+  [tr("数据管理", "Data management"), Database],
+  [tr("费用分析", "Cost analysis"), ReceiptText],
+] as const;
+const sections = [
+  [tr("工作区", "Workspace"), [0, 1, 2]],
+  [tr("质量分析", "Quality"), [10, 11, 12, 8, 4]],
+  [tr("费用", "Costs"), [16, 6, 13, 9]],
+  [tr("记录", "Logs"), [3, 5, 14]],
+  [tr("设置", "Settings"), [7, 15]],
+] as const;
+const viewerPages = new Set([0, 1, 3, 4, 5, 6, 8, 10, 11, 12, 16]);
+const viewerSections = sections
+  .map(
+    ([title, ids]) => [title, ids.filter((id) => viewerPages.has(id))] as const,
+  )
+  .filter(([, ids]) => ids.length > 0);
+const detailTabs = [
+  ["overview", tr("概览", "Overview")],
+  ["history", tr("检测历史", "Check history")],
+  ["tokens", tr("Token 分析", "Token analysis")],
+  ["cost", tr("费用分析", "Cost analysis")],
+  ["events", tr("告警", "Alerts")],
+] as const;
+const descriptions = [
+  tr(
+    "查看全部线路的健康状态与趋势",
+    "View health and trends across all routes",
+  ),
+  tr(
+    "管理监控项、检测间隔与告警规则",
+    "Manage monitors, check intervals and alert rules",
+  ),
+  tr(
+    "配置中转站、协议和 API 密钥",
+    "Configure gateways, protocols and API keys",
+  ),
+  tr(
+    "按监控项查询题目和模型回答",
+    "Browse prompts and model responses by monitor",
+  ),
+  tr(
+    "对比不同线路对同一题的回答",
+    "Compare responses to the same question across routes",
+  ),
+  tr(
+    "查看告警、恢复和通知投递结果",
+    "View alerts, recoveries and notification delivery results",
+  ),
+  tr("查看 Token 消耗和预估费用", "View token usage and estimated costs"),
+  tr(
+    "管理告警渠道并发送测试通知",
+    "Manage alert channels and send test notifications",
+  ),
+  tr(
+    "横向比较相同模型在不同供应商和分组的表现",
+    "Compare the same model across providers and groups",
+  ),
+  tr(
+    "维护标准文本单价、模型别名与监控引用，改价只影响后续检测",
+    "Manage standard text rates, model aliases and monitor references. Price changes apply only to future checks.",
+  ),
+  tr(
+    "按相同请求条件比较质量、速度、可靠性与实际用量估价",
+    "Compare quality, speed, reliability and usage-based cost estimates under identical request conditions",
+  ),
+  tr(
+    "从近期行为、历史基线与响应元数据观察线路变化",
+    "Track route changes using recent behavior, historical baselines and response metadata",
+  ),
+  tr(
+    "查看不可用时段、故障原因与高峰规律",
+    "Review outages, causes and peak-hour patterns",
+  ),
+  tr(
+    "按日常工作负载比较各分组的预估支出",
+    "Compare estimated costs by group for your daily workload",
+  ),
+  tr(
+    "查看请求配置、计费参数与运行版本的变更记录",
+    "Review changes to request settings, billing parameters and runtime versions",
+  ),
+  tr(
+    "管理长期汇总、原始记录与本机备份",
+    "Manage long-term summaries, raw records and local backups",
+  ),
+  tr(
+    "核对费用覆盖率、线路成本与额外输入开销",
+    "Review cost coverage, route costs and input overhead",
+  ),
+];
+
+// Delegate to one floating label, including controls in native modal dialogs.
+function useTooltips() {
+  useEffect(() => {
+    const label = document.createElement("div");
+    label.setAttribute("role", "tooltip");
+    let active: HTMLElement | null = null;
+    function hide() {
+      label.remove();
+      active = null;
+    }
+    function enter(e: Event) {
+      if (!(e.target instanceof Element)) return;
+      if (e instanceof PointerEvent && e.pointerType === "touch") return;
+      const target = e.target.closest<HTMLElement>("[data-tip]");
+      if (!target?.dataset.tip || target === active) return;
+      if (e.type === "focusin" && !target.matches(":focus-visible")) return;
+      active = target;
+      label.textContent = target.dataset.tip;
+      (target.closest("dialog") ?? document.body).append(label);
+      const rect = target.getBoundingClientRect();
+      const gap = 8;
+      const x = rect.left + (rect.width - label.offsetWidth) / 2;
+      const y = rect.top - gap - label.offsetHeight;
+      label.style.left = `${Math.max(gap, Math.min(x, document.documentElement.clientWidth - label.offsetWidth - gap))}px`;
+      label.style.top = `${y >= gap ? y : rect.bottom + gap}px`;
+    }
+    function leave(e: MouseEvent | FocusEvent) {
+      if (
+        active &&
+        !(e.relatedTarget instanceof Node && active.contains(e.relatedTarget))
+      )
+        hide();
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && active) {
+        e.preventDefault();
+        hide();
+      }
+    }
+    document.addEventListener("pointerover", enter);
+    document.addEventListener("focusin", enter);
+    document.addEventListener("pointerout", leave);
+    document.addEventListener("focusout", leave);
+    document.addEventListener("click", hide, true);
+    document.addEventListener("scroll", hide, true);
+    document.addEventListener("keydown", escape);
+    window.addEventListener("resize", hide);
+    return () => {
+      hide();
+      document.removeEventListener("pointerover", enter);
+      document.removeEventListener("focusin", enter);
+      document.removeEventListener("pointerout", leave);
+      document.removeEventListener("focusout", leave);
+      document.removeEventListener("click", hide, true);
+      document.removeEventListener("scroll", hide, true);
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("resize", hide);
+    };
+  }, []);
+}
+const labels = {
+  pass: tr("通过", "Passed"),
+  wrong: tr("答错", "Incorrect"),
+  format: tr("格式错误", "Format error"),
+  timeout: tr("超时", "Timeout"),
+  incomplete: tr("不完整", "Incomplete"),
+  error: tr("接口错误", "API error"),
+};
+const strategies = [
+  tr("圆形双口味", "Round, both flavors"),
+  tr("五角星双口味", "Star, both flavors"),
+  tr("圆形苹果 + 五角星桃子", "Round apple + star peach"),
+  tr("圆形桃子 + 五角星苹果", "Round peach + star apple"),
+];
+const date = (s: number) =>
+  new Date(s * 1000).toLocaleString(tr("zh-CN", "en-US"), { hour12: false });
+const value = (n: number | null) => (n === null ? "—" : n.toLocaleString());
+const money = (n: number, unit: Currency) =>
+  (unit === "CNY" ? "¥" : "$") +
+  n.toLocaleString("en-US", { maximumSignificantDigits: 9 });
+type Kind = "providers" | "connections" | "monitors" | "channels";
+const apiErrors = new Map([
+  ["请求来源无效", "Invalid request origin."],
+  ["请求地址无效", "Invalid request URL."],
+  ["请求格式错误", "Invalid request format."],
+  ["尝试过于频繁，请稍后再试", "Too many attempts. Try again later."],
+  ["密码错误", "Incorrect password."],
+  ["在线会话已满", "The session limit has been reached."],
+  ["请登录", "Please sign in."],
+  ["只读入口无权执行此操作", "This action requires write access."],
+  ["数据读取失败，请查看服务日志", "Could not read the data. Check the service logs."],
+  ["请选择时间段", "Select a time range."],
+  ["请选择有效的起止时间（最多 366 天）", "Select a valid time range of up to 366 days."],
+  ["无效游标", "Invalid page cursor."],
+  ["请选择监控项、比较范围和同轮条件", "Select monitors, a comparison range and matching criteria."],
+  ["请选择相同模型的不同监控项", "Select different monitors for the same model."],
+  ["配置已更新，请关闭编辑窗口并刷新后重试", "Configuration changed. Close the editor and refresh before retrying."],
+  ["该监控正在执行，请稍后编辑", "Wait for the current check to finish before editing."],
+  ["检测中，请稍后删除", "Wait for the current check to finish before deleting."],
+  ["监控不存在或未开启限次", "Monitor not found or no check limit set."],
+  ["监控正在执行", "A check is already running."],
+  ["监控不存在", "Monitor not found."],
+]);
+
+function api<T>(path: string): Promise<T>;
+function api<T = void>(
+  path: string,
+  method: string,
+  data?: unknown,
+): Promise<T>;
+async function api(
+  path: string,
+  method = "GET",
+  data?: unknown,
+): Promise<unknown> {
+  const res = await fetch("/api/" + path, {
+    method,
+    headers: { "X-CandyWatch": "1", "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (res.status === 401 && path !== "login")
+    window.dispatchEvent(new Event("expired"));
+  if (!res.ok) {
+    const message = await res.text();
+    const translated = apiErrors.get(message.trim());
+    throw new Error(english && translated !== undefined ? translated : message);
+  }
+  return res.status === 204 ? undefined : await res.json();
+}
+function Brand() {
+  return (
+    <strong className="brand">
+      <img src={candyMark} alt="" width="36" height="36" />
+      <span>CandyWatch</span>
+    </strong>
+  );
+}
+function LanguageButton() {
+  const label = tr("切换到英语", "Switch to Chinese");
+  return (
+    <button
+      type="button"
+      data-tip={label}
+      aria-label={label}
+      onClick={changeLanguage}
+    >
+      <Languages size={17} />
+      <span>{english ? "中文" : "English"}</span>
+    </button>
+  );
+}
+function Result({ r }: { r: Run }) {
+  return <b className={"badge " + r.status}>{labels[r.status]}</b>;
+}
+function timing(r: Run) {
+  const total = `${r.ms} ms`;
+  if (!r.stream) return `${tr("非流式", "Non-streaming")} · ${total}`;
+  const first = r.ttftMs === undefined ? "—" : `${r.ttftMs} ms`;
+  return `${tr("流式", "Streaming")} · ${total} · ${tr("首字", "TTFT")} ${first} · ${r.tps === undefined ? "—" : r.tps.toFixed(1)} TPS`;
+}
+function Detail({ r, close }: { r: Run; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current!.showModal();
+  }, []);
+  const q = r.question;
+  return (
+    <dialog
+      className="detail"
+      ref={ref}
+      onClose={close}
+      aria-labelledby="run-title"
+    >
+      <div className="line">
+        <h2 id="run-title">
+          {tr("糖果测试", "Candy test")} #{r.round} · V{q.version} ·{" "}
+          <Result r={r} />
+        </h2>
+        <button
+          type="button"
+          data-tip={tr("关闭检测详情", "Close check details")}
+          aria-label={tr("关闭检测详情", "Close check details")}
+          onClick={close}
+        >
+          <X size={17} />
+        </button>
+      </div>
+      <p>
+        {r.name} · {date(r.at)}
+      </p>
+      <p>
+        {r.provider} / {r.model} {r.effort}
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>{tr("形状", "Shape")}</th>
+            <th>{tr("苹果", "Apple")}</th>
+            <th>{tr("桃子", "Peach")}</th>
+            <th>{tr("西瓜", "Watermelon")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[tr("圆形", "Round"), tr("五角星", "Star")].map((s, i) => (
+            <tr key={s}>
+              <td>{s}</td>
+              {q.values.slice(i * 3, i * 3 + 3).map((n, j) => (
+                <td key={j}>{n}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="answers">
+        <div>
+          {tr("正确答案", "Correct answer")}
+          <strong>{q.answer}</strong>
+        </div>
+        <div>
+          {tr("模型回答", "Model response")}
+          <strong className={r.status + (r.text.length > 12 ? " long" : "")}>
+            {r.text === "" ? tr("（空）", "(empty)") : r.text}
+          </strong>
+        </div>
+      </div>
+      {r.error && <p className="wrong">{r.error}</p>}
+      {strategies.map((s, i) => (
+        <div className="line strategy" key={s}>
+          <span>
+            {i + 1}. {s}
+          </span>
+          <b>
+            {i + 1 === q.strategy
+              ? tr("最优 · ", "Optimal · ")
+              : r.text.trim() === String(q.candidates[i])
+                ? tr("与回答一致 · ", "Matches response · ")
+                : ""}
+            {q.candidates[i]}
+          </b>
+        </div>
+      ))}
+      <p>
+        {tr("返回模型：", "Returned model: ")}
+        {r.returnedModel === "" ? "—" : r.returnedModel} · HTTP{" "}
+        {r.http === 0 ? "—" : r.http} · {r.protocol && `${r.protocol} · `}
+        {r.stream ? tr("流式", "Streaming") : tr("非流式", "Non-streaming")}
+        {!r.stream && ` · ${r.ms} ms`}
+      </p>
+      <div className="cw-metadata">
+        {(
+          [
+            [tr("模型版本", "Model version"), r.modelVersion],
+            [tr("系统指纹", "System fingerprint"), r.systemFingerprint],
+            [tr("服务层级", "Service tier"), r.serviceTier],
+            [tr("结束原因", "Finish reason"), r.finishReason],
+            [tr("请求 ID", "Request ID"), r.requestId],
+            [tr("响应 ID", "Response ID"), r.responseId],
+            [tr("缓存写入", "Cache writes"), r.cacheWrite],
+          ] as const
+        ).map(
+          ([name, v]) =>
+            v !== undefined && (
+              <div key={name}>
+                {name}
+                {tr("：", ": ")}
+                {v}
+              </div>
+            ),
+        )}
+      </div>
+      {r.stream && (
+        <dl className="stream-timing">
+          <div
+            data-tip={tr(
+              "从发出请求到首次收到可见文本增量，不含角色、心跳或推理事件",
+              "Time from sending the request to receiving the first visible text, excluding role, heartbeat and reasoning events",
+            )}
+          >
+            <dt>{tr("首字 TTFT", "First token (TTFT)")}</dt>
+            <dd>{r.ttftMs === undefined ? "—" : `${r.ttftMs} ms`}</dd>
+          </div>
+          <div>
+            <dt>{tr("总耗时", "Total time")}</dt>
+            <dd>{r.ms} ms</dd>
+          </div>
+          <div
+            data-tip={tr(
+              "完整流的输出 Token（含推理）除以请求总秒数；未报告用量或流中断时无法计算",
+              "Total output tokens (including reasoning) divided by request duration in seconds. Unavailable if usage is missing or the stream was interrupted.",
+            )}
+          >
+            <dt>{tr("端到端 TPS", "End-to-end TPS")}</dt>
+            <dd>{r.tps === undefined ? "—" : r.tps.toFixed(2)}</dd>
+          </div>
+        </dl>
+      )}
+      <p>
+        {tr("输入", "Input")} {value(r.input)}
+        {tr("（含缓存读取 ", " (cache reads: ")}
+        {r.cached == null ? tr("未知", "unknown") : value(r.cached)}
+        {tr("） / 输出 ", ") / Output ")}
+        {value(r.output)}
+        {tr("（含推理 ", " (reasoning: ")}
+        {value(r.reasoning)}
+        {tr("）", ")")}
+        {r.baseline != null && r.input != null && (
+          <>
+            <br />
+            {tr("基线中位数", "Baseline median")} {r.baseline} ·{" "}
+            {tr("本轮为基线的 ", "This round: ")}
+            {(r.input / r.baseline).toFixed(2)}
+            {tr(" 倍", "× baseline")}
+          </>
+        )}
+      </p>
+      <CostDetail r={r} />
+      <details>
+        <summary
+          data-tip={tr(
+            "展开或收起发送给模型的原始题目",
+            "Show or hide the original prompt sent to the model",
+          )}
+        >
+          {tr("查看完整题目", "View full prompt")} · v{q.version}
+        </summary>
+        <pre>{q.prompt}</pre>
+      </details>
+    </dialog>
+  );
+}
+function Records({ rows, show }: { rows: Run[]; show: (r: Run) => void }) {
+  return (
+    <div className="scroll">
+      <table>
+        <thead>
+          <tr>
+            {[
+              tr("检测时间", "Check time"),
+              tr("监控项", "Monitor"),
+              tr("判定", "Result"),
+              tr("标准 / 回答", "Expected / actual"),
+              tr("耗时", "Duration"),
+              tr("输入 / 缓存读取", "Input / cache reads"),
+              tr("推理 Token", "Reasoning tokens"),
+              tr("预估费用", "Estimated cost"),
+              tr("轮次", "Round"),
+            ].map((s) => (
+              <th key={s}>{s}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr
+              className="record"
+              data-tip={tr(
+                `查看 ${r.name} 第 ${r.round} 轮的检测详情`,
+                `View check details for ${r.name}, round ${r.round}`,
+              )}
+              key={r.id}
+              onClick={() => show(r)}
+            >
+              <td>{date(r.at)}</td>
+              <td>{r.name}</td>
+              <td>
+                <Result r={r} />
+                {r.error && (
+                  <small className="record-error clip" data-tip={r.error}>
+                    {r.error}
+                  </small>
+                )}
+              </td>
+              <td className="clip">
+                {r.question.answer} / {r.text === "" ? "—" : r.text}
+              </td>
+              <td data-tip={timing(r)}>
+                {r.ms} ms
+                <small>
+                  {r.stream
+                    ? `${tr("流式 · 首字", "Streaming · TTFT")} ${r.ttftMs === undefined ? "—" : `${r.ttftMs} ms`}`
+                    : tr("非流式", "Non-streaming")}
+                </small>
+              </td>
+              <td>
+                {value(r.input)} / {r.cached == null ? "—" : value(r.cached)}
+              </td>
+              <td>{value(r.reasoning)}</td>
+              <td>
+                <CostLabel r={r} />
+              </td>
+              <td>
+                <button
+                  type="button"
+                  data-tip={tr(
+                    `查看第 ${r.round} 轮详情`,
+                    `View details for round ${r.round}`,
+                  )}
+                  aria-label={tr(
+                    `查看第 ${r.round} 轮详情`,
+                    `View details for round ${r.round}`,
+                  )}
+                >
+                  #{r.round} · V{r.question.version}
+                  <ChevronRight size={14} />
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!rows.length && (
+        <p className="empty">
+          {tr("等待首次检测", "Waiting for the first check")}
+        </p>
+      )}
+    </div>
+  );
+}
+function status(m: Monitor, s: State): keyof typeof priority {
+  if (!m.enabled || s.blocked.endsWith("已暂停")) return "已暂停";
+  if (s.offline) return "不可用";
+  if (s.quality) return "疑似降智";
+  if (s.blocked && !s.running) return "已拦停";
+  if (s.inputHigh) return "输入超限";
+  if (s.peerHigh || s.driftHigh) return "输入异常";
+  if (!s.last) return "待检测";
+  return s.last.status === "pass" ? "正常" : "观察中";
+}
+function NextRun({ state, enabled }: { state: State; enabled: boolean }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!enabled || state.running || state.blocked) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [enabled, state.running, state.blocked]);
+  if (state.blocked && !state.running)
+    return (
+      <small className="next format">
+        <TriangleAlert size={13} />
+        {blockedReason(state.blocked)}
+      </small>
+    );
+  const seconds = Math.max(0, state.next - Math.floor(now / 1000));
+  return (
+    <small className="next">
+      <Clock size={13} />
+      {state.running
+        ? state.queued
+          ? tr("预算队列中…", "In budget queue…")
+          : tr("检测中…", "Checking…")
+        : !enabled
+          ? tr("已暂停", "Paused")
+          : seconds
+            ? tr(`下次检测 ${seconds}s`, `Next check in ${seconds}s`)
+            : tr("等待同步", "Waiting for sync")}
+    </small>
+  );
+}
+
+const priority = {
+  不可用: 0,
+  疑似降智: 1,
+  输入超限: 2,
+  输入异常: 2,
+  已拦停: 3,
+  观察中: 4,
+  待检测: 5,
+  正常: 6,
+  已暂停: 7,
+};
+const statusLabels = {
+  不可用: tr("不可用", "Unavailable"),
+  疑似降智: tr("疑似降智", "Possible quality drop"),
+  输入超限: tr("输入超限", "Input over limit"),
+  输入异常: tr("输入异常", "Unusual input"),
+  已拦停: tr("已拦停", "Blocked"),
+  观察中: tr("观察中", "Under observation"),
+  待检测: tr("待检测", "Pending"),
+  正常: tr("正常", "Healthy"),
+  已暂停: tr("已暂停", "Paused"),
+};
+const needsAttention = (s: keyof typeof priority) =>
+  priority[s] <= priority.观察中;
+
+function Loading() {
+  return (
+    <div
+      role="status"
+      aria-label={tr("正在加载数据", "Loading data")}
+      className="skeleton"
+    >
+      <i />
+      <i />
+      <i />
+    </div>
+  );
+}
+function App({ readOnly }: { readOnly: boolean }) {
+  const passwordField = readOnly ? "viewer-password" : "password";
+  const passwordLabel = readOnly
+    ? tr("只读密码", "Viewer password")
+    : tr("管理密码", "Admin password");
+  const [currency, setCurrency] = useState<Currency>(() =>
+    localStorage.currency === "USD" ? "USD" : "CNY",
+  );
+  const switchLabel =
+    currency === "CNY"
+      ? tr("切换到站内美元额度", "Switch to USD credits")
+      : tr("切换到人民币预估成本", "Switch to estimated cost in CNY");
+  const [snap, setSnap] = useState<Snapshot>(),
+    [login, setLogin] = useState(false),
+    [error, setError] = useState(""),
+    [note, setNote] = useState(""),
+    [reload, retry] = useState(0),
+    [historyError, setHistoryError] = useState(""),
+    [historyVersion, setHistoryVersion] = useState("2"),
+    [statsError, setStatsError] = useState(""),
+    [page, setPage] = useState(0),
+    [initialTab, setInitialTab] = useState("overview"),
+    [focus, setFocus] = useState(""),
+    [selected, show] = useState<Run>(),
+    [form, edit] = useState<{
+      kind: Kind;
+      id?: string;
+      parentId?: string;
+      copyId?: string;
+      initialBatch?: boolean;
+      config: Config;
+    }>(),
+    [buckets, stats] = useState<Bucket[]>(),
+    [history, records] = useState<Page>(),
+    [filter, search] = useState(""),
+    [collapsed, collapse] = useState(localStorage.sidebar === "compact"),
+    [health, setHealth] = useState("all"),
+    [order, setOrder] = useState("priority"),
+    [dark, theme] = useState(localStorage.theme === "dark"),
+    [busy, setBusy] = useState(false);
+  useTooltips();
+  const [workspace, animate] = useAnimate<HTMLElement>();
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
+  useEffect(() => {
+    if (
+      workspace.current &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      const transition = animate(
+        workspace.current,
+        { opacity: [0.55, 1] },
+        { duration: 0.18 },
+      );
+      return () => transition.stop();
+    }
+  }, [page, focus, !!snap]);
+  const seq = useRef(0),
+    syncing = useRef(false);
+  async function refresh() {
+    const ticket = ++seq.current;
+    syncing.current = true;
+    try {
+      const s = await api<Snapshot>("snapshot");
+      if (ticket === seq.current) {
+        setSnap(s);
+        const link = new URLSearchParams(location.search);
+        if (link.has("monitor")) {
+          const id = link.get("monitor");
+          if (id && s.config.monitors.some((m) => m.id === id)) {
+            setInitialTab(
+              link.get("tab") === "history" ? "history" : "overview",
+            );
+            go(1, id);
+          } else
+            toast.error(
+              tr(
+                "链接指向的监控不存在或已删除",
+                "The linked monitor does not exist or has been deleted",
+              ),
+            );
+          window.history.replaceState(null, "", location.pathname);
+        }
+        setLogin(false);
+        setError("");
+      }
+    } catch (e) {
+      if (ticket === seq.current)
+        setError(tr("同步失败：", "Sync failed: ") + String(e));
+    } finally {
+      if (ticket === seq.current) syncing.current = false;
+    }
+  }
+  useEffect(() => {
+    const expired = () => {
+      seq.current++;
+      syncing.current = false;
+      setError("");
+      setNote("");
+      toast.dismiss();
+      search("");
+      setHealth("all");
+      setPage(0);
+      setFocus("");
+      stats(undefined);
+      setSnap(undefined);
+      edit(undefined);
+      show(undefined);
+      setLogin(true);
+    };
+    window.addEventListener("expired", expired);
+    const poll = () => {
+      if (!login && !document.hidden && !syncing.current) void refresh();
+    };
+    poll();
+    const timer = setInterval(poll, 5000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      window.removeEventListener("expired", expired);
+      document.removeEventListener("visibilitychange", poll);
+      clearInterval(timer);
+    };
+  }, [login]);
+  const latest = snap?.recent[0]?.id;
+  const range = useWindow(
+    `${latest}:${snap?.config.revision}:${snap?.events[0]?.at}`,
+    reload,
+  );
+  const { from, to } = range.bounds;
+  const query = `from=${from}&to=${to}`;
+  const [audit, setAudit] = useState<AuditData>();
+  const [auditError, setAuditError] = useState("");
+  const span = useMemo(
+    () => ({ ...range.bounds, marks: marks(audit, focus) }),
+    [range.bounds, audit, focus],
+  );
+  const [reportRange, setReportRange] = useState("");
+  const selectedBuckets = useMemo(
+    () => buckets?.filter((b) => !b.previous),
+    [buckets],
+  );
+  const loadComparison = useCallback(
+    (ids: string[], hours: number, common: boolean) =>
+      api<Comparison[]>(`compare?${query}`, "POST", { ids, hours, common }),
+    [query],
+  );
+  const revision = snap?.config.revision;
+  const timeline = useTimeline(
+    api,
+    show,
+    !!snap?.config.monitors.length && (page === 0 || page === 1),
+    focus,
+    to,
+    `${latest}:${revision}:${reload}`,
+  );
+  const lastEvent = snap?.events[0]?.at;
+  useEffect(() => {
+    if (revision === undefined) {
+      setAudit(undefined);
+      return;
+    }
+    let alive = true;
+    api<AuditData>(`${readOnly ? "alerts" : "changes"}?${query}`)
+      .then((d) => {
+        if (alive) {
+          setAudit(d);
+          setAuditError("");
+        }
+      })
+      .catch((e) => {
+        if (alive) {
+          setAudit(undefined);
+          setAuditError(String(e));
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [readOnly, revision, lastEvent, query, reload, range.selection]);
+  useEffect(() => {
+    stats(undefined);
+    setAudit(undefined);
+  }, [range.selection]);
+  useEffect(() => {
+    if (!snap || ![0, 1, 2, 6].includes(page)) return;
+    let alive = true;
+    setStatsError("");
+    api<Bucket[]>(`stats?${query}`)
+      .then((v) => {
+        if (alive) {
+          const utc = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 19).replace("T", " ");
+          setReportRange(`${utc(from)} – ${utc(to)} UTC`);
+          stats(v);
+        }
+      })
+      .catch((e) => {
+        if (alive) {
+          stats(undefined);
+          setStatsError(String(e));
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [latest, page, snap?.config.revision, reload, query, range.selection]);
+  useEffect(() => {
+    records(undefined);
+    setHistoryError("");
+    if (!snap || ![0, 1, 3, 4].includes(page)) return;
+    let alive = true;
+    api<Page>(`history?version=${historyVersion}&monitor=${focus}&${query}`)
+      .then((v) => {
+        if (alive) records(v);
+      })
+      .catch((e) => {
+        if (alive) setHistoryError(String(e));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [page, focus, historyVersion, reload, range.selection, !!snap]);
+  async function act(fn: () => Promise<unknown>, success = "") {
+    setBusy(true);
+    setNote("");
+    try {
+      await fn();
+      if (success) {
+        toast.success(success);
+        await refresh();
+      }
+      return true;
+    } catch (e) {
+      if (snap) toast.error(String(e));
+      else setNote(String(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  function go(i: number, id = "") {
+    if (readOnly && !viewerPages.has(i))
+      throw new Error(
+        tr(
+          "只读模式无法访问此页",
+          "This page is unavailable in read-only mode",
+        ),
+      );
+    setPage(i);
+    setFocus(id);
+    setHistoryVersion("2");
+    search("");
+    setHealth("all");
+    window.scrollTo(0, 0);
+  }
+  async function save(c: Config) {
+    await api("config", "PUT", c);
+    if (focus && !c.monitors.some((m) => m.id === focus)) go(1);
+    toast.success(tr("配置已保存", "Settings saved"));
+    await refresh();
+  }
+  if (!snap)
+    return (
+      <div className="login">
+        <form
+          className="panel"
+          id={readOnly ? "viewer-login" : "admin-login"}
+          autoComplete={readOnly ? "off" : "on"}
+          method="post"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!login || busy) return;
+            const password = new FormData(e.currentTarget).get(passwordField);
+            void act(async () => {
+              await api("login", "POST", { password });
+              setLogin(false);
+            });
+          }}
+        >
+          <div className="line">
+            <Brand />
+            <LanguageButton />
+          </div>
+          <div>
+            <h1>
+              {readOnly
+                ? tr("登录只读看板", "Sign in to the read-only dashboard")
+                : tr("登录控制台", "Sign in to the console")}
+            </h1>
+            <p>
+              {readOnly
+                ? tr(
+                    "仅使用只读密码查看模型表现与告警，请勿输入其他密码。",
+                    "Use only the viewer password to see model performance and alerts. Do not enter any other password.",
+                  )
+                : tr(
+                    "使用管理密码查看模型表现与告警。",
+                    "Use the admin password to view model performance and alerts.",
+                  )}
+            </p>
+            {readOnly && location.protocol === "http:" && (
+              <p className="http-warning" role="alert">
+                {tr(
+                  "当前使用 HTTP，密码将以明文传输。请使用 HTTPS 访问。",
+                  "This page uses HTTP. Your password will be sent in plain text. Please use HTTPS.",
+                )}
+              </p>
+            )}
+          </div>
+          {login && (
+            <>
+              <input
+                name={passwordField}
+                type="password"
+                aria-label={passwordLabel}
+                autoComplete={readOnly ? "new-password" : "current-password"}
+                placeholder={passwordLabel}
+                required
+                autoFocus
+              />
+              <button
+                type="submit"
+                data-tip={
+                  readOnly
+                    ? tr("登录只读看板", "Sign in to the read-only dashboard")
+                    : tr(
+                        "登录 CandyWatch 控制台",
+                        "Sign in to the CandyWatch console",
+                      )
+                }
+                disabled={busy}
+                className="primary"
+              >
+                {tr("登录", "Sign in")}
+              </button>
+            </>
+          )}
+          {(note || error || !login) && (
+            <p role="status">
+              {note || error || tr("正在连接…", "Connecting…")}
+            </p>
+          )}
+          <a href="/licenses.txt" target="_blank" rel="noreferrer">
+            {tr("开源许可与声明", "Licenses and notices")}
+          </a>
+        </form>
+      </div>
+    );
+  const events = audit ? audit.events : [];
+  const pageName = (id: number) =>
+    readOnly && id === 5 ? tr("告警记录", "Alert history") : nav[id][0];
+  const describe = (id: number) => {
+    if (readOnly && id === 1)
+      return tr(
+        "查看线路状态与检测记录",
+        "View route status and check history",
+      );
+    if (readOnly && id === 5)
+      return tr("查看监控告警与恢复记录", "View monitor alerts and recoveries");
+    return descriptions[id];
+  };
+  const recent = snap.recent.filter((r) => r.at >= from && r.at < to);
+  const tools = {
+    config: snap.config,
+    from,
+    to,
+    refresh: reload + (latest === undefined ? 0 : latest),
+  };
+  const { config: c, states } = snap,
+    current = page === 1 ? c.monitors.find((m) => m.id === focus) : undefined;
+  const open = (
+    kind: Kind,
+    id?: string,
+    parentId?: string,
+    copyId?: string,
+    initialBatch?: boolean,
+  ) => edit({ kind, id, parentId, copyId, initialBatch, config: c });
+  const create: Kind =
+    page === 7
+      ? "channels"
+      : page === 2 || !c.providers.length
+        ? "providers"
+        : !c.connections.length
+          ? "connections"
+          : "monitors";
+  const paths = new Map(
+    c.connections.map((g) => [
+      g.id,
+      `${c.providers.find((p) => p.id === g.provider)!.name} / ${g.name}`,
+    ]),
+  );
+  const createLabel = {
+    providers: tr("供应商", "provider"),
+    connections: tr("分组", "group"),
+    monitors: tr("监控", "monitor"),
+    channels: tr("渠道", "channel"),
+  }[create];
+  const lines = c.monitors.map((m) => ({ m, s: status(m, states[m.id]) }));
+  const attention = lines.filter(({ s }) => needsAttention(s)).length;
+  const paused = lines.filter(({ s }) => s === "已暂停").length;
+  const filtered = lines
+    .filter(({ m, s }) => {
+      if (focus) return m.id === focus;
+      if (
+        health === "attention"
+          ? !needsAttention(s)
+          : health !== "all" && s !== health
+      )
+        return false;
+      return [m.name, m.model, paths.get(m.connection)]
+        .join(" ")
+        .toLowerCase()
+        .includes(filter.toLowerCase());
+    })
+    .sort((a, b) => {
+      if (order === "name") return a.m.name.localeCompare(b.m.name, "zh-CN");
+      if (order === "latency") {
+        const x = states[a.m.id].last,
+          y = states[b.m.id].last;
+        if (!x || !y) return Number(!!y) - Number(!!x);
+        return y.ms - x.ms;
+      }
+      return priority[a.s] - priority[b.s];
+    });
+  const visibleEvents = current
+    ? events.filter((e) => e.monitor === current.id)
+    : events;
+  const totals = new Map<
+    string,
+    { pass: number; numeric: number; total: number; calls: number }
+  >();
+  if (selectedBuckets)
+    for (const b of selectedBuckets) {
+      let t = totals.get(b.monitor);
+      if (!t) {
+        t = { pass: 0, numeric: 0, total: 0, calls: 0 };
+        totals.set(b.monitor, t);
+      }
+      t.pass += b.pass;
+      t.numeric += b.pass + b.wrong;
+      t.total += b.pass + b.wrong + b.format;
+      t.calls +=
+        b.pass + b.wrong + b.format + b.error + b.timeout + b.incomplete;
+    }
+  const combined = history
+    ? Array.from(
+        new Map(
+          [
+            ...history.rows.filter(
+              (r) =>
+                String(r.question.version) === historyVersion &&
+                r.at >= from &&
+                r.at < to,
+            ),
+            ...recent.filter(
+              (r) => historyVersion === "2" && (!focus || r.monitor === focus),
+            ),
+          ].map((r) => [r.id, r]),
+        ).values(),
+      ).sort((a, b) => b.id - a.id)
+    : [];
+  return (
+    <CurrencyContext.Provider value={currency}>
+      <Toaster
+        theme={dark ? "dark" : "light"}
+        position="bottom-right"
+        toastOptions={{ style: { fontFamily: "var(--font)" } }}
+      />
+      <div className={collapsed ? "shell compact" : "shell"}>
+        <aside>
+          <div className="brand-row">
+            <Brand />
+            <button
+              className="collapse"
+              aria-label={
+                collapsed
+                  ? tr("展开侧边栏", "Expand sidebar")
+                  : tr("收起侧边栏", "Collapse sidebar")
+              }
+              data-tip={
+                collapsed
+                  ? tr("展开侧边栏", "Expand sidebar")
+                  : tr("收起侧边栏", "Collapse sidebar")
+              }
+              onClick={() => {
+                localStorage.sidebar = collapsed ? "full" : "compact";
+                collapse(!collapsed);
+              }}
+            >
+              {collapsed ? (
+                <PanelLeftOpen size={16} />
+              ) : (
+                <PanelLeftClose size={16} />
+              )}
+            </button>
+          </div>
+          <nav aria-label={tr("主导航", "Main navigation")}>
+            {(readOnly ? viewerSections : sections).map(([section, ids]) => (
+              <div key={section}>
+                <small>{section}</small>
+                {ids.map((i) => {
+                  const s = pageName(i);
+                  const Icon = nav[i][1];
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      data-tip={`${s} · ${describe(i)}`}
+                      aria-label={s}
+                      aria-current={page === i ? "page" : undefined}
+                      className={page === i ? "active" : ""}
+                      onClick={() => go(i)}
+                    >
+                      <Icon size={17} />
+                      <span>{s}</span>
+                      {i === 1 && attention > 0 && (
+                        <b
+                          aria-label={tr(
+                            `${attention} 条需要关注`,
+                            `Needs attention: ${attention}`,
+                          )}
+                        >
+                          {attention}
+                        </b>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+          <div className="foot">
+            <LanguageButton />
+            <button
+              type="button"
+              aria-label={switchLabel}
+              data-tip={
+                switchLabel +
+                tr(
+                  " · 旧记录按 1:1 估算，预算按设置币种执行",
+                  " · Older records use a 1:1 estimate. Budgets use their configured currency.",
+                )
+              }
+              onClick={() => {
+                const unit = currency === "CNY" ? "USD" : "CNY";
+                localStorage.currency = unit;
+                setCurrency(unit);
+              }}
+            >
+              {currency === "CNY" ? <JapaneseYen /> : <DollarSign />}
+              <span>
+                {currency === "CNY"
+                  ? tr("人民币预估成本", "Estimated CNY cost")
+                  : tr("站内美元额度", "USD credits")}
+              </span>
+            </button>
+            <button
+              type="button"
+              data-tip={
+                dark
+                  ? tr("切换到浅色主题", "Switch to light theme")
+                  : tr("切换到深色主题", "Switch to dark theme")
+              }
+              aria-label={
+                dark
+                  ? tr("切换到浅色主题", "Switch to light theme")
+                  : tr("切换到深色主题", "Switch to dark theme")
+              }
+              onClick={() => {
+                localStorage.theme = dark ? "light" : "dark";
+                theme(!dark);
+              }}
+            >
+              {dark ? <Sun /> : <Moon />}
+              <span>
+                {dark
+                  ? tr("浅色主题", "Light theme")
+                  : tr("深色主题", "Dark theme")}
+              </span>
+            </button>
+            <button
+              data-tip={tr(
+                "退出当前登录，后台监控继续运行",
+                "Sign out and keep monitors running in the background",
+              )}
+              aria-label={tr("退出登录", "Sign out")}
+              onClick={() =>
+                act(async () => {
+                  await api("logout", "POST");
+                  location.reload();
+                })
+              }
+            >
+              <LogOut />
+              <span>{tr("退出登录", "Sign out")}</span>
+            </button>
+          </div>
+        </aside>
+        <Tabs.Root
+          asChild
+          key={current ? current.id : page}
+          defaultValue={current ? initialTab : "overview"}
+        >
+          <main ref={workspace}>
+            {readOnly && (
+              <div className="readonly-banner" role="status">
+                {tr(
+                  "只读模式 · 仅可查看监控数据与告警",
+                  "Read-only mode · You can only view monitoring data and alerts",
+                )}
+              </div>
+            )}
+            <header>
+              <div className="tw:min-w-0">
+                {current && (
+                  <button
+                    className="back"
+                    data-tip={tr("返回监控项列表", "Back to monitor list")}
+                    aria-label={tr("返回监控项列表", "Back to monitor list")}
+                    onClick={() => go(1)}
+                  >
+                    <ArrowLeft size={14} />
+                    {tr("监控项", "Monitors")} / {paths.get(current.connection)}
+                  </button>
+                )}
+                <h1>{current ? current.name : pageName(page)}</h1>
+                {!current &&
+                  (page === 0 || page === 1 ? (
+                    <div className="health tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1">
+                      <span
+                        data-tip={tr(
+                          "固定两种形状各取数量，全部取完再揭晓口味。统计与时间轴仅含 V2；旧版可在检测记录中查看。",
+                          "Choose a fixed number of each shape before flavors are revealed. Stats and timelines include only V2. See check history for older versions.",
+                        )}
+                      >
+                        Candy V2
+                      </span>
+                      <span>
+                        {lines.length}{" "}
+                        {tr("条线路", lines.length === 1 ? "route" : "routes")}
+                      </span>
+                      <span>
+                        {lines.length - paused} {tr("已启用", "enabled")}
+                      </span>
+                      {paused > 0 && (
+                        <span>
+                          {paused} {tr("已暂停", "paused")}
+                        </span>
+                      )}
+                      {attention > 0 && (
+                        <button
+                          className="link wrong"
+                          data-tip={tr(
+                            "只看异常、拦停或观察中的监控项",
+                            "Show only monitors with issues, blocked monitors or those under observation",
+                          )}
+                          onClick={() => {
+                            go(1);
+                            setHealth("attention");
+                          }}
+                        >
+                          <CircleDot size={13} />
+                          {attention}{" "}
+                          {tr(
+                            "需关注",
+                            attention === 1
+                              ? "needs attention"
+                              : "need attention",
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <p>{describe(page)}</p>
+                  ))}
+              </div>
+              <div className="actions">
+                <span className={"sync " + (error ? "wrong" : "pass")}>
+                  <i />
+                  {error
+                    ? tr("同步中断", "Sync interrupted")
+                    : tr("每 5 秒同步", "Syncs every 5s")}
+                </span>
+                <button
+                  data-tip={tr(
+                    "刷新当前页面数据，不触发模型检测",
+                    "Refresh page data without running a model check",
+                  )}
+                  aria-label={tr("刷新", "Refresh")}
+                  disabled={busy}
+                  onClick={() =>
+                    act(async () => {
+                      retry((n) => n + 1);
+                      await refresh();
+                    })
+                  }
+                >
+                  <RefreshCw size={16} />
+                </button>
+                {!readOnly && page === 0 && selectedBuckets && selectedBuckets.length > 0 && (
+                  <Share config={c} stats={selectedBuckets} rangeLabel={reportRange} />
+                )}
+                {!readOnly && !current && [0, 1, 2, 7].includes(page) && (
+                  <button
+                    data-tip={tr(
+                      `新建${createLabel}并设置参数`,
+                      `Create and configure a ${createLabel}`,
+                    )}
+                    className="primary"
+                    onClick={() => open(create)}
+                  >
+                    <Plus size={17} />
+                    {tr(`添加${createLabel}`, `Add ${createLabel}`)}
+                  </button>
+                )}
+              </div>
+            </header>
+            {![7, 9, 13, 15, 16].includes(page) && <RangeBar {...range} />}
+            {auditError && (
+              <p className="message wrong" role="alert">
+                {readOnly
+                  ? tr("告警读取失败：", "Failed to load alerts: ")
+                  : tr(
+                      "变更与事件读取失败：",
+                      "Failed to load changes and events: ",
+                    )}
+                {auditError}
+              </p>
+            )}
+            {page >= 10 && (
+              <Suspense fallback={<Loading />}>
+                {page === 10 && <Insights {...tools} currency={currency} />}
+                {page === 11 && <Fingerprint {...tools} readOnly={readOnly} />}
+                {page === 12 && <Incidents {...tools} />}
+                {!readOnly && page === 13 && (
+                  <Simulator config={c} currency={currency} />
+                )}
+                {!readOnly &&
+                  page === 14 &&
+                  (audit ? <Audit data={audit} /> : !auditError && <Loading />)}
+                {!readOnly && page === 15 && <Storage key={reload} />}
+                {page === 16 && (
+                  <Billing
+                    config={c}
+                    readOnly={readOnly}
+                    generation={tools.refresh}
+                    refresh={() => {
+                      retry((n) => n + 1);
+                      void refresh();
+                    }}
+                  />
+                )}
+              </Suspense>
+            )}
+            {error && (
+              <div className="message wrong" role="alert">
+                {error}
+                <button
+                  data-tip={
+                    readOnly
+                      ? tr(
+                          "重新连接只读看板",
+                          "Reconnect to the read-only dashboard",
+                        )
+                      : tr("重新连接控制台", "Reconnect to the console")
+                  }
+                  onClick={() => act(refresh)}
+                >
+                  {tr("重新连接", "Reconnect")}
+                </button>
+              </div>
+            )}
+            {[0, 1, 2, 6].includes(page) &&
+              !buckets &&
+              (statsError ? (
+                <div className="message wrong" role="alert">
+                  {tr("统计加载失败：", "Failed to load statistics: ")}
+                  {statsError}
+                  <button
+                    data-tip={tr(
+                      "重新加载七天统计",
+                      "Reload seven-day statistics",
+                    )}
+                    onClick={() => retry((n) => n + 1)}
+                  >
+                    {tr("重试", "Retry")}
+                  </button>
+                </div>
+              ) : (
+                <Loading />
+              ))}
+            {page === 0 && buckets && lines.length > 0 && (
+              <Suspense fallback={<Loading />}>
+                <Overview span={span} buckets={buckets} config={c} />
+              </Suspense>
+            )}
+            {(page === 0 || page === 1) && (
+              <>
+                <section
+                  className={`panel monitors${current ? " focused" : ""}`}
+                  data-readonly={readOnly}
+                >
+                  {!focus && lines.length > 0 && (
+                    <div className="line section-head">
+                      <h2>
+                        {tr("监控线路", "Monitored routes")}{" "}
+                        <span className="count">{filtered.length}</span>
+                      </h2>
+                      <div className="tools tw:flex tw:flex-wrap tw:gap-2">
+                        <label className="search">
+                          <Search size={16} />
+                          <input
+                            data-tip={tr(
+                              "按监控名、供应商或模型 ID 筛选列表",
+                              "Filter by monitor name, provider or model ID",
+                            )}
+                            type="search"
+                            aria-label={tr(
+                              "搜索监控项、供应商或模型",
+                              "Search monitors, providers or models",
+                            )}
+                            placeholder={tr(
+                              "搜索线路或模型",
+                              "Search routes or models",
+                            )}
+                            value={filter}
+                            onChange={(e) => search(e.target.value)}
+                          />
+                        </label>
+                        <label className="choice">
+                          <ListFilter size={15} />
+                          <select
+                            data-tip={tr(
+                              "按当前运行状态筛选",
+                              "Filter by current status",
+                            )}
+                            aria-label={tr("筛选状态", "Filter by status")}
+                            value={health}
+                            onChange={(e) => setHealth(e.target.value)}
+                          >
+                            <option value="all">
+                              {tr("全部状态", "All statuses")}
+                            </option>
+                            <option value="attention">
+                              {tr("需关注", "Needs attention")}
+                            </option>
+                            {Object.keys(priority).map((s) => (
+                              <option key={s} value={s}>
+                                {statusLabels[s as keyof typeof priority]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="choice">
+                          <ArrowDownWideNarrow size={15} />
+                          <select
+                            data-tip={tr(
+                              "选择线路排序方式",
+                              "Choose how to sort routes",
+                            )}
+                            aria-label={tr("排序方式", "Sort order")}
+                            value={order}
+                            onChange={(e) => setOrder(e.target.value)}
+                          >
+                            <option value="priority">
+                              {tr("异常优先", "Issues first")}
+                            </option>
+                            <option value="name">
+                              {tr("按名称", "By name")}
+                            </option>
+                            <option value="latency">
+                              {tr("最慢优先", "Slowest first")}
+                            </option>
+                          </select>
+                        </label>
+                      </div>
+                    </div>
+                  )}
+                  {!current && filtered.length > 0 && (
+                    <TimelineTools timeline={timeline} to={to} />
+                  )}
+                  {!current && filtered.length > 0 && (
+                    <div className="route-grid route-head">
+                      <span>{tr("监控项 / 分组", "Monitor / group")}</span>
+                      <span>
+                        {tr(
+                          "可用率 / 严格通过率",
+                          "Availability / strict pass rate",
+                        )}
+                      </span>
+                      <span
+                        data-tip={tr(
+                          "由旧到新，悬浮或轻触色块查看摘要",
+                          "Oldest to newest. Hover over or tap a block for a summary.",
+                        )}
+                      >
+                        {tr("检测时间轴", "Check timeline")}
+                      </span>
+                      <span>{tr("最近耗时", "Last duration")}</span>
+                      {!readOnly && <span>{tr("操作", "Actions")}</span>}
+                    </div>
+                  )}
+                  {!filtered.length && (
+                    <div className="empty">
+                      <img src={candyMark} alt="" width="58" height="58" />
+                      {focus ? (
+                        <>
+                          <h2>
+                            {tr(
+                              "此监控已被移除",
+                              "This monitor has been removed",
+                            )}
+                          </h2>
+                          <button
+                            data-tip={tr(
+                              "返回监控项列表",
+                              "Back to monitor list",
+                            )}
+                            onClick={() => go(1)}
+                          >
+                            {tr("返回监控项", "Back to monitors")}
+                          </button>
+                        </>
+                      ) : filter || health !== "all" ? (
+                        <>
+                          <h2>{tr("未找到匹配项", "No matches found")}</h2>
+                          <button
+                            data-tip={tr(
+                              "清除搜索和状态筛选并显示全部监控",
+                              "Clear the search and status filter to show all monitors",
+                            )}
+                            onClick={() => {
+                              search("");
+                              setHealth("all");
+                            }}
+                          >
+                            {tr("清除筛选", "Clear filters")}
+                          </button>
+                        </>
+                      ) : readOnly ? (
+                        <h2>{tr("暂无监控项", "No monitors yet")}</h2>
+                      ) : (
+                        <Setup config={c} open={open} />
+                      )}
+                    </div>
+                  )}
+                  {filtered.map(({ m, s }) => {
+                    const st = states[m.id],
+                      conn = c.connections.find((x) => x.id === m.connection)!,
+                      mode = (m.stream === null ? conn.stream : m.stream)
+                        ? tr("流式", "Streaming")
+                        : tr("非流式", "Non-streaming"),
+                      toggleLabel = m.enabled
+                        ? tr("暂停", "Pause")
+                        : tr("启用", "Enable"),
+                      t = totals.get(m.id);
+                    return (
+                      <article key={m.id}>
+                        <div className="route-grid">
+                          <div className="identity">
+                            {!current && (
+                              <button
+                                className="title"
+                                data-tip={tr(
+                                  `查看「${m.name}」的趋势与历史记录`,
+                                  `View trends and history for “${m.name}”`,
+                                )}
+                                onClick={() => {
+                                  setInitialTab("overview");
+                                  go(1, m.id);
+                                }}
+                              >
+                                {m.name}
+                                <ChevronRight size={14} />
+                              </button>
+                            )}
+                            <b
+                              className={
+                                "badge " +
+                                (s === "正常"
+                                  ? "pass"
+                                  : s === "不可用"
+                                    ? "error"
+                                    : [
+                                          "疑似降智",
+                                          "观察中",
+                                          "输入超限",
+                                          "输入异常",
+                                          "已拦停",
+                                        ].includes(s)
+                                      ? "format"
+                                      : "neutral")
+                              }
+                            >
+                              {statusLabels[s]}
+                            </b>
+                            <p
+                              data-tip={`${paths.get(m.connection)} · ${m.model} ${m.effort} · ${m.protocol === "" ? conn.protocol : m.protocol} · ${mode} · ${tr("每", "every")} ${m.interval}s`}
+                            >
+                              {!current && (
+                                <span>{paths.get(m.connection)}</span>
+                              )}
+                              {(current ||
+                                page === 1 ||
+                                m.name !== m.model) && (
+                                <code>
+                                  {m.model} {m.effort}
+                                </code>
+                              )}
+                              {(current || page === 1) && (
+                                <span>
+                                  {m.protocol === ""
+                                    ? conn.protocol
+                                    : m.protocol}{" "}
+                                  · {mode} · {tr("每", "every")} {m.interval}s
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          <div
+                            className="rate"
+                            data-tip={
+                              t
+                                ? `${tr(`所选时段可用率：有效 ${t.total} / 全部 ${t.calls}；严格通过率：通过 ${t.pass} / 有效 ${t.total}；数学正确率：`, `Availability for this period: ${t.total} valid / ${t.calls} total; strict pass rate: ${t.pass} passed / ${t.total} valid; math accuracy: `)}${t.numeric ? ((100 * t.pass) / t.numeric).toFixed(1) + "%" : "—"}${tr("；格式遵循率：", "; format compliance: ")}${t.total ? ((100 * t.numeric) / t.total).toFixed(1) + "%" : "—"}`
+                                : tr("暂无有效判定", "No valid results yet")
+                            }
+                          >
+                            <small>
+                              {tr(
+                                "可用率 / 严格通过率",
+                                "Availability / strict pass rate",
+                              )}
+                            </small>
+                            {t?.calls
+                              ? `${((100 * t.total) / t.calls).toFixed(1)}%`
+                              : "—"}{" "}
+                            /{" "}
+                            {t?.total
+                              ? `${((100 * t.pass) / t.total).toFixed(1)}%`
+                              : "—"}
+                          </div>
+                          {!current && (
+                            <Timeline timeline={timeline} id={m.id} />
+                          )}
+                          <div className="latency">
+                            <small>{tr("最近耗时", "Last duration")}</small>
+                            {st.last ? (
+                              <button
+                                className="link"
+                                data-tip={`${date(st.last.at)} · ${labels[st.last.status]} · ${timing(st.last)}${tr("，查看模型回答", " · View model response")}`}
+                                onClick={() => show(st.last!)}
+                              >
+                                {st.last.ms < 1000
+                                  ? `${st.last.ms} ms`
+                                  : `${(st.last.ms / 1000).toFixed(2)} s`}
+                                <ArrowUpRight size={13} />
+                              </button>
+                            ) : (
+                              "—"
+                            )}
+                          </div>
+                          {!readOnly && (
+                            <div className="actions">
+                              <button
+                                disabled={busy || st.running || !!st.blocked}
+                                data-tip={
+                                  st.running
+                                    ? tr("检测进行中", "Check in progress")
+                                    : st.blocked
+                                      ? blockedReason(st.blocked)
+                                      : tr(
+                                          `立即测试「${m.name}」，会产生一次模型调用`,
+                                          `Test “${m.name}” now. This makes one model call.`,
+                                        )
+                                }
+                                aria-label={tr(
+                                  `立即测试 ${m.name}`,
+                                  `Test now: ${m.name}`,
+                                )}
+                                onClick={() =>
+                                  act(
+                                    () => api("run/" + m.id, "POST"),
+                                    tr(
+                                      "已提交单次检测",
+                                      "One-time check submitted",
+                                    ),
+                                  )
+                                }
+                              >
+                                <FlaskConical size={16} />
+                              </button>
+                              <button
+                                disabled={busy || st.running}
+                                data-tip={
+                                  st.running
+                                    ? tr(
+                                        "检测结束后可修改",
+                                        "Wait for the check to finish before making changes",
+                                      )
+                                    : tr(
+                                        `${toggleLabel}「${m.name}」定时检测`,
+                                        `${toggleLabel} scheduled checks for “${m.name}”`,
+                                      )
+                                }
+                                aria-label={`${toggleLabel} ${m.name}`}
+                                onClick={() =>
+                                  act(() =>
+                                    save({
+                                      ...c,
+                                      monitors: c.monitors.map((x) =>
+                                        x.id === m.id
+                                          ? { ...x, enabled: !x.enabled }
+                                          : x,
+                                      ),
+                                    }),
+                                  )
+                                }
+                              >
+                                {m.enabled ? (
+                                  <Pause size={16} />
+                                ) : (
+                                  <Play size={16} />
+                                )}
+                              </button>
+                              <button
+                                data-tip={tr(
+                                  `编辑「${m.name}」的监控与告警配置`,
+                                  `Edit monitoring and alert settings for “${m.name}”`,
+                                )}
+                                aria-label={tr(
+                                  `编辑监控 ${m.name}`,
+                                  `Edit monitor ${m.name}`,
+                                )}
+                                onClick={() => open("monitors", m.id)}
+                              >
+                                <Settings2 size={16} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        {(m.runLimit !== null ||
+                          m.dailyBudget !== null ||
+                          m.inputThreshold !== null ||
+                          m.peerRatio != null ||
+                          m.driftRatio != null ||
+                          st.slowed) && (
+                          <div className="guardrails">
+                            {m.runLimit !== null && (
+                              <span>
+                                {tr("已用", "Used")}{" "}
+                                <strong>
+                                  {value(st.used)} / {value(m.runLimit)}
+                                </strong>{" "}
+                                {tr("次", "checks")}
+                                {!readOnly && (
+                                  <button
+                                    className="link"
+                                    disabled={
+                                      busy || st.running || st.used === 0
+                                    }
+                                    aria-label={tr(
+                                      `重置次数 ${m.name}`,
+                                      `Reset check count for ${m.name}`,
+                                    )}
+                                    data-tip={tr(
+                                      "清零已用次数，保留当日费用和所有检测记录",
+                                      "Reset the check count and keep today's costs and all check history",
+                                    )}
+                                    onClick={() => {
+                                      if (
+                                        window.confirm(
+                                          tr(
+                                            `重置「${m.name}」的已用次数？将重新获得 ${m.runLimit} 次检测额度。已启用的监控可能立即发出请求，今日费用不会清零。`,
+                                            `Reset the check count for “${m.name}”? This restores the full check quota (${m.runLimit}). If enabled, the monitor may send a request immediately. Today's costs will not be reset.`,
+                                          ),
+                                        )
+                                      )
+                                        void act(
+                                          () => api("reset/" + m.id, "POST"),
+                                          tr(
+                                            "已重置检测次数",
+                                            "Check count reset",
+                                          ),
+                                        );
+                                    }}
+                                  >
+                                    {tr("重置", "Reset")}
+                                  </button>
+                                )}
+                              </span>
+                            )}
+                            {m.dailyBudget !== null && (
+                              <span>
+                                {tr("今日", "Today")}{" "}
+                                <strong>
+                                  {st.unknown && tr("已知 ", "known ")}
+                                  {money(
+                                    m.budgetUnit === "CNY"
+                                      ? st.spentCny
+                                      : st.spent,
+                                    m.budgetUnit,
+                                  )}{" "}
+                                  / {money(m.dailyBudget, m.budgetUnit)}
+                                </strong>
+                                <small>
+                                  {tr(
+                                    `${date(st.resetAt)} 重置`,
+                                    `Resets ${date(st.resetAt)}`,
+                                  )}
+                                </small>
+                              </span>
+                            )}
+                            {m.inputThreshold !== null && (
+                              <span className={st.inputHigh ? "format" : ""}>
+                                {st.inputHigh && <TriangleAlert size={13} />}
+                                {tr("输入 Token", "Input tokens")}{" "}
+                                <strong>
+                                  {st.last ? value(st.last.input) : "—"} /{" "}
+                                  {value(m.inputThreshold)}
+                                </strong>
+                                {st.inputHigh &&
+                                  tr("超限告警中", "Over-limit alert active")}
+                              </span>
+                            )}
+                            {m.peerRatio != null && (
+                              <span className={st.peerHigh ? "format" : ""}>
+                                {tr(
+                                  `同轮输入 ≥ ${m.peerRatio} 倍 `,
+                                  `Same-round input ≥ ${m.peerRatio}× `,
+                                )}
+                                {st.peerHigh &&
+                                  tr("· 告警中", "· Alert active")}
+                              </span>
+                            )}
+                            {m.driftRatio != null && (
+                              <span className={st.driftHigh ? "format" : ""}>
+                                {tr(
+                                  `基线偏离 ≥ ${m.driftRatio} 倍 `,
+                                  `Baseline deviation ≥ ${m.driftRatio}× `,
+                                )}
+                                {st.driftHigh
+                                  ? tr("· 告警中", "· Alert active")
+                                  : st.baselineSamples < 10 &&
+                                    tr(
+                                      `· 采样 ${st.baselineSamples}/10`,
+                                      `· Samples ${st.baselineSamples}/10`,
+                                    )}
+                              </span>
+                            )}
+                            {st.slowed && m.backoffFactor != null && (
+                              <span className="format">
+                                {tr("自动降频 · 每", "Auto backoff · every")}{" "}
+                                {m.interval * m.backoffFactor}s
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {current && (
+                          <div className="full-timeline">
+                            <TimelineTools timeline={timeline} to={to} />
+                            <Timeline timeline={timeline} id={m.id} />
+                          </div>
+                        )}
+                        {(page === 1 || st.blocked || st.running) && (
+                          <NextRun state={st} enabled={m.enabled} />
+                        )}
+                      </article>
+                    );
+                  })}
+                </section>
+                {current && (
+                  <>
+                    <Tabs.List
+                      className="detail-tabs"
+                      aria-label={tr("监控详情", "Monitor details")}
+                    >
+                      {detailTabs.map(([id, label]) => (
+                        <Tabs.Trigger
+                          key={id}
+                          value={id}
+                          data-tip={tr(
+                            `查看此监控的${label}`,
+                            `View ${label.toLowerCase()} for this monitor`,
+                          )}
+                        >
+                          {label}
+                        </Tabs.Trigger>
+                      ))}
+                    </Tabs.List>
+                    {(["overview", "tokens", "cost"] as const).map((tab) => (
+                      <Tabs.Content key={tab} value={tab}>
+                        {buckets && (
+                          <Suspense fallback={<Loading />}>
+                            <Analytics
+                              span={span}
+                              tab={tab}
+                              buckets={buckets}
+                              config={c}
+                              monitor={current.id}
+                            />
+                          </Suspense>
+                        )}
+                      </Tabs.Content>
+                    ))}
+                  </>
+                )}
+                {page === 0 && (
+                  <section className="panel">
+                    <div className="line">
+                      <h2>{tr("最近检测", "Recent checks")}</h2>
+                      <button
+                        className="link"
+                        data-tip={tr(
+                          "打开全部检测记录",
+                          "Open all check records",
+                        )}
+                        onClick={() => go(3)}
+                      >
+                        {tr("查看全部", "View all")}
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                    <Records
+                      rows={(history ? combined : recent).slice(0, 6)}
+                      show={show}
+                    />
+                  </section>
+                )}
+              </>
+            )}
+            {!readOnly && page === 2 && (
+              <Providers
+                snapshot={snap}
+                buckets={selectedBuckets}
+                open={open}
+                save={async (config) => {
+                  await act(() => save(config));
+                }}
+                go={go}
+                busy={busy}
+              />
+            )}
+            {!readOnly && page === 9 && (
+              <Prices config={c} save={(config) => act(() => save(config))} />
+            )}
+            {page === 8 && (
+              <Suspense
+                fallback={
+                  <p className="empty">
+                    {tr("正在加载模型对比…", "Loading model comparison…")}
+                  </p>
+                }
+              >
+                <Compare
+                  span={span}
+                  key={reload}
+                  config={c}
+                  show={show}
+                  load={loadComparison}
+                  latest={latest === undefined ? 0 : latest}
+                />
+              </Suspense>
+            )}
+            {!readOnly && page === 7 && (
+              <section className="panel">
+                <h2>{tr("通知渠道", "Notification channels")}</h2>
+                {c.channels.map((x) => (
+                  <article key={x.id} className="line">
+                    <div>
+                      <b>{x.name}</b>
+                      <p>
+                        {x.kind} · {tr("已绑定", "Linked monitors:")}{" "}
+                        {
+                          c.monitors.filter((m) => m.channels.includes(x.id))
+                            .length
+                        }
+                        {tr(" 条监控", "")}
+                      </p>
+                      <small className="channel-rules">
+                        {[
+                          x.bot && tr("私聊查询", "Direct message queries"),
+                          x.reportTime &&
+                            tr(
+                              `日报 ${x.reportTime}`,
+                              `Daily report at ${x.reportTime}`,
+                            ),
+                          x.remindAfter &&
+                            tr(
+                              `持续提醒 ${x.remindAfter} / ${x.remindEvery} 分钟`,
+                              `Remind after ${x.remindAfter} min, then every ${x.remindEvery} min`,
+                            ),
+                          x.budgetWarning && tr("预算 80%", "80% of budget"),
+                          x.budgetExhausted &&
+                            tr("预算耗尽", "Budget exhausted"),
+                          x.runsExhausted &&
+                            tr("次数用尽", "Check quota exhausted"),
+                          x.authFailed &&
+                            tr("鉴权失败", "Authentication failed"),
+                          x.latencyMS &&
+                            tr(
+                              `延迟 > ${x.latencyMS} ms`,
+                              `Latency > ${x.latencyMS} ms`,
+                            ),
+                          x.startup && tr("启动通知", "Startup notification"),
+                        ]
+                          .filter(Boolean)
+                          .map((label) => (
+                            <span key={String(label)}>{label}</span>
+                          ))}
+                      </small>
+                    </div>
+                    <div className="actions">
+                      <button
+                        data-tip={tr(
+                          `向「${x.name}」发送一条真实测试通知`,
+                          `Send a real test notification to “${x.name}”`,
+                        )}
+                        disabled={busy}
+                        onClick={() =>
+                          act(
+                            () => api("test/" + x.id, "POST"),
+                            tr("测试通知已投递", "Test notification delivered"),
+                          )
+                        }
+                      >
+                        {tr("测试推送", "Send test")}
+                      </button>
+                      <button
+                        data-tip={tr(
+                          `编辑渠道「${x.name}」`,
+                          `Edit channel “${x.name}”`,
+                        )}
+                        onClick={() => open("channels", x.id)}
+                      >
+                        {tr("编辑", "Edit")}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+                {!c.channels.length && (
+                  <p className="empty">
+                    {tr(
+                      "还没有配置，点击右上角添加",
+                      "No channels configured. Click Add channel in the top right.",
+                    )}
+                  </p>
+                )}
+              </section>
+            )}
+            {(page === 3 || page === 4 || current) && (
+              <Tabs.Content asChild value={current ? "history" : "overview"}>
+                <section className="panel">
+                  <div className="line tw:flex-wrap">
+                    <h2>
+                      {page === 4
+                        ? tr(
+                            "同一道题 · 各站回答",
+                            "Same question · Responses by provider",
+                          )
+                        : tr("检测历史", "Check history")}
+                    </h2>
+                    <select
+                      aria-label={tr("糖果题版本", "Candy question version")}
+                      data-tip={tr(
+                        "仅切换历史记录；质量统计独立使用 V2，实际账单跨版本累计",
+                        "Only changes the history view. Quality statistics use V2, while billing includes all versions.",
+                      )}
+                      value={historyVersion}
+                      onChange={(e) => setHistoryVersion(e.target.value)}
+                    >
+                      <option value="2">
+                        {tr("Candy V2 · 当前", "Candy V2 · Current")}
+                      </option>
+                      <option value="1">
+                        {tr("Candy V1 · 历史", "Candy V1 · Legacy")}
+                      </option>
+                    </select>
+                    {page === 3 && (
+                      <select
+                        aria-label={tr(
+                          "按监控项筛选检测历史",
+                          "Filter check history by monitor",
+                        )}
+                        value={focus}
+                        data-tip={tr(
+                          "仅显示所选监控项的检测记录",
+                          "Show only checks for the selected monitor",
+                        )}
+                        onChange={(e) => setFocus(e.target.value)}
+                      >
+                        <option value="">
+                          {tr("全部监控", "All monitors")}
+                        </option>
+                        {c.monitors.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                  {historyVersion === "1" && (
+                    <p>
+                      {tr(
+                        "旧题面记录按原判定保留，不参与 V2 质量统计。费用仍计入账单。",
+                        "Legacy checks retain their original results and are excluded from V2 quality statistics. Their costs still count toward billing.",
+                      )}
+                    </p>
+                  )}
+                  {historyError ? (
+                    <p role="alert" className="wrong">
+                      {tr("历史记录加载失败：", "Failed to load history: ")}
+                      {historyError}{" "}
+                      <button
+                        data-tip={tr(
+                          "重新请求当前筛选条件的历史记录",
+                          "Reload history with the current filters",
+                        )}
+                        onClick={() => retry((n) => n + 1)}
+                      >
+                        {tr("重试", "Retry")}
+                      </button>
+                    </p>
+                  ) : !history ? (
+                    <p>{tr("加载中…", "Loading…")}</p>
+                  ) : page === 4 ? (
+                    <Suspense fallback={<Loading />}>
+                      <Matrix rows={combined} show={show} />
+                    </Suspense>
+                  ) : (
+                    <Records rows={combined} show={show} />
+                  )}
+                  {history?.more && (
+                    <button
+                      data-tip={tr(
+                        "加载当前筛选条件下更早的检测记录",
+                        "Load older checks matching the current filters",
+                      )}
+                      disabled={busy}
+                      onClick={() =>
+                        act(async () => {
+                          const p = await api<Page>(
+                            `history?version=${historyVersion}&monitor=${focus}&${query}&before=${history.rows.at(-1)!.id}`,
+                          );
+                          records((prev) =>
+                            prev === history
+                              ? {
+                                  rows: [...history.rows, ...p.rows],
+                                  more: p.more,
+                                }
+                              : prev,
+                          );
+                        })
+                      }
+                    >
+                      {tr("加载更早记录", "Load older records")}
+                    </button>
+                  )}
+                </section>
+              </Tabs.Content>
+            )}
+            {(page === 5 || current) && (
+              <Tabs.Content asChild value={current ? "events" : "overview"}>
+                <section className="panel events">
+                  <h2>
+                    {current
+                      ? tr(
+                          `此监控的${readOnly ? "告警" : "告警与投递"} · 全站最近 200 条内`,
+                          `${readOnly ? "Alerts" : "Alerts and deliveries"} for this monitor · From the latest 200 events sitewide`,
+                        )
+                      : tr("最近 200 条事件", "Latest 200 events")}
+                  </h2>
+                  {visibleEvents.length === 0 && (
+                    <p className="empty">
+                      <CheckCircle2 /> {tr("暂无事件", "No events yet")}
+                    </p>
+                  )}
+                  {visibleEvents.map((e, i) => (
+                    <article key={i}>
+                      <div className="line">
+                        <b
+                          className={
+                            e.error ? "wrong" : e.channel ? "pass" : ""
+                          }
+                        >
+                          {e.channel
+                            ? e.channel +
+                              (e.error
+                                ? tr(" · 投递失败", " · Delivery failed")
+                                : tr(" · 已送达", " · Delivered"))
+                            : tr("状态变更", "Status change")}
+                        </b>
+                        <small>{date(e.at)}</small>
+                      </div>
+                      <pre>{e.message}</pre>
+                      {e.error && <p className="wrong">{e.error}</p>}
+                    </article>
+                  ))}
+                </section>
+              </Tabs.Content>
+            )}
+            {page === 6 && buckets && (
+              <>
+                <Tabs.List
+                  className="detail-tabs"
+                  aria-label={tr("全站统计", "Sitewide statistics")}
+                >
+                  <Tabs.Trigger
+                    value="overview"
+                    data-tip={tr(
+                      "查看全站用量、费用和监控明细",
+                      "View sitewide usage, costs and monitor details",
+                    )}
+                  >
+                    {tr("用量明细", "Usage details")}
+                  </Tabs.Trigger>
+                  <Tabs.Trigger
+                    value="quality"
+                    data-tip={tr(
+                      "查看全站通过率、延迟分布、策略准确率和热力图",
+                      "View sitewide pass rates, latency distribution, strategy accuracy and heatmaps",
+                    )}
+                  >
+                    {tr("质量分析", "Quality analysis")}
+                  </Tabs.Trigger>
+                  <Tabs.Trigger
+                    value="tokens"
+                    data-tip={tr(
+                      "查看全站输入、输出和推理 Token 趋势",
+                      "View sitewide input, output and reasoning token trends",
+                    )}
+                  >
+                    {tr("Token 分析", "Token analysis")}
+                  </Tabs.Trigger>
+                </Tabs.List>
+                <Tabs.Content value="overview">
+                  <Suspense fallback={<Loading />}>
+                    <Usage span={span} buckets={buckets} config={c} />
+                  </Suspense>
+                </Tabs.Content>
+                <Tabs.Content value="quality">
+                  <Suspense fallback={<Loading />}>
+                    <Analytics
+                      span={span}
+                      tab="overview"
+                      buckets={buckets}
+                      config={c}
+                    />
+                  </Suspense>
+                </Tabs.Content>
+                <Tabs.Content value="tokens">
+                  <Suspense fallback={<Loading />}>
+                    <Analytics
+                      span={span}
+                      tab="tokens"
+                      buckets={buckets}
+                      config={c}
+                    />
+                  </Suspense>
+                </Tabs.Content>
+              </>
+            )}
+          </main>
+        </Tabs.Root>
+        {selected && <Detail r={selected} close={() => show(undefined)} />}
+        {!readOnly && form && (
+          <Editor
+            {...form}
+            buckets={selectedBuckets}
+            save={save}
+            close={() => edit(undefined)}
+          />
+        )}
+      </div>
+    </CurrencyContext.Provider>
+  );
+}
+
+async function start() {
+  const root = createRoot(document.getElementById("root")!);
+  try {
+    const res = await fetch("/api/access", {
+      headers: { "X-CandyWatch": "1" },
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const access = await res.json();
+    if (typeof access?.readOnly !== "boolean")
+      throw new Error(tr("访问模式无效", "Invalid access mode"));
+    root.render(<App readOnly={access.readOnly} />);
+  } catch (error) {
+    root.render(
+      <div className="login">
+        <div className="message wrong" role="alert">
+          {tr("无法确认访问模式：", "Could not determine access mode: ")}
+          {String(error)}
+          <button onClick={() => location.reload()}>
+            {tr("重试", "Retry")}
+          </button>
+        </div>
+      </div>,
+    );
+  }
+}
+void start();

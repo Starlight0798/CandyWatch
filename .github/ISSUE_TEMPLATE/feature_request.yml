@@ -1,0 +1,27 @@
+name: Feature request / 功能建议
+description: Describe a workflow and the improvement you need. / 说明使用场景和改进目标。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use fictional examples. Do not post credentials, private URLs or production data. Follow SECURITY.md for vulnerabilities.
+        请使用虚构示例，勿公开凭据、私密链接或生产数据。安全问题请按 SECURITY.md 私下报告。
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? / 使用场景
+      description: What gets in the way today? / 目前遇到了什么困难？
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired behavior / 期望行为
+      description: Give an example of a successful result. / 请举例说明如何判断需求已满足。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and trade-offs / 替代方案与取舍
+      description: Mention workarounds and any impact on cost, privacy or stored data. / 可说明现有办法及对费用、隐私或历史数据的影响。
