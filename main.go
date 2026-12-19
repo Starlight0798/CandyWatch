@@ -83,8 +83,11 @@ func (a *App) routes(password string) http.Handler {
 		events, e := a.store.events()
 		now := time.Now().Unix()
 		totals := a.ledgers(now)
-		cfg, states := a.cfg.public(), a.publicStates(now, totals)
-		payload := encoded(map[string]any{"config": cfg, "ledgers": totals, "states": states, "recent": recent, "events": events})
+		order := a.board.settings.MonitorOrder
+		payload := encoded(map[string]any{
+			"config": a.cfg.public(), "manualOrder": order != nil, "monitorOrder": order,
+			"ledgers": totals, "states": a.publicStates(now, totals), "recent": recent, "events": events,
+		})
 		a.Unlock()
 		if err == nil && e == nil {
 			digest := sha256.Sum256([]byte(payload))
@@ -192,6 +195,7 @@ func (a *App) managementRoutes(api *http.ServeMux) {
 	api.HandleFunc("GET /api/diagnostics/{id}", a.diagnosticHistory)
 	api.HandleFunc("POST /api/diagnostics/{id}", a.startDiagnostic)
 	api.HandleFunc("POST /api/diagnostics/{id}/cancel", a.cancelDiagnostic)
+	api.HandleFunc("PUT /api/monitor-order", a.monitorOrder)
 	api.HandleFunc("GET /api/board/settings", a.boardSettings)
 	api.HandleFunc("PUT /api/board/settings", a.boardSettings)
 	api.HandleFunc("GET /api/board/preview", a.boardPreview)

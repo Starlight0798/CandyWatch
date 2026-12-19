@@ -186,6 +186,8 @@ export interface EventRow {
 }
 export interface Snapshot {
   config: Config;
+  manualOrder: boolean;
+  monitorOrder: string[] | null;
   states: Record<string, State>;
   ledgers: Record<
     string,

@@ -1,0 +1,83 @@
+.pulse-legend,
+.pulse-legend span {
+  display: flex;
+  align-items: center;
+}
+.pulse-legend {
+  gap: 6px 15px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+}
+.pulse-legend span {
+  gap: 5px;
+  white-space: nowrap;
+}
+.pulse-legend i,
+.pulse-preview header i {
+  height: 8px;
+  width: 8px;
+  border-radius: 3px;
+  background: var(--pulse-tone);
+}
+.pulse-fill {
+  background: linear-gradient(#ffffff16, #00000006), var(--pulse-tone);
+}
+:is(.pulse-line, .pulse-track, .pulse-legend, .pulse-preview)
+  [data-tone="pass"] {
+  --pulse-tone: #23b482;
+}
+:is(.pulse-line, .pulse-track, .pulse-legend, .pulse-preview)
+  [data-tone="wrong"] {
+  --pulse-tone: #ed5365;
+}
+:is(.pulse-line, .pulse-track, .pulse-legend, .pulse-preview)
+  :is([data-tone="format"], [data-tone="incomplete"]) {
+  --pulse-tone: #f4893a;
+}
+:is(.pulse-line, .pulse-track, .pulse-legend, .pulse-preview)
+  [data-tone="error"] {
+  --pulse-tone: #9974ef;
+}
+:is(.pulse-line, .pulse-track, .pulse-legend, .pulse-preview)
+  [data-tone="timeout"] {
+  --pulse-tone: #eabc25;
+}
+:is(.pulse-line, .pulse-track, .pulse-legend, .pulse-preview)
+  [data-tone="empty"] {
+  --pulse-tone: color-mix(in srgb, var(--muted) 18%, var(--card));
+}
+:is(.pulse-line, .pulse-track, .pulse-legend, .pulse-preview)
+  [data-tone="missing"] {
+  --pulse-tone: var(--muted);
+}
+.pulse-legend i[data-tone="missing"],
+.pulse-preview header i[data-tone="missing"],
+[data-tone="missing"] .pulse-fill,
+.pulse-fill[data-tone="missing"] {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--line) 0 3px,
+    var(--muted) 3px 4px
+  );
+}
+:is(.pulse-line, .pulse-track, .pulse-legend, .pulse-preview)
+  [data-tone="nonpositive"] {
+  --pulse-tone: #bbdcfb;
+}
+:is(.pulse-line, .pulse-track, .pulse-legend, .pulse-preview)
+  [data-tone="small"] {
+  --pulse-tone: #7cbaf4;
+}
+:is(.pulse-line, .pulse-track, .pulse-legend, .pulse-preview)
+  [data-tone="medium"] {
+  --pulse-tone: #388ae1;
+}
+:is(.pulse-line, .pulse-track, .pulse-legend, .pulse-preview)
+  [data-tone="large"] {
+  --pulse-tone: #1955ad;
+}
+@container (max-width:740px) {
+  .pulse-legend {
+    gap: 5px 12px;
+  }
+}

@@ -50,19 +50,20 @@ type boardContextCost struct {
 }
 
 type boardLine struct {
-	Name       string       `json:"name"`
-	Provider   string       `json:"provider"`
-	Group      string       `json:"group"`
-	Model      string       `json:"model"`
-	Enabled    bool         `json:"enabled"`
-	Status     string       `json:"status"`
-	Multiplier *float64     `json:"multiplier,omitempty"`
-	Price      *boardPrice  `json:"price,omitempty"`
-	Points     []boardPoint `json:"points"`
-	Total      int          `json:"total"`
-	Valid      int          `json:"valid"`
-	Correct    int          `json:"correct"`
-	AvgMS      *float64     `json:"avgMs"`
+	Name           string       `json:"name"`
+	Provider       string       `json:"provider"`
+	Group          string       `json:"group"`
+	Model          string       `json:"model"`
+	Enabled        bool         `json:"enabled"`
+	Status         string       `json:"status"`
+	Multiplier     *float64     `json:"multiplier,omitempty"`
+	Price          *boardPrice  `json:"price,omitempty"`
+	Points         []boardPoint `json:"points"`
+	TimelinePoints []boardPoint `json:"timelinePoints,omitzero"`
+	Total          int          `json:"total"`
+	Valid          int          `json:"valid"`
+	Correct        int          `json:"correct"`
+	AvgMS          *float64     `json:"avgMs"`
 
 	ContextPatterns *boardPatterns    `json:"contextPatterns,omitempty"`
 	ContextCost     *boardContextCost `json:"contextCost,omitempty"`
@@ -177,16 +178,26 @@ const boardSamples = `WITH cutoffs AS (
 ) `
 
 // publishBoard gates public access; the admin preview also works before enabling sharing.
-func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (any, error) {
+func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, window boardWindow) (any, error) {
 	if err := opt.validateContext(); err != nil {
 		return nil, err
 	}
-	if hours <= 0 || hours > opt.Days*24 {
+	if window.hours <= 0 || max(window.hours, window.timelineHours) > opt.Days*24 {
 		return nil, sql.ErrNoRows
 	}
 	targets, err := boardTargets(cfg, opt)
 	if err != nil {
 		return nil, err
+	}
+	since := now - int64(window.hours)*storageHour
+	timelineSince := since
+	separate := opt.Timeline && (window.limit > 0 || window.timelineHours > 0)
+	if separate {
+		if window.limit > 0 {
+			timelineSince = now - int64(opt.Days)*storageDay
+		} else {
+			timelineSince = now - int64(window.timelineHours)*storageHour
+		}
 	}
 	lines := make([]boardLine, len(targets))
 	events := []boardEvent{}
@@ -204,6 +215,9 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 		sums[i].drift = m.DriftRatio
 		l := &lines[i]
 		l.Points = []boardPoint{}
+		if separate {
+			l.TimelinePoints = []boardPoint{}
+		}
 		if opt.ContextCost {
 			l.ContextCost = &boardContextCost{}
 		}
@@ -242,22 +256,30 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 		}
 	}
 	err = boardRead(s, func(db *sql.DB) error {
-		rows, err := db.Query(boardSamples+`SELECT x.idx,x.stamp,x.slot,x.alert,r.data->>'status',r.data->>'ms',
- r.data->>'input',r.data->>'output',r.data->>'baseline',CASE WHEN ?6 THEN r.data->>'overhead' END
- FROM samples x CROSS JOIN runs r ON r.id=x.id WHERE x.stamp>=?2 ORDER BY x.stamp,x.round,x.idx`,
-			encoded(targets), now-int64(hours)*storageHour, now, now, candy.Version,
-			opt.ContextHeatmap || opt.ContextPatterns || opt.ContextCost)
+		// Every round stamped in the union has a matching run in ticks. Rank
+		// only after alignment and slot assignment, even at a same-second cut.
+		position := "0"
+		if separate && window.limit > 0 {
+			position = "row_number() OVER (PARTITION BY idx ORDER BY stamp DESC,round DESC)"
+		}
+		rows, err := db.Query(boardSamples+`, ranked AS (
+ SELECT *,`+position+` AS pos FROM samples WHERE stamp>=?2
+) SELECT x.idx,x.stamp,x.slot,x.alert,r.data->>'status',r.data->>'ms',
+ r.data->>'input',r.data->>'output',r.data->>'baseline',CASE WHEN ?6 THEN r.data->>'overhead' END,x.pos
+ FROM ranked x CROSS JOIN runs r ON r.id=x.id WHERE x.stamp>=?7 OR x.pos<=?8 ORDER BY x.stamp,x.round,x.idx`,
+			encoded(targets), min(since, timelineSince), now, now, candy.Version,
+			opt.ContextHeatmap || opt.ContextPatterns || opt.ContextCost, since, window.limit)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var i int
+			var i, pos int
 			var pt boardPoint
 			var alert string
 			var r Run
 			var overhead []byte
-			if err := rows.Scan(&i, &pt.At, &pt.Slot, &alert, &r.Status, &pt.MS, &r.Input, &r.Output, &r.Baseline, &overhead); err != nil {
+			if err := rows.Scan(&i, &pt.At, &pt.Slot, &alert, &r.Status, &pt.MS, &r.Input, &r.Output, &r.Baseline, &overhead, &pos); err != nil {
 				return err
 			}
 			l, sum := &lines[i], &sums[i]
@@ -266,44 +288,49 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 					return err
 				}
 			}
+			if opt.ContextHeatmap && r.Overhead != nil {
+				pt.ContextDelta = &r.Overhead.Delta
+			}
+			pt.Status = r.Status
+			kind := ""
+			switch r.Status {
+			case "pass":
+				pt.Status = "ok"
+			case "format", "wrong":
+				kind = "quality"
+			case "error", "timeout", "incomplete":
+				kind = "down"
+			default:
+				return errors.New("invalid board run status")
+			}
+			if opt.Tokens {
+				pt.Input, pt.Output = r.Input, r.Output
+			}
+			if separate && pt.At >= timelineSince && pos <= window.limit {
+				l.TimelinePoints = append(l.TimelinePoints, pt)
+			}
+			if pt.At < since {
+				continue
+			}
+			if opt.Timeline {
+				l.Points = append(l.Points, pt)
+			}
 			if opt.ContextPatterns && r.Overhead != nil {
 				sum.overheads = append(sum.overheads, r.Overhead)
 			}
 			if l.ContextCost != nil {
 				l.ContextCost.add(r.Overhead)
 			}
-			if opt.ContextHeatmap && r.Overhead != nil {
-				pt.ContextDelta = &r.Overhead.Delta
-			}
 			l.Total++
 			sum.ms += pt.MS
-			switch r.Status {
-			case "pass":
-				pt.Status = "ok"
-				l.Correct++
+			if kind != "down" {
 				l.Valid++
-			case "format", "wrong":
-				pt.Status = r.Status
-				l.Valid++
-			case "error", "timeout", "incomplete":
-				pt.Status = "error"
-			default:
-				return errors.New("invalid board run status")
 			}
-			if opt.Timeline {
-				if opt.Tokens {
-					pt.Input, pt.Output = r.Input, r.Output
-				}
-				l.Points = append(l.Points, pt)
+			if pt.Status == "ok" {
+				l.Correct++
 			}
 			// Events describe observed transitions, not replays of private alerts.
-			kind := ""
-			switch {
-			case pt.Status == "error":
-				kind = "down"
-			case pt.Status != "ok":
-				kind = "quality"
-			case sum.drift != nil && r.comparableInput() && r.Baseline != nil && *r.Baseline > 0 && r.drift() >= *sum.drift:
+			if kind == "" && sum.drift != nil && r.comparableInput() && r.Baseline != nil && *r.Baseline > 0 && r.drift() >= *sum.drift {
 				kind = "drift"
 			}
 			if opt.Events && kind != sum.kind {
@@ -347,7 +374,7 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, hours int) (a
 		}
 	}
 	slices.Reverse(events)
-	data := map[string]any{"updated": now, "title": opt.Title, "description": opt.Description, "hours": hours, "days": opt.Days, "minSamples": opt.MinSamples, "routes": lines, "events": events}
+	data := map[string]any{"updated": now, "title": opt.Title, "description": opt.Description, "hours": window.hours, "days": opt.Days, "minSamples": opt.MinSamples, "routes": lines, "events": events}
 	if opt.ContextHeatmap {
 		data["contextHeatmap"] = true
 	}

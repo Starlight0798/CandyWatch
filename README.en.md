@@ -108,7 +108,14 @@ At startup, CandyWatch recomputes history locally from retained Candy V2 puzzles
 
 ### Share a public dashboard
 
-Your team can filter routes by model and provider on a separate status page. Choose a time window from one hour to 30 days. The timeline adapts to the actual check interval.
+Create a separate status page for your team with model and provider filters. The summary uses the global statistics window. Public timeline modes are selected independently and stay within the saved sharing time limit.
+
+- Each route defaults to its last 24 checks, with 24 / 48 / 100 available. Time aggregation offers 1h / 6h / 24h / 7d / 30d within the sharing limit, split into 24 aligned cells. Real gaps stay gray.
+- Status colors match the admin console. Green means correct, red incorrect, orange format error or incomplete response, purple request failure and yellow timeout. Details and counts preserve timeout, incomplete response and other statuses separately.
+- In the admin console, drag a monitor handle with a mouse or touch, or focus it and use the arrow keys or Home / End. Manual order is saved on the server, and the public board follows it for shared routes only. Temporary issue, name or latency sorts leave the saved order unchanged.
+- Reordering is saved independently of monitor settings and keeps diagnostics and check schedules running. New routes are appended and removed routes leave the saved order.
+
+Existing screenshots show the previous interface and remain as layout references.
 
 1. Set a separate listener with `-public-listen` and proxy `/` to it. Keep the admin listener on loopback.
 2. In **Public sharing**, select routes and fields. Arrange the summary, route status, rankings, events and methodology.

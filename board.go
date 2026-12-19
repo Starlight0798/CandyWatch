@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,7 +69,8 @@ type BoardOptions struct {
 }
 type boardSettings struct {
 	BoardOptions
-	Digest [32]byte
+	Digest       [32]byte
+	MonitorOrder []string `json:"monitorOrder,omitzero"`
 }
 
 func boardModules() []string {
@@ -112,6 +114,11 @@ func (b boardSettings) validate(c Config) error {
 		}
 		ids[r.ID], names[r.Alias] = true, true
 	}
+	if b.MonitorOrder != nil {
+		if err := validateMonitorOrder(c, b.MonitorOrder); err != nil {
+			return err
+		}
+	}
 	return b.validateContext()
 }
 
@@ -129,8 +136,43 @@ func (b boardSettings) prune(old, next Config) boardSettings {
 	if len(routes) == 0 {
 		b.Enabled = false
 	}
+	// Manual order follows monitor IDs, independently of sharing consent. Keep
+	// surviving IDs in place and append new monitors in configuration order.
+	if b.MonitorOrder != nil {
+		order := make([]string, 0, len(next.Monitors))
+		for _, id := range b.MonitorOrder {
+			if next.monitor(id).ID != "" {
+				order = append(order, id)
+			}
+		}
+		for _, m := range next.Monitors {
+			if old.monitor(m.ID).ID == "" {
+				order = append(order, m.ID)
+			}
+		}
+		b.MonitorOrder = order
+	}
 	return b
 }
+
+func (b boardSettings) orderedOptions() BoardOptions {
+	opt := b.BoardOptions
+	if b.MonitorOrder == nil {
+		return opt
+	}
+	shared := make(map[string]BoardRoute, len(b.Routes))
+	for _, route := range b.Routes {
+		shared[route.ID] = route
+	}
+	opt.Routes = make([]BoardRoute, 0, len(b.Routes))
+	for _, id := range b.MonitorOrder {
+		if route, ok := shared[id]; ok {
+			opt.Routes = append(opt.Routes, route)
+		}
+	}
+	return opt
+}
+
 func (s *Store) saveBoard(tx *sql.Tx, b boardSettings) error {
 	sealed := s.Seal(nil, nil, []byte(encoded(b)), []byte("board_settings"))
 	_, err := tx.Exec(`INSERT OR REPLACE INTO board_settings VALUES(1,?)`, sealed)
@@ -173,7 +215,7 @@ type boardState struct {
 // Each publication owns its sessions and cached output. Switching policy retires both.
 func (a *App) publishBoard(b boardSettings) {
 	revision := rand.Text()
-	api := a.boardAPI(a.cfg, b.BoardOptions, revision)
+	api := a.boardAPI(a.cfg, b.orderedOptions(), revision)
 	state := boardState{listen: a.board.listen, settings: b, revision: revision, preview: api, public: http.NotFoundHandler()}
 	if b.Enabled {
 		state.public = api
@@ -183,6 +225,61 @@ func (a *App) publishBoard(b boardSettings) {
 	}
 	a.board = state
 }
+func validateMonitorOrder(cfg Config, ids []string) error {
+	if ids == nil || len(ids) != len(cfg.Monitors) {
+		return errors.New("监控顺序必须包含全部监控 / Monitor order must include every monitor")
+	}
+	remaining := make(map[string]bool, len(ids))
+	for _, m := range cfg.Monitors {
+		remaining[m.ID] = true
+	}
+	for _, id := range ids {
+		if !remaining[id] {
+			return errors.New("监控顺序无效 / Invalid monitor order")
+		}
+		delete(remaining, id)
+	}
+	return nil
+}
+
+func (a *App) monitorOrder(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Revision *int     `json:"revision"`
+		IDs      []string `json:"ids"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	a.Lock()
+	defer a.Unlock()
+	if in.Revision == nil {
+		http.Error(w, "缺少配置版本 / Missing revision", http.StatusBadRequest)
+		return
+	}
+	if *in.Revision != a.cfg.Revision {
+		http.Error(w, "配置已更新，请刷新 / Refresh settings", http.StatusConflict)
+		return
+	}
+	if err := validateMonitorOrder(a.cfg, in.IDs); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	b := a.board.settings
+	if b.MonitorOrder != nil && slices.Equal(b.MonitorOrder, in.IDs) {
+		reply(w, true, nil)
+		return
+	}
+	// Keep diagnostics applicable: the revision identifies probe configuration,
+	// not presentation. Concurrent saves for the same revision serialize here.
+	b.MonitorOrder = slices.Clone(in.IDs)
+	if err := a.store.transaction(func(tx *sql.Tx) error { return a.store.saveBoard(tx, b) }); err != nil {
+		reply(w, nil, err)
+		return
+	}
+	a.publishBoard(b)
+	reply(w, true, nil)
+}
+
 func (a *App) boardSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		BoardOptions
@@ -280,9 +377,31 @@ type boardEntry struct {
 	data  []byte
 }
 
+type boardWindow struct {
+	hours, timelineHours, limit int
+}
+
+func parseBoardWindow(q url.Values, days int) (boardWindow, bool) {
+	var window boardWindow
+	if len(q["hours"]) != 1 || len(q["timeline"]) > 1 {
+		return window, false
+	}
+	window.hours = map[string]int{"1": 1, "24": 24, "168": 168, "720": 720}[q.Get("hours")]
+	if window.hours == 0 || window.hours > days*24 {
+		return window, false
+	}
+	if !q.Has("timeline") {
+		return window, true
+	}
+	mode := q.Get("timeline")
+	window.limit = map[string]int{"24": 24, "48": 48, "100": 100}[mode]
+	window.timelineHours = map[string]int{"1h": 1, "6h": 6, "24h": 24, "7d": 168, "30d": 720}[mode]
+	return window, window.limit != 0 || window.timelineHours > 0 && window.timelineHours <= days*24
+}
+
 func (a *App) boardAPI(cfg Config, b BoardOptions, revision string) http.Handler {
 	var mu sync.Mutex
-	cache := map[int]boardEntry{}
+	cache := map[boardWindow]boardEntry{}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" {
 			http.NotFound(w, r)
@@ -296,29 +415,33 @@ func (a *App) boardAPI(cfg Config, b BoardOptions, revision string) http.Handler
 			}, nil)
 			return
 		}
-		q := r.URL.Query()
+		q, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil || len(q["revision"]) > 1 {
+			http.Error(w, "Invalid query", 400)
+			return
+		}
 		if q.Get("revision") != revision {
 			http.Error(w, "Refresh board", 409)
 			return
 		}
 		switch r.URL.Path {
 		case boardBase + "/data":
-			hours, err := strconv.Atoi(q.Get("hours"))
-			if err != nil || hours > b.Days*24 || hours != 1 && hours != 24 && hours != 168 && hours != 720 {
+			window, ok := parseBoardWindow(q, b.Days)
+			if !ok {
 				http.Error(w, "Invalid range", 400)
 				return
 			}
 			mu.Lock()
-			entry := cache[hours]
+			entry := cache[window]
 			if !time.Now().Before(entry.until) {
-				data, err := buildBoard(a.store, cfg, b, time.Now().Unix(), hours)
+				data, err := buildBoard(a.store, cfg, b, time.Now().Unix(), window)
 				if err != nil {
 					mu.Unlock()
 					reply(w, nil, err)
 					return
 				}
 				entry = boardEntry{time.Now().Add(boardTTL), []byte(encoded(data))}
-				cache[hours] = entry
+				cache[window] = entry
 			}
 			mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")

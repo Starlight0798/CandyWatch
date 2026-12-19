@@ -9,23 +9,25 @@ import { createPortal } from "react-dom";
 import { ArrowUpRight, ChartNoAxesColumn, ChevronDown, X } from "lucide-react";
 import { toast } from "sonner";
 import { t, english } from "./i18n";
-import type { Run, Verdict } from "./types";
+import type { Run } from "./types";
 import type { Overhead } from "./overhead";
+import {
+  aggregate,
+  counts,
+  deltaLabel,
+  deltaLegend,
+  deltaTone,
+  labels,
+  legend,
+  periods,
+  total,
+  valid,
+  type Mode,
+  type StatusCounts,
+} from "./timelineShared";
+import "./timelineShared.css";
 import "./timeline.css";
 
-const counts = {
-  "24": t("最近 24 次", "Last 24 checks"),
-  "48": t("最近 48 次", "Last 48 checks"),
-  "100": t("最近 100 次", "Last 100 checks"),
-};
-const periods = {
-  "1h": t("最近 1 小时", "Last hour"),
-  "6h": t("最近 6 小时", "Last 6 hours"),
-  "24h": t("最近 24 小时", "Last 24 hours"),
-  "7d": t("最近 7 天", "Last 7 days"),
-  "30d": t("最近 30 天", "Last 30 days"),
-};
-type Mode = keyof typeof counts | keyof typeof periods;
 type Sample = Pick<
   Run,
   | "id"
@@ -38,7 +40,7 @@ type Sample = Pick<
   | "reasoning"
   | "text"
 > & { answer: number; overhead?: Overhead };
-type Group = Record<Verdict, number> & {
+type Group = StatusCounts & {
   from: number;
   to: number;
   latest?: Sample;
@@ -46,28 +48,7 @@ type Group = Record<Verdict, number> & {
 type Series = { samples: Sample[]; buckets: Group[] };
 type Data = { lines: Record<string, Series> };
 type Read = <T>(path: string) => Promise<T>;
-const legend = {
-  pass: t("正确", "Correct"),
-  wrong: t("答错", "Incorrect"),
-  format: t("格式 / 不完整", "Format error / Incomplete"),
-  error: t("请求失败", "Request failed"),
-  timeout: t("超时", "Timeout"),
-  empty: t("无数据", "No data"),
-};
-const labels = {
-  ...legend,
-  format: t("格式错误", "Format error"),
-  incomplete: t("回答不完整", "Incomplete response"),
-};
 const locale = t("zh-CN", "en-US");
-const deltaLegend = {
-  nonpositive: "≤ 0",
-  small: "+1–99",
-  medium: "+100–999",
-  large: "≥ +1,000",
-  empty: legend.empty,
-};
-const deltaLabel = t("上下文差值", "Context delta");
 const signed = new Intl.NumberFormat(locale, { signDisplay: "exceptZero" });
 const extraCost = new Intl.NumberFormat(locale, {
   style: "currency",
@@ -75,14 +56,6 @@ const extraCost = new Intl.NumberFormat(locale, {
   signDisplay: "exceptZero",
   maximumSignificantDigits: 7,
 });
-function deltaTone(overhead?: Overhead): keyof typeof deltaLegend {
-  if (!overhead) return "empty";
-  const { delta } = overhead;
-  if (delta <= 0) return "nonpositive";
-  if (delta < 100) return "small";
-  if (delta < 1000) return "medium";
-  return "large";
-}
 const checks = (n: number) =>
   english
     ? `${n.toLocaleString(locale)} ${n === 1 ? "check" : "checks"}`
@@ -111,8 +84,6 @@ function interval(g: Group) {
 }
 const elapsed = (ms: number) =>
   ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`;
-const valid = (g: Group) => g.pass + g.wrong + g.format;
-const total = (g: Group) => valid(g) + g.incomplete + g.error + g.timeout;
 const rate = (n: number, d: number) =>
   d ? `${((100 * n) / d).toFixed(1)}%` : "—";
 
@@ -311,25 +282,6 @@ type Cell = {
   tone: keyof typeof labels;
   strength?: number;
 };
-function aggregate(group: Group): Cell {
-  const n = total(group);
-  if (!n) return { group, tone: "empty" };
-  const faults = {
-    wrong: group.wrong,
-    format: group.format + group.incomplete,
-    error: group.error,
-    timeout: group.timeout,
-  };
-  const common = (Object.keys(faults) as (keyof typeof faults)[]).reduce(
-    (a, b) => (faults[b] > faults[a] ? b : a),
-  );
-  return {
-    group,
-    sample: group.latest,
-    tone: n === group.pass ? "pass" : common,
-    strength: n === group.pass ? 1 : 0.44 + 0.56 * (1 - group.pass / n),
-  };
-}
 function describe({ sample, group }: Cell) {
   if (group)
     return `${interval(group)} · ${t(`${total(group)} 次，正确 ${group.pass} 次`, `${checks(total(group))}, ${group.pass} correct`)}`;
@@ -383,7 +335,11 @@ export function Timeline({
   const { buckets, samples } = line;
   const cells: Cell[] = countMode
     ? samples.map((sample) => ({ sample, tone: sample.status }))
-    : buckets.map(aggregate);
+    : buckets.map((group) => ({
+        group,
+        sample: group.latest,
+        ...aggregate(group),
+      }));
   const active =
     hover && cells.find((cell, i) => cellKey(cell, i) === hover.key);
   const n = countMode
@@ -422,7 +378,7 @@ export function Timeline({
         )}
       >
         {Array.from({ length: padding }, (_, i) => (
-          <i key={`blank${i}`} data-tone="empty" />
+          <i key={`blank${i}`} className="pulse-fill" data-tone="empty" />
         ))}
         {cells.map((cell, i) => {
           const { sample, group, tone } = cell;
@@ -434,7 +390,7 @@ export function Timeline({
               aria-label={
                 describe(cell) +
                 (context && sample
-                  ? ` · ${group ? t("最后一次", "Last check") + " · " : ""}${deltaLabel}: ${sample.overhead ? signed.format(sample.overhead.delta) : legend.empty}`
+                  ? ` · ${group ? t("最后一次", "Last check") + " · " : ""}${deltaLabel}: ${sample.overhead ? signed.format(sample.overhead.delta) : deltaLegend.missing}`
                   : "") +
                 (sample
                   ? group
@@ -445,7 +401,9 @@ export function Timeline({
                     : t("，查看详情", ". View check details")
                   : "")
               }
-              data-tone={context ? deltaTone(sample?.overhead) : tone}
+              data-tone={
+                context && sample ? deltaTone(sample.overhead?.delta) : tone
+              }
               data-active={active === cell}
               onPointerEnter={(e) => {
                 if (e.pointerType === "mouse") peek(e.currentTarget, i, false);
@@ -470,7 +428,10 @@ export function Timeline({
                 else inspect(sample);
               }}
             >
-              <i style={{ opacity: context ? undefined : cell.strength }} />
+              <i
+                className="pulse-fill"
+                style={{ opacity: context ? undefined : cell.strength }}
+              />
             </button>
           );
         })}
@@ -555,7 +516,7 @@ function Preview({
       data-pinned={pinned}
     >
       <header>
-        <i data-tone={context ? deltaTone(overhead) : tone} />
+        <i data-tone={context && s ? deltaTone(overhead?.delta) : tone} />
         <b>{g ? checks(total(g)) : labels[tone]}</b>
         {s && !g && <span>#{s.round}</span>}
         {pinned && (
@@ -578,7 +539,7 @@ function Preview({
           <dd>
             {overhead
               ? `${signed.format(overhead.delta)} ${t("Token", Math.abs(overhead.delta) === 1 ? "token" : "tokens")}`
-              : legend.empty}
+              : deltaLegend.missing}
           </dd>
           {overhead && (
             <>

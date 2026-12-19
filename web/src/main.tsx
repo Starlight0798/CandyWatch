@@ -4,6 +4,7 @@ import {
   useState,
   useEffect,
   useRef,
+  type PointerEvent as ReactPointerEvent,
   lazy,
   Suspense,
 } from "react";
@@ -43,6 +44,7 @@ import {
   Settings2,
   FlaskConical,
   Stethoscope,
+  GripVertical,
   X,
   ChevronRight,
   ArrowLeft,
@@ -220,8 +222,14 @@ const descriptions = [
     "核对费用覆盖率、线路成本与额外输入开销",
     "Review cost coverage, route costs and input overhead",
   ),
-  tr("选择对外展示的线路、数据和访问方式", "Choose which routes and metrics to share, and who can see them"),
-  tr("对比输入差额、缓存和费用影响", "Compare input deltas, caching and cost impact"),
+  tr(
+    "选择对外展示的线路、数据和访问方式",
+    "Choose which routes and metrics to share, and who can see them",
+  ),
+  tr(
+    "对比输入差额、缓存和费用影响",
+    "Compare input deltas, caching and cost impact",
+  ),
 ];
 
 // Delegate to one floating label, including controls in native modal dialogs.
@@ -313,15 +321,36 @@ const apiErrors = new Map([
   ["密码错误", "Incorrect password."],
   ["在线会话已满", "The session limit has been reached."],
   ["请登录", "Please sign in."],
-  ["数据读取失败，请查看服务日志", "Could not read the data. Check the service logs."],
+  [
+    "数据读取失败，请查看服务日志",
+    "Could not read the data. Check the service logs.",
+  ],
   ["请选择时间段", "Select a time range."],
-  ["请选择有效的起止时间（最多 366 天）", "Select a valid time range of up to 366 days."],
+  [
+    "请选择有效的起止时间（最多 366 天）",
+    "Select a valid time range of up to 366 days.",
+  ],
   ["无效游标", "Invalid page cursor."],
-  ["请选择监控项、比较范围和同轮条件", "Select monitors, a comparison range and matching criteria."],
-  ["请选择相同模型的不同监控项", "Select different monitors for the same model."],
-  ["配置已更新，请关闭编辑窗口并刷新后重试", "Configuration changed. Close the editor and refresh before retrying."],
-  ["该监控正在执行，请稍后编辑", "Wait for the current check to finish before editing."],
-  ["检测中，请稍后删除", "Wait for the current check to finish before deleting."],
+  [
+    "请选择监控项、比较范围和同轮条件",
+    "Select monitors, a comparison range and matching criteria.",
+  ],
+  [
+    "请选择相同模型的不同监控项",
+    "Select different monitors for the same model.",
+  ],
+  [
+    "配置已更新，请关闭编辑窗口并刷新后重试",
+    "Configuration changed. Close the editor and refresh before retrying.",
+  ],
+  [
+    "该监控正在执行，请稍后编辑",
+    "Wait for the current check to finish before editing.",
+  ],
+  [
+    "检测中，请稍后删除",
+    "Wait for the current check to finish before deleting.",
+  ],
   ["监控不存在或未开启限次", "Monitor not found or no check limit set."],
   ["监控正在执行", "A check is already running."],
   ["监控不存在", "Monitor not found."],
@@ -385,17 +414,39 @@ function timing(r: Run) {
 }
 function contextLabel(r: Run, compact: boolean) {
   const o = r.overhead!;
-  const signed = (v: number) => (v > 0 ? "+" : "") + v.toLocaleString(english ? "en-US" : "zh-CN");
+  const signed = (v: number) =>
+    (v > 0 ? "+" : "") + v.toLocaleString(english ? "en-US" : "zh-CN");
   const ratio = `${((o.base + o.delta) / o.base).toFixed(2)}×`;
-  const cache = r.cached == null || !r.input ? "—" : `${(100 * r.cached / r.input).toFixed(1)}%`;
+  const cache =
+    r.cached == null || !r.input
+      ? "—"
+      : `${((100 * r.cached) / r.input).toFixed(1)}%`;
   const label = `${tr("上下文", "Context")} ${signed(o.delta)} · ${ratio}`;
   if (compact) return `${label} · ${tr("缓存", "Cache")} ${cache}`;
-  const source = o.source === "history" ? tr("历史中位数", "Historical median") : o.source === "peer" ? tr("同轮最低", "Round minimum") : `${tr("本地估算", "Local estimate")} (${o.source})`;
-  const cost = o.extraCny !== undefined ? `¥${o.extraCny.toFixed(6)}` : o.upperExtraCny !== undefined ? `≤ ¥${o.upperExtraCny.toFixed(6)}` : "—";
-  return `${source} ${value(o.base)} · ${tr("上游输入", "Reported input")} ${value(r.input)} · ${label} · ${tr("缓存", "Cache")} ${cache} · ${tr("未缓存", "Uncached")} ${r.cached == null || r.input == null ? "—" : value(r.input-r.cached)} · ${tr("相对无缓存基线费用差", "Cost delta vs uncached baseline")} ${cost}`;
+  const source =
+    o.source === "history"
+      ? tr("历史中位数", "Historical median")
+      : o.source === "peer"
+        ? tr("同轮最低", "Round minimum")
+        : `${tr("本地估算", "Local estimate")} (${o.source})`;
+  const cost =
+    o.extraCny !== undefined
+      ? `¥${o.extraCny.toFixed(6)}`
+      : o.upperExtraCny !== undefined
+        ? `≤ ¥${o.upperExtraCny.toFixed(6)}`
+        : "—";
+  return `${source} ${value(o.base)} · ${tr("上游输入", "Reported input")} ${value(r.input)} · ${label} · ${tr("缓存", "Cache")} ${cache} · ${tr("未缓存", "Uncached")} ${r.cached == null || r.input == null ? "—" : value(r.input - r.cached)} · ${tr("相对无缓存基线费用差", "Cost delta vs uncached baseline")} ${cost}`;
 }
 
-function Detail({ r, close, analyze }: { r: Run; close: () => void; analyze: () => void }) {
+function Detail({
+  r,
+  close,
+  analyze,
+}: {
+  r: Run;
+  close: () => void;
+  analyze: () => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current!.showModal();
@@ -550,7 +601,15 @@ function Detail({ r, close, analyze }: { r: Run; close: () => void; analyze: () 
           </>
         )}
       </p>
-      {r.overhead && <p>{contextLabel(r, false)}{" "}<button type="button" className="link" onClick={analyze}>{tr("查看上下文分析", "View context analysis")} <ArrowUpRight size={13} /></button></p>}
+      {r.overhead && (
+        <p>
+          {contextLabel(r, false)}{" "}
+          <button type="button" className="link" onClick={analyze}>
+            {tr("查看上下文分析", "View context analysis")}{" "}
+            <ArrowUpRight size={13} />
+          </button>
+        </p>
+      )}
       <CostDetail r={r} />
       <details>
         <summary
@@ -733,6 +792,28 @@ function Loading() {
     </div>
   );
 }
+function resolveManualMonitors({
+  config,
+  manualOrder,
+  monitorOrder,
+}: Snapshot) {
+  const invalid = () => new Error(tr("监控顺序无效", "Invalid monitor order"));
+  if (manualOrder !== (monitorOrder !== null)) throw invalid();
+  if (monitorOrder === null) return config.monitors;
+  if (
+    !Array.isArray(monitorOrder) ||
+    monitorOrder.length !== config.monitors.length
+  )
+    throw invalid();
+  const remaining = new Map(config.monitors.map((m) => [m.id, m]));
+  return monitorOrder.map((id) => {
+    const monitor = remaining.get(id);
+    if (!monitor) throw invalid();
+    remaining.delete(id);
+    return monitor;
+  });
+}
+
 function App() {
   const passwordLabel = tr("管理密码", "Admin password");
   const [currency, setCurrency] = useState<Currency>(() =>
@@ -742,7 +823,7 @@ function App() {
     currency === "CNY"
       ? tr("切换到站内美元额度", "Switch to USD credits")
       : tr("切换到人民币预估成本", "Switch to estimated cost in CNY");
-  const [snap, setSnap] = useState<Snapshot>(),
+  const [snap, setSnap] = useState<Snapshot & { manualMonitors: Monitor[] }>(),
     [login, setLogin] = useState(false),
     [error, setError] = useState(""),
     [note, setNote] = useState(""),
@@ -770,6 +851,8 @@ function App() {
     [collapsed, collapse] = useState(localStorage.sidebar === "compact"),
     [health, setHealth] = useState("all"),
     [order, setOrder] = useState("priority"),
+    [draggingId, setDraggingId] = useState<string>(),
+    [dragOverId, setDragOverId] = useState<string>(),
     [dark, theme] = useState(localStorage.theme === "dark"),
     [busy, setBusy] = useState(false);
   useTooltips();
@@ -792,13 +875,16 @@ function App() {
   }, [page, focus, !!snap]);
   const seq = useRef(0),
     syncing = useRef(false);
+  const dragRef = useRef<{ id: string; pointerId: number } | undefined>(
+    undefined,
+  );
   async function refresh() {
     const ticket = ++seq.current;
     syncing.current = true;
     try {
       const s = await api<Snapshot>("snapshot");
       if (ticket === seq.current) {
-        setSnap(s);
+        setSnap({ ...s, manualMonitors: resolveManualMonitors(s) });
         const link = new URLSearchParams(location.search);
         if (link.has("monitor")) {
           const id = link.get("monitor");
@@ -826,6 +912,10 @@ function App() {
       if (ticket === seq.current) syncing.current = false;
     }
   }
+  useEffect(() => {
+    if (snap?.manualOrder !== undefined)
+      setOrder(snap.manualOrder ? "manual" : "priority");
+  }, [snap?.manualOrder]);
   useEffect(() => {
     const expired = () => {
       seq.current++;
@@ -925,7 +1015,11 @@ function App() {
     api<Bucket[]>(`stats?${query}`)
       .then((v) => {
         if (alive) {
-          const utc = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 19).replace("T", " ");
+          const utc = (seconds: number) =>
+            new Date(seconds * 1000)
+              .toISOString()
+              .slice(0, 19)
+              .replace("T", " ");
           setReportRange(`${utc(from)} – ${utc(to)} UTC`);
           stats(v);
         }
@@ -1062,7 +1156,7 @@ function App() {
     to,
     refresh: reload + (latest === undefined ? 0 : latest),
   };
-  const { config: c, states } = snap,
+  const { config: c, states, manualMonitors } = snap,
     target = c.monitors.find((m) => m.id === diagnosis),
     current = page === 1 ? c.monitors.find((m) => m.id === focus) : undefined;
   const open = (
@@ -1092,24 +1186,12 @@ function App() {
     monitors: tr("监控", "monitor"),
     channels: tr("渠道", "channel"),
   }[create];
-  const lines = c.monitors.map((m) => ({ m, s: status(m, states[m.id]) }));
+  const monitors = order === "manual" ? manualMonitors : c.monitors;
+  const lines = monitors.map((m) => ({ m, s: status(m, states[m.id]) }));
   const attention = lines.filter(({ s }) => needsAttention(s)).length;
   const paused = lines.filter(({ s }) => s === "已暂停").length;
-  const filtered = lines
-    .filter(({ m, s }) => {
-      if (focus) return m.id === focus;
-      if (
-        health === "attention"
-          ? !needsAttention(s)
-          : health !== "all" && s !== health
-      )
-        return false;
-      return [m.name, m.model, paths.get(m.connection)]
-        .join(" ")
-        .toLowerCase()
-        .includes(filter.toLowerCase());
-    })
-    .sort((a, b) => {
+  if (order !== "manual") {
+    lines.sort((a, b) => {
       if (order === "name") return a.m.name.localeCompare(b.m.name, "zh-CN");
       if (order === "latency") {
         const x = states[a.m.id].last,
@@ -1119,6 +1201,68 @@ function App() {
       }
       return priority[a.s] - priority[b.s];
     });
+  }
+  const filtered = lines.filter(({ m, s }) => {
+    if (focus) return m.id === focus;
+    if (
+      health === "attention"
+        ? !needsAttention(s)
+        : health !== "all" && s !== health
+    )
+      return false;
+    return [m.name, m.model, paths.get(m.connection)]
+      .join(" ")
+      .toLowerCase()
+      .includes(filter.toLowerCase());
+  });
+  function saveMonitorOrder(id: string, targetId: string, after = false) {
+    if (id === targetId || busy) return;
+    const visibleIds = filtered.map(({ m }) => m.id),
+      visible = new Set(visibleIds),
+      reorderedVisible = [...visibleIds],
+      from = reorderedVisible.indexOf(id),
+      target = reorderedVisible.indexOf(targetId);
+    if (from < 0 || target < 0) return;
+    reorderedVisible.splice(from, 1);
+    const insertion = reorderedVisible.indexOf(targetId) + (after ? 1 : 0);
+    if (insertion === from) return;
+    reorderedVisible.splice(insertion, 0, id);
+    let next = 0;
+    const ids = manualMonitors.map(({ id }) =>
+      visible.has(id) ? reorderedVisible[next++] : id,
+    );
+    void act(
+      async () => {
+        const result = await api<boolean>("monitor-order", "PUT", {
+          revision: c.revision,
+          ids,
+        });
+        if (result !== true)
+          throw new Error(
+            tr("保存监控顺序失败", "Could not save monitor order"),
+          );
+        setOrder("manual");
+      },
+      tr("监控顺序已保存", "Monitor order saved"),
+    );
+  }
+  function finishPointer(e: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const element = document.elementFromPoint(e.clientX, e.clientY);
+    const target = element?.closest<HTMLElement>("article[data-monitor-id]");
+    const targetId = target?.dataset.monitorId;
+    if (targetId && targetId !== drag.id) {
+      const after =
+        e.clientY >=
+        target!.getBoundingClientRect().top +
+          target!.getBoundingClientRect().height / 2;
+      saveMonitorOrder(drag.id, targetId, after);
+    }
+    dragRef.current = undefined;
+    setDraggingId(undefined);
+    setDragOverId(undefined);
+  }
   const visibleEvents = current
     ? events.filter((e) => e.monitor === current.id)
     : events;
@@ -1205,7 +1349,7 @@ function App() {
                       aria-label={s}
                       aria-current={page === i ? "page" : undefined}
                       className={page === i ? "active" : ""}
-                      onClick={() => i === 18 ? analyze({}) : go(i)}
+                      onClick={() => (i === 18 ? analyze({}) : go(i))}
                     >
                       <Icon size={17} />
                       <span>{s}</span>
@@ -1385,9 +1529,15 @@ function App() {
                 >
                   <RefreshCw size={16} />
                 </button>
-                {page === 0 && selectedBuckets && selectedBuckets.length > 0 && (
-                  <Share config={c} stats={selectedBuckets} rangeLabel={reportRange} />
-                )}
+                {page === 0 &&
+                  selectedBuckets &&
+                  selectedBuckets.length > 0 && (
+                    <Share
+                      config={c}
+                      stats={selectedBuckets}
+                      rangeLabel={reportRange}
+                    />
+                  )}
                 {!current && [0, 1, 2, 7].includes(page) && (
                   <button
                     data-tip={tr(
@@ -1406,7 +1556,10 @@ function App() {
             {![7, 9, 13, 15, 16, 17].includes(page) && <RangeBar {...range} />}
             {auditError && (
               <p className="message wrong" role="alert">
-                {tr("变更与事件读取失败：", "Failed to load changes and events: ")}
+                {tr(
+                  "变更与事件读取失败：",
+                  "Failed to load changes and events: ",
+                )}
                 {auditError}
               </p>
             )}
@@ -1469,7 +1622,9 @@ function App() {
             )}
             {(page === 0 || page === 1) && (
               <>
-                <section className={`panel monitors${current ? " focused" : ""}`}>
+                <section
+                  className={`panel monitors${current ? " focused" : ""}`}
+                >
                   {!focus && lines.length > 0 && (
                     <div className="line section-head">
                       <h2>
@@ -1532,6 +1687,9 @@ function App() {
                             value={order}
                             onChange={(e) => setOrder(e.target.value)}
                           >
+                            <option value="manual">
+                              {tr("手动排序", "Manual order")}
+                            </option>
                             <option value="priority">
                               {tr("异常优先", "Issues first")}
                             </option>
@@ -1624,9 +1782,102 @@ function App() {
                         : tr("启用", "Enable"),
                       t = totals.get(m.id);
                     return (
-                      <article key={m.id}>
+                      <article
+                        key={m.id}
+                        data-monitor-id={m.id}
+                        className={
+                          draggingId === m.id
+                            ? "dragging"
+                            : dragOverId === m.id
+                              ? "drag-over"
+                              : undefined
+                        }
+                      >
                         <div className="route-grid">
                           <div className="identity">
+                            {!current && (
+                              <button
+                                type="button"
+                                className="route-drag-handle"
+                                aria-label={tr(
+                                  `拖动 ${m.name} 调整顺序`,
+                                  `Drag ${m.name} to reorder`,
+                                )}
+                                aria-grabbed={draggingId === m.id}
+                                aria-keyshortcuts="ArrowUp ArrowDown Home End"
+                                data-tip={tr(
+                                  "拖动以调整监控顺序",
+                                  "Drag to reorder monitors",
+                                )}
+                                disabled={busy}
+                                onPointerDown={(e) => {
+                                  e.currentTarget.setPointerCapture(
+                                    e.pointerId,
+                                  );
+                                  dragRef.current = {
+                                    id: m.id,
+                                    pointerId: e.pointerId,
+                                  };
+                                  setDraggingId(m.id);
+                                }}
+                                onPointerMove={(e) => {
+                                  if (
+                                    dragRef.current?.pointerId !== e.pointerId
+                                  )
+                                    return;
+                                  const target = document
+                                    .elementFromPoint(e.clientX, e.clientY)
+                                    ?.closest<HTMLElement>(
+                                      "article[data-monitor-id]",
+                                    );
+                                  const targetId = target?.dataset.monitorId;
+                                  setDragOverId(
+                                    targetId && targetId !== m.id
+                                      ? targetId
+                                      : undefined,
+                                  );
+                                }}
+                                onPointerUp={finishPointer}
+                                onPointerCancel={() => {
+                                  dragRef.current = undefined;
+                                  setDraggingId(undefined);
+                                  setDragOverId(undefined);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (
+                                    busy ||
+                                    ![
+                                      "ArrowUp",
+                                      "ArrowDown",
+                                      "Home",
+                                      "End",
+                                    ].includes(e.key)
+                                  )
+                                    return;
+                                  e.preventDefault();
+                                  const ids = filtered.map(
+                                    ({ m: item }) => item.id,
+                                  );
+                                  const index = ids.indexOf(m.id);
+                                  const targetIndex =
+                                    e.key === "ArrowUp"
+                                      ? Math.max(0, index - 1)
+                                      : e.key === "ArrowDown"
+                                        ? Math.min(ids.length - 1, index + 1)
+                                        : e.key === "Home"
+                                          ? 0
+                                          : ids.length - 1;
+                                  if (targetIndex !== index)
+                                    saveMonitorOrder(
+                                      m.id,
+                                      ids[targetIndex],
+                                      e.key === "ArrowDown" || e.key === "End",
+                                    );
+                                }}
+                              >
+                                <GripVertical size={16} aria-hidden="true" />
+                              </button>
+                            )}
                             {!current && (
                               <button
                                 className="title"
@@ -1686,8 +1937,14 @@ function App() {
                               )}
                             </p>
                             {st.last?.overhead && (
-                              <button type="button" className="link context-chip" data-tip={contextLabel(st.last, false)} onClick={() => analyze({ monitor: m.id })}>
-                                <Layers size={12} /> {contextLabel(st.last, true)}
+                              <button
+                                type="button"
+                                className="link context-chip"
+                                data-tip={contextLabel(st.last, false)}
+                                onClick={() => analyze({ monitor: m.id })}
+                              >
+                                <Layers size={12} />{" "}
+                                {contextLabel(st.last, true)}
                               </button>
                             )}
                           </div>
@@ -1762,10 +2019,17 @@ function App() {
                             >
                               <FlaskConical size={16} />
                             </button>
-                            {(protocol === "chat" || protocol === "responses") && (
+                            {(protocol === "chat" ||
+                              protocol === "responses") && (
                               <button
-                                data-tip={tr("渠道诊断 · 对比协议、流式和推理强度", "Channel diagnostics · Compare protocols, streaming and reasoning")}
-                                aria-label={tr(`渠道诊断 ${m.name}`, `Channel diagnostics ${m.name}`)}
+                                data-tip={tr(
+                                  "渠道诊断 · 对比协议、流式和推理强度",
+                                  "Channel diagnostics · Compare protocols, streaming and reasoning",
+                                )}
+                                aria-label={tr(
+                                  `渠道诊断 ${m.name}`,
+                                  `Channel diagnostics ${m.name}`,
+                                )}
                                 onClick={() => diagnose(m.id)}
                               >
                                 <Stethoscope size={16} />
@@ -1835,9 +2099,7 @@ function App() {
                                 {tr("次", "checks")}
                                 <button
                                   className="link"
-                                  disabled={
-                                    busy || st.running || st.used === 0
-                                  }
+                                  disabled={busy || st.running || st.used === 0}
                                   aria-label={tr(
                                     `重置次数 ${m.name}`,
                                     `Reset check count for ${m.name}`,
@@ -2341,8 +2603,24 @@ function App() {
             )}
           </main>
         </Tabs.Root>
-        {selected && <Detail r={selected} close={() => show(undefined)} analyze={() => {show(undefined); analyze({monitor:selected.monitor});}} />}
-        {contextView && <Suspense fallback={<Loading />}><Context monitor={contextView.monitor} onClose={() => analyze(undefined)} /></Suspense>}
+        {selected && (
+          <Detail
+            r={selected}
+            close={() => show(undefined)}
+            analyze={() => {
+              show(undefined);
+              analyze({ monitor: selected.monitor });
+            }}
+          />
+        )}
+        {contextView && (
+          <Suspense fallback={<Loading />}>
+            <Context
+              monitor={contextView.monitor}
+              onClose={() => analyze(undefined)}
+            />
+          </Suspense>
+        )}
         {target && (
           <Suspense fallback={<Loading />}>
             <Diagnostics
@@ -2352,24 +2630,52 @@ function App() {
               close={() => diagnose(undefined)}
               apply={async (variant, revision) => {
                 if (revision !== c.revision) {
-                  throw new Error(tr("配置已更新，请重新诊断", "Settings changed. Run a new diagnostic."));
+                  throw new Error(
+                    tr(
+                      "配置已更新，请重新诊断",
+                      "Settings changed. Run a new diagnostic.",
+                    ),
+                  );
                 }
-                const group = c.connections.find((x) => x.id === target.connection)!;
+                const group = c.connections.find(
+                  (x) => x.id === target.connection,
+                )!;
                 const { duplicates } = monitorPlan(
-                  c, [group], [target.model], [variant.effort],
-                  variant.protocol, variant.stream, target.id,
+                  c,
+                  [group],
+                  [target.model],
+                  [variant.effort],
+                  variant.protocol,
+                  variant.stream,
+                  target.id,
                 );
                 if (duplicates) {
-                  throw new Error(tr("此组合已有监控", "A monitor already uses this combination."));
+                  throw new Error(
+                    tr(
+                      "此组合已有监控",
+                      "A monitor already uses this combination.",
+                    ),
+                  );
                 }
                 await save({
                   ...c,
-                  monitors: c.monitors.map((m) => m.id === target.id ? {
-                    ...m,
-                    effort: variant.effort,
-                    protocol: m.protocol === "" && group.protocol === variant.protocol ? "" : variant.protocol,
-                    stream: m.stream === null && group.stream === variant.stream ? null : variant.stream,
-                  } : m),
+                  monitors: c.monitors.map((m) =>
+                    m.id === target.id
+                      ? {
+                          ...m,
+                          effort: variant.effort,
+                          protocol:
+                            m.protocol === "" &&
+                            group.protocol === variant.protocol
+                              ? ""
+                              : variant.protocol,
+                          stream:
+                            m.stream === null && group.stream === variant.stream
+                              ? null
+                              : variant.stream,
+                        }
+                      : m,
+                  ),
                 });
               }}
             />
@@ -2399,7 +2705,9 @@ async function start() {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const access = await res.json();
-    const preview = access?.readOnly === false && new URLSearchParams(location.search).get("board") === "preview";
+    const preview =
+      access?.readOnly === false &&
+      new URLSearchParams(location.search).get("board") === "preview";
     if (access?.board === true || preview) {
       const { default: Board } = await import("./Board");
       root.render(<Board preview={preview} />);
