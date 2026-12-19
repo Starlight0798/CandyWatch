@@ -52,7 +52,6 @@ const utcDate = new Intl.DateTimeFormat(locale, {
 const storageErrors = new Map([
   ["请求来源无效", "Invalid request origin."],
   ["请求地址无效", "Invalid request URL."],
-  ["只读入口无权执行此操作", "This action is unavailable in read-only mode."],
   ["请求格式错误", "Invalid request format."],
   ["查询参数无效", "Invalid query parameters."],
   ["无效的题目版本", "Invalid question version."],

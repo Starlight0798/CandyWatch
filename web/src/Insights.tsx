@@ -162,7 +162,6 @@ const serverMessages = new Map([
   ["请求来源无效", "Invalid request origin."],
   ["请求地址无效", "Invalid request URL."],
   ["请登录", "Please sign in."],
-  ["只读入口无权执行此操作", "This action requires write access."],
 ]);
 const serverMessage = (text: string) =>
   english ? (serverMessages.get(text.trim()) ?? text) : text;

@@ -140,12 +140,6 @@ const sections = [
   [tr("记录", "Logs"), [3, 5, 14]],
   [tr("设置", "Settings"), [7, 15, 17]],
 ] as const;
-const viewerPages = new Set([0, 1, 3, 4, 5, 6, 8, 10, 11, 12, 16]);
-const viewerSections = sections
-  .map(
-    ([title, ids]) => [title, ids.filter((id) => viewerPages.has(id))] as const,
-  )
-  .filter(([, ids]) => ids.length > 0);
 const detailTabs = [
   ["overview", tr("概览", "Overview")],
   ["history", tr("检测历史", "Check history")],
@@ -311,7 +305,6 @@ const apiErrors = new Map([
   ["密码错误", "Incorrect password."],
   ["在线会话已满", "The session limit has been reached."],
   ["请登录", "Please sign in."],
-  ["只读入口无权执行此操作", "This action requires write access."],
   ["数据读取失败，请查看服务日志", "Could not read the data. Check the service logs."],
   ["请选择时间段", "Select a time range."],
   ["请选择有效的起止时间（最多 366 天）", "Select a valid time range of up to 366 days."],
@@ -719,11 +712,8 @@ function Loading() {
     </div>
   );
 }
-function App({ readOnly }: { readOnly: boolean }) {
-  const passwordField = readOnly ? "viewer-password" : "password";
-  const passwordLabel = readOnly
-    ? tr("只读密码", "Viewer password")
-    : tr("管理密码", "Admin password");
+function App() {
+  const passwordLabel = tr("管理密码", "Admin password");
   const [currency, setCurrency] = useState<Currency>(() =>
     localStorage.currency === "USD" ? "USD" : "CNY",
   );
@@ -882,7 +872,7 @@ function App({ readOnly }: { readOnly: boolean }) {
       return;
     }
     let alive = true;
-    api<AuditData>(`${readOnly ? "alerts" : "changes"}?${query}`)
+    api<AuditData>(`changes?${query}`)
       .then((d) => {
         if (alive) {
           setAudit(d);
@@ -898,7 +888,7 @@ function App({ readOnly }: { readOnly: boolean }) {
     return () => {
       alive = false;
     };
-  }, [readOnly, revision, lastEvent, query, reload, range.selection]);
+  }, [revision, lastEvent, query, reload, range.selection]);
   useEffect(() => {
     stats(undefined);
     setAudit(undefined);
@@ -960,13 +950,6 @@ function App({ readOnly }: { readOnly: boolean }) {
     }
   }
   function go(i: number, id = "") {
-    if (readOnly && !viewerPages.has(i))
-      throw new Error(
-        tr(
-          "只读模式无法访问此页",
-          "This page is unavailable in read-only mode",
-        ),
-      );
     setPage(i);
     setFocus(id);
     setHistoryVersion("2");
@@ -985,13 +968,13 @@ function App({ readOnly }: { readOnly: boolean }) {
       <div className="login">
         <form
           className="panel"
-          id={readOnly ? "viewer-login" : "admin-login"}
-          autoComplete={readOnly ? "off" : "on"}
+          id="admin-login"
+          autoComplete="on"
           method="post"
           onSubmit={(e) => {
             e.preventDefault();
             if (!login || busy) return;
-            const password = new FormData(e.currentTarget).get(passwordField);
+            const password = new FormData(e.currentTarget).get("password");
             void act(async () => {
               await api("login", "POST", { password });
               setLogin(false);
@@ -1003,52 +986,31 @@ function App({ readOnly }: { readOnly: boolean }) {
             <LanguageButton />
           </div>
           <div>
-            <h1>
-              {readOnly
-                ? tr("登录只读看板", "Sign in to the read-only dashboard")
-                : tr("登录控制台", "Sign in to the console")}
-            </h1>
+            <h1>{tr("登录控制台", "Sign in to the console")}</h1>
             <p>
-              {readOnly
-                ? tr(
-                    "仅使用只读密码查看模型表现与告警，请勿输入其他密码。",
-                    "Use only the viewer password to see model performance and alerts. Do not enter any other password.",
-                  )
-                : tr(
-                    "使用管理密码查看模型表现与告警。",
-                    "Use the admin password to view model performance and alerts.",
-                  )}
+              {tr(
+                "使用管理密码查看模型表现与告警。",
+                "Use the admin password to view model performance and alerts.",
+              )}
             </p>
-            {readOnly && location.protocol === "http:" && (
-              <p className="http-warning" role="alert">
-                {tr(
-                  "当前使用 HTTP，密码将以明文传输。请使用 HTTPS 访问。",
-                  "This page uses HTTP. Your password will be sent in plain text. Please use HTTPS.",
-                )}
-              </p>
-            )}
           </div>
           {login && (
             <>
               <input
-                name={passwordField}
+                name="password"
                 type="password"
                 aria-label={passwordLabel}
-                autoComplete={readOnly ? "new-password" : "current-password"}
+                autoComplete="current-password"
                 placeholder={passwordLabel}
                 required
                 autoFocus
               />
               <button
                 type="submit"
-                data-tip={
-                  readOnly
-                    ? tr("登录只读看板", "Sign in to the read-only dashboard")
-                    : tr(
-                        "登录 CandyWatch 控制台",
-                        "Sign in to the CandyWatch console",
-                      )
-                }
+                data-tip={tr(
+                  "登录 CandyWatch 控制台",
+                  "Sign in to the CandyWatch console",
+                )}
                 disabled={busy}
                 className="primary"
               >
@@ -1068,18 +1030,6 @@ function App({ readOnly }: { readOnly: boolean }) {
       </div>
     );
   const events = audit ? audit.events : [];
-  const pageName = (id: number) =>
-    readOnly && id === 5 ? tr("告警记录", "Alert history") : nav[id][0];
-  const describe = (id: number) => {
-    if (readOnly && id === 1)
-      return tr(
-        "查看线路状态与检测记录",
-        "View route status and check history",
-      );
-    if (readOnly && id === 5)
-      return tr("查看监控告警与恢复记录", "View monitor alerts and recoveries");
-    return descriptions[id];
-  };
   const recent = snap.recent.filter((r) => r.at >= from && r.at < to);
   const tools = {
     config: snap.config,
@@ -1216,17 +1166,16 @@ function App({ readOnly }: { readOnly: boolean }) {
             </button>
           </div>
           <nav aria-label={tr("主导航", "Main navigation")}>
-            {(readOnly ? viewerSections : sections).map(([section, ids]) => (
+            {sections.map(([section, ids]) => (
               <div key={section}>
                 <small>{section}</small>
                 {ids.map((i) => {
-                  const s = pageName(i);
-                  const Icon = nav[i][1];
+                  const [s, Icon] = nav[i];
                   return (
                     <button
                       key={s}
                       type="button"
-                      data-tip={`${s} · ${describe(i)}`}
+                      data-tip={`${s} · ${descriptions[i]}`}
                       aria-label={s}
                       aria-current={page === i ? "page" : undefined}
                       className={page === i ? "active" : ""}
@@ -1323,14 +1272,6 @@ function App({ readOnly }: { readOnly: boolean }) {
           defaultValue={current ? initialTab : "overview"}
         >
           <main ref={workspace}>
-            {readOnly && (
-              <div className="readonly-banner" role="status">
-                {tr(
-                  "只读模式 · 仅可查看监控数据与告警",
-                  "Read-only mode · You can only view monitoring data and alerts",
-                )}
-              </div>
-            )}
             <header>
               <div className="tw:min-w-0">
                 {current && (
@@ -1344,7 +1285,7 @@ function App({ readOnly }: { readOnly: boolean }) {
                     {tr("监控项", "Monitors")} / {paths.get(current.connection)}
                   </button>
                 )}
-                <h1>{current ? current.name : pageName(page)}</h1>
+                <h1>{current ? current.name : nav[page][0]}</h1>
                 {!current &&
                   (page === 0 || page === 1 ? (
                     <div className="health tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1">
@@ -1392,7 +1333,7 @@ function App({ readOnly }: { readOnly: boolean }) {
                       )}
                     </div>
                   ) : (
-                    <p>{describe(page)}</p>
+                    <p>{descriptions[page]}</p>
                   ))}
               </div>
               <div className="actions">
@@ -1418,10 +1359,10 @@ function App({ readOnly }: { readOnly: boolean }) {
                 >
                   <RefreshCw size={16} />
                 </button>
-                {!readOnly && page === 0 && selectedBuckets && selectedBuckets.length > 0 && (
+                {page === 0 && selectedBuckets && selectedBuckets.length > 0 && (
                   <Share config={c} stats={selectedBuckets} rangeLabel={reportRange} />
                 )}
-                {!readOnly && !current && [0, 1, 2, 7].includes(page) && (
+                {!current && [0, 1, 2, 7].includes(page) && (
                   <button
                     data-tip={tr(
                       `新建${createLabel}并设置参数`,
@@ -1439,32 +1380,23 @@ function App({ readOnly }: { readOnly: boolean }) {
             {![7, 9, 13, 15, 16, 17].includes(page) && <RangeBar {...range} />}
             {auditError && (
               <p className="message wrong" role="alert">
-                {readOnly
-                  ? tr("告警读取失败：", "Failed to load alerts: ")
-                  : tr(
-                      "变更与事件读取失败：",
-                      "Failed to load changes and events: ",
-                    )}
+                {tr("变更与事件读取失败：", "Failed to load changes and events: ")}
                 {auditError}
               </p>
             )}
             {page >= 10 && (
               <Suspense fallback={<Loading />}>
                 {page === 10 && <Insights {...tools} currency={currency} />}
-                {page === 11 && <Fingerprint {...tools} readOnly={readOnly} />}
+                {page === 11 && <Fingerprint {...tools} />}
                 {page === 12 && <Incidents {...tools} />}
-                {!readOnly && page === 13 && (
-                  <Simulator config={c} currency={currency} />
-                )}
-                {!readOnly &&
-                  page === 14 &&
+                {page === 13 && <Simulator config={c} currency={currency} />}
+                {page === 14 &&
                   (audit ? <Audit data={audit} /> : !auditError && <Loading />)}
-                {!readOnly && page === 15 && <Storage key={reload} />}
-                {!readOnly && page === 17 && <BoardSettings config={c} />}
+                {page === 15 && <Storage key={reload} />}
+                {page === 17 && <BoardSettings config={c} />}
                 {page === 16 && (
                   <Billing
                     config={c}
-                    readOnly={readOnly}
                     generation={tools.refresh}
                     refresh={() => {
                       retry((n) => n + 1);
@@ -1478,14 +1410,7 @@ function App({ readOnly }: { readOnly: boolean }) {
               <div className="message wrong" role="alert">
                 {error}
                 <button
-                  data-tip={
-                    readOnly
-                      ? tr(
-                          "重新连接只读看板",
-                          "Reconnect to the read-only dashboard",
-                        )
-                      : tr("重新连接控制台", "Reconnect to the console")
-                  }
+                  data-tip={tr("重新连接控制台", "Reconnect to the console")}
                   onClick={() => act(refresh)}
                 >
                   {tr("重新连接", "Reconnect")}
@@ -1518,10 +1443,7 @@ function App({ readOnly }: { readOnly: boolean }) {
             )}
             {(page === 0 || page === 1) && (
               <>
-                <section
-                  className={`panel monitors${current ? " focused" : ""}`}
-                  data-readonly={readOnly}
-                >
+                <section className={`panel monitors${current ? " focused" : ""}`}>
                   {!focus && lines.length > 0 && (
                     <div className="line section-head">
                       <h2>
@@ -1619,7 +1541,7 @@ function App({ readOnly }: { readOnly: boolean }) {
                         {tr("检测时间轴", "Check timeline")}
                       </span>
                       <span>{tr("最近耗时", "Last duration")}</span>
-                      {!readOnly && <span>{tr("操作", "Actions")}</span>}
+                      <span>{tr("操作", "Actions")}</span>
                     </div>
                   )}
                   {!filtered.length && (
@@ -1659,8 +1581,6 @@ function App({ readOnly }: { readOnly: boolean }) {
                             {tr("清除筛选", "Clear filters")}
                           </button>
                         </>
-                      ) : readOnly ? (
-                        <h2>{tr("暂无监控项", "No monitors yet")}</h2>
                       ) : (
                         <Setup config={c} open={open} />
                       )}
@@ -1781,84 +1701,82 @@ function App({ readOnly }: { readOnly: boolean }) {
                               "—"
                             )}
                           </div>
-                          {!readOnly && (
-                            <div className="actions">
-                              <button
-                                disabled={busy || st.running || !!st.blocked}
-                                data-tip={
-                                  st.running
-                                    ? tr("检测进行中", "Check in progress")
-                                    : st.blocked
-                                      ? blockedReason(st.blocked)
-                                      : tr(
-                                          `立即测试「${m.name}」，会产生一次模型调用`,
-                                          `Test “${m.name}” now. This makes one model call.`,
-                                        )
-                                }
-                                aria-label={tr(
-                                  `立即测试 ${m.name}`,
-                                  `Test now: ${m.name}`,
-                                )}
-                                onClick={() =>
-                                  act(
-                                    () => api("run/" + m.id, "POST"),
-                                    tr(
-                                      "已提交单次检测",
-                                      "One-time check submitted",
-                                    ),
-                                  )
-                                }
-                              >
-                                <FlaskConical size={16} />
-                              </button>
-                              <button
-                                disabled={busy || st.running}
-                                data-tip={
-                                  st.running
-                                    ? tr(
-                                        "检测结束后可修改",
-                                        "Wait for the check to finish before making changes",
-                                      )
+                          <div className="actions">
+                            <button
+                              disabled={busy || st.running || !!st.blocked}
+                              data-tip={
+                                st.running
+                                  ? tr("检测进行中", "Check in progress")
+                                  : st.blocked
+                                    ? blockedReason(st.blocked)
                                     : tr(
-                                        `${toggleLabel}「${m.name}」定时检测`,
-                                        `${toggleLabel} scheduled checks for “${m.name}”`,
+                                        `立即测试「${m.name}」，会产生一次模型调用`,
+                                        `Test “${m.name}” now. This makes one model call.`,
                                       )
-                                }
-                                aria-label={`${toggleLabel} ${m.name}`}
-                                onClick={() =>
-                                  act(() =>
-                                    save({
-                                      ...c,
-                                      monitors: c.monitors.map((x) =>
-                                        x.id === m.id
-                                          ? { ...x, enabled: !x.enabled }
-                                          : x,
-                                      ),
-                                    }),
-                                  )
-                                }
-                              >
-                                {m.enabled ? (
-                                  <Pause size={16} />
-                                ) : (
-                                  <Play size={16} />
-                                )}
-                              </button>
-                              <button
-                                data-tip={tr(
-                                  `编辑「${m.name}」的监控与告警配置`,
-                                  `Edit monitoring and alert settings for “${m.name}”`,
-                                )}
-                                aria-label={tr(
-                                  `编辑监控 ${m.name}`,
-                                  `Edit monitor ${m.name}`,
-                                )}
-                                onClick={() => open("monitors", m.id)}
-                              >
-                                <Settings2 size={16} />
-                              </button>
-                            </div>
-                          )}
+                              }
+                              aria-label={tr(
+                                `立即测试 ${m.name}`,
+                                `Test now: ${m.name}`,
+                              )}
+                              onClick={() =>
+                                act(
+                                  () => api("run/" + m.id, "POST"),
+                                  tr(
+                                    "已提交单次检测",
+                                    "One-time check submitted",
+                                  ),
+                                )
+                              }
+                            >
+                              <FlaskConical size={16} />
+                            </button>
+                            <button
+                              disabled={busy || st.running}
+                              data-tip={
+                                st.running
+                                  ? tr(
+                                      "检测结束后可修改",
+                                      "Wait for the check to finish before making changes",
+                                    )
+                                  : tr(
+                                      `${toggleLabel}「${m.name}」定时检测`,
+                                      `${toggleLabel} scheduled checks for “${m.name}”`,
+                                    )
+                              }
+                              aria-label={`${toggleLabel} ${m.name}`}
+                              onClick={() =>
+                                act(() =>
+                                  save({
+                                    ...c,
+                                    monitors: c.monitors.map((x) =>
+                                      x.id === m.id
+                                        ? { ...x, enabled: !x.enabled }
+                                        : x,
+                                    ),
+                                  }),
+                                )
+                              }
+                            >
+                              {m.enabled ? (
+                                <Pause size={16} />
+                              ) : (
+                                <Play size={16} />
+                              )}
+                            </button>
+                            <button
+                              data-tip={tr(
+                                `编辑「${m.name}」的监控与告警配置`,
+                                `Edit monitoring and alert settings for “${m.name}”`,
+                              )}
+                              aria-label={tr(
+                                `编辑监控 ${m.name}`,
+                                `Edit monitor ${m.name}`,
+                              )}
+                              onClick={() => open("monitors", m.id)}
+                            >
+                              <Settings2 size={16} />
+                            </button>
+                          </div>
                         </div>
                         {(m.runLimit !== null ||
                           m.dailyBudget !== null ||
@@ -1874,41 +1792,39 @@ function App({ readOnly }: { readOnly: boolean }) {
                                   {value(st.used)} / {value(m.runLimit)}
                                 </strong>{" "}
                                 {tr("次", "checks")}
-                                {!readOnly && (
-                                  <button
-                                    className="link"
-                                    disabled={
-                                      busy || st.running || st.used === 0
-                                    }
-                                    aria-label={tr(
-                                      `重置次数 ${m.name}`,
-                                      `Reset check count for ${m.name}`,
-                                    )}
-                                    data-tip={tr(
-                                      "清零已用次数，保留当日费用和所有检测记录",
-                                      "Reset the check count and keep today's costs and all check history",
-                                    )}
-                                    onClick={() => {
-                                      if (
-                                        window.confirm(
-                                          tr(
-                                            `重置「${m.name}」的已用次数？将重新获得 ${m.runLimit} 次检测额度。已启用的监控可能立即发出请求，今日费用不会清零。`,
-                                            `Reset the check count for “${m.name}”? This restores the full check quota (${m.runLimit}). If enabled, the monitor may send a request immediately. Today's costs will not be reset.`,
-                                          ),
-                                        )
+                                <button
+                                  className="link"
+                                  disabled={
+                                    busy || st.running || st.used === 0
+                                  }
+                                  aria-label={tr(
+                                    `重置次数 ${m.name}`,
+                                    `Reset check count for ${m.name}`,
+                                  )}
+                                  data-tip={tr(
+                                    "清零已用次数，保留当日费用和所有检测记录",
+                                    "Reset the check count and keep today's costs and all check history",
+                                  )}
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        tr(
+                                          `重置「${m.name}」的已用次数？将重新获得 ${m.runLimit} 次检测额度。已启用的监控可能立即发出请求，今日费用不会清零。`,
+                                          `Reset the check count for “${m.name}”? This restores the full check quota (${m.runLimit}). If enabled, the monitor may send a request immediately. Today's costs will not be reset.`,
+                                        ),
                                       )
-                                        void act(
-                                          () => api("reset/" + m.id, "POST"),
-                                          tr(
-                                            "已重置检测次数",
-                                            "Check count reset",
-                                          ),
-                                        );
-                                    }}
-                                  >
-                                    {tr("重置", "Reset")}
-                                  </button>
-                                )}
+                                    )
+                                      void act(
+                                        () => api("reset/" + m.id, "POST"),
+                                        tr(
+                                          "已重置检测次数",
+                                          "Check count reset",
+                                        ),
+                                      );
+                                  }}
+                                >
+                                  {tr("重置", "Reset")}
+                                </button>
                               </span>
                             )}
                             {m.dailyBudget !== null && (
@@ -2050,7 +1966,7 @@ function App({ readOnly }: { readOnly: boolean }) {
                 )}
               </>
             )}
-            {!readOnly && page === 2 && (
+            {page === 2 && (
               <Providers
                 snapshot={snap}
                 buckets={selectedBuckets}
@@ -2062,7 +1978,7 @@ function App({ readOnly }: { readOnly: boolean }) {
                 busy={busy}
               />
             )}
-            {!readOnly && page === 9 && (
+            {page === 9 && (
               <Prices config={c} save={(config) => act(() => save(config))} />
             )}
             {page === 8 && (
@@ -2083,7 +1999,7 @@ function App({ readOnly }: { readOnly: boolean }) {
                 />
               </Suspense>
             )}
-            {!readOnly && page === 7 && (
+            {page === 7 && (
               <section className="panel">
                 <h2>{tr("通知渠道", "Notification channels")}</h2>
                 {c.channels.map((x) => (
@@ -2287,8 +2203,8 @@ function App({ readOnly }: { readOnly: boolean }) {
                   <h2>
                     {current
                       ? tr(
-                          `此监控的${readOnly ? "告警" : "告警与投递"} · 全站最近 200 条内`,
-                          `${readOnly ? "Alerts" : "Alerts and deliveries"} for this monitor · From the latest 200 events sitewide`,
+                          "此监控的告警与投递 · 全站最近 200 条内",
+                          "Alerts and deliveries for this monitor · From the latest 200 events sitewide",
                         )
                       : tr("最近 200 条事件", "Latest 200 events")}
                   </h2>
@@ -2385,7 +2301,7 @@ function App({ readOnly }: { readOnly: boolean }) {
           </main>
         </Tabs.Root>
         {selected && <Detail r={selected} close={() => show(undefined)} />}
-        {!readOnly && form && (
+        {form && (
           <Editor
             {...form}
             buckets={selectedBuckets}
@@ -2415,9 +2331,9 @@ async function start() {
       root.render(<Board preview={preview} />);
       return;
     }
-    if (typeof access?.readOnly !== "boolean")
+    if (access?.readOnly !== false)
       throw new Error(tr("访问模式无效", "Invalid access mode"));
-    root.render(<App readOnly={access.readOnly} />);
+    root.render(<App />);
   } catch (error) {
     root.render(
       <div className="login">

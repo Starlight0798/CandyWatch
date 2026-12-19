@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, CheckCircle2,
-  ChevronLeft, ChevronRight, Clock, History, Languages, LockKeyhole,
-  LogOut, Moon, RefreshCw, Sun, Target, Trophy, X,
+  Activity, ArrowDown, ArrowDownUp, ArrowUp, ArrowUpRight, BookOpen, ChartNoAxesColumn,
+  Check, ChevronLeft, ChevronRight, CircleAlert, Clock, GitCompareArrows, History,
+  Languages, LockKeyhole, LogOut, Moon, Pause, RefreshCw, Sun, Target, Trophy, X,
 } from "lucide-react";
 import { changeLanguage, english, t } from "./i18n";
 import candyMark from "./candy.svg";
@@ -12,6 +12,10 @@ import "./board.css";
 type Config = {
   mode: "open" | "password" | "link";
   days: number;
+  order: ("summary" | "routes" | "ranking" | "events" | "method")[];
+  summary: boolean;
+  method: boolean;
+  filters: boolean;
   timeline: boolean;
   details: boolean;
   ranking: boolean;
@@ -82,6 +86,7 @@ const states = {
   quality: t("质量下降", "Quality drop"), down: t("不可用", "Unavailable"),
   drift: t("漂移", "Drift"), recovered: t("已恢复", "Recovered"),
   ok: t("正确", "Correct"), format: t("格式错误", "Format error"), error: t("请求失败", "Failed"),
+  gap: t("无检测", "No checks"),
 };
 const severity: Point["status"][] = ["ok", "format", "wrong", "error"];
 
@@ -104,7 +109,7 @@ function failure(error: unknown, rejected = false): View {
 }
 
 export default function Board({ preview }: { preview: boolean }) {
-  const base = preview ? "/api/board/preview" : "/api/board";
+  const base = preview ? "./api/board/preview" : "./api/board";
   return <PublicPage key={base} base={base} preview={preview} />;
 }
 
@@ -131,7 +136,7 @@ function PublicPage({ base, preview }: { base: string; preview: boolean }) {
     if (action) setView({ state: "loading" });
     try {
       if (action === "logout") {
-        await request("/api/board/logout", signal, {});
+        await request(`${base}/logout`, signal, {});
         if (!signal.aborted) setView({ state: "login", rejected: false });
         return;
       }
@@ -197,7 +202,10 @@ function PublicPage({ base, preview }: { base: string; preview: boolean }) {
     <div className="board">
       <header className="bd-bar">
         <div className="bd-wrap bd-between">
-          <strong className="brand"><img src={candyMark} alt="" width="36" height="36" />CandyWatch</strong>
+          <div className="bd-brand">
+            <strong className="brand"><img src={candyMark} alt="" width="38" height="38" />CandyWatch</strong>
+            <span>{t("服务状态", "Service status")}</span>
+          </div>
           <div className="bd-actions">
             <button onClick={changeLanguage} aria-label={t("切换到英语", "Switch to Chinese")}>
               <Languages size={17} /><span>{english ? "中文" : "English"}</span>
@@ -233,7 +241,7 @@ function PublicPage({ base, preview }: { base: string; preview: boolean }) {
                 {view.rejected && <p role="alert">{t("访问码无效或已过期", "Invalid or expired access code")}</p>}
                 <button className="primary">{t("查看状态", "View status")}</button>
               </form>
-            ) : view.state === "loading" ? <p role="status">{labels.loading}</p> : (
+            ) : view.state === "loading" ? <p role="status"><RefreshCw className="bd-spin" size={18} />{labels.loading}</p> : (
               <>
                 <h1 role="alert">{view.state === "disabled" ? t("状态页未开放", "Status page disabled") : t("无法加载状态页", "Could not load the status page")}</h1>
                 <button onClick={() => void load(day)}><RefreshCw size={15} />{t("重试", "Retry")}</button>
@@ -243,7 +251,7 @@ function PublicPage({ base, preview }: { base: string; preview: boolean }) {
         )}
       </div>
       <footer className="bd-wrap bd-between">
-        <span>{t("由 CandyWatch 提供支持", "Powered by CandyWatch")}</span>
+        <span><img src={candyMark} width="24" height="24" alt="" />{t("由 CandyWatch 提供支持", "Powered by CandyWatch")}</span>
         <a href="https://github.com/Starlight0798/CandyWatch" target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={14} /></a>
       </footer>
     </div>
@@ -293,12 +301,34 @@ function rowsFor(data: Data, timeline: boolean, maxSlots: number) {
 }
 
 function Trend({ values }: { values: (number | null)[] }) {
-  const points = values.flatMap((v, i) => v === null ? [] : [{ x: i * 4 + 2, y: 33 - v * 30 }]);
-  if (!points.length) return null;
+  const fill = useId();
+  // Keep gaps in coverage and center each observation on its timeline bin.
+  const runs: { x: number; y: number }[][] = [];
+  values.forEach((v, i) => {
+    if (v === null) return;
+    if (!i || values[i - 1] === null) runs.push([]);
+    runs[runs.length - 1].push({ x: (i + .5) * 200 / values.length, y: 38 - v * 34 });
+  });
+  if (!runs.length) return null;
   return (
-    <svg className="bd-trend" viewBox={`0 0 ${values.length * 4} 36`} preserveAspectRatio="none" aria-hidden="true">
-      <path d={points.map(({ x, y }, i) => `${i && points[i - 1].x === x - 4 ? "L" : "M"}${x} ${y}`).join(" ")} />
-      {points.map(({ x, y }) => <circle key={x} cx={x} cy={y} r="1.15" />)}
+    <svg className="bd-trend" viewBox="0 0 200 44" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={fill} x2="0" y2="1">
+          <stop stopColor="currentColor" stopOpacity=".22" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {runs.map((run) => {
+        const line = `M${run.map(({ x, y }) => `${x},${y}`).join(" L")}`;
+        const end = run[run.length - 1];
+        return (
+          <g key={end.x}>
+            <path fill={`url(#${fill})`} d={`${line} V44 H${run[0].x} Z`} />
+            <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" d={line} />
+            <circle cx={end.x} cy={end.y} r="2.5" fill="currentColor" />
+          </g>
+        );
+      })}
     </svg>
   );
 }
@@ -306,10 +336,11 @@ function Trend({ values }: { values: (number | null)[] }) {
 function Summary({ rows, timeline }: { rows: Row[]; timeline: boolean }) {
   const totals = { total: 0, correct: 0, valid: 0 };
   const history = Array.from({ length: rows.length ? rows[0].bins.length : 0 }, () => ({ total: 0, correct: 0, valid: 0 }));
-  let healthy = 0, enabled = 0;
+  let healthy = 0, pending = 0, paused = 0;
   for (const { route, bins } of rows) {
-    if (route.enabled) enabled++;
-    if (route.status === "normal") healthy++;
+    if (!route.enabled) paused++;
+    else if (route.status === "unknown") pending++;
+    else if (route.status === "normal") healthy++;
     totals.total += route.total;
     totals.valid += route.valid;
     totals.correct += route.correct;
@@ -321,36 +352,61 @@ function Summary({ rows, timeline }: { rows: Row[]; timeline: boolean }) {
       }
     });
   }
-  const peak = Math.max(...history.map((h) => h.total));
+  const enabled = rows.length - paused;
+  const issues = enabled - healthy - pending;
+  const peak = Math.max(0, ...history.map((h) => h.total));
+  const headline = !rows.length ? t("没有匹配的线路", "No matching routes")
+    : !enabled ? t("所有线路已暂停", "All routes paused")
+    : issues ? t(`${issues} 条线路异常`, issues === 1 ? "1 route has issues" : `${issues} routes have issues`)
+    : pending ? t("等待检测结果", "Awaiting check results")
+    : t("所有启用线路正常", "All enabled routes healthy");
+  const Icon = !enabled ? Pause : issues ? CircleAlert : pending ? Clock : Check;
   return (
-    <div className="bd-summary">
-      <div className="bd-panel" data-tone="normal">
-        <span><CheckCircle2 />{t("正常线路", "Healthy routes")}</span>
-        <strong>{healthy} <small>/ {enabled}</small></strong>
-        <small>{t("已暂停", "Paused")} · {rows.length - enabled}</small>
-        {timeline && <div className="bd-health bd-trend" aria-hidden="true">
-          {rows.map(({ route, index }) => <i key={index} data-tone={route.status} />)}
-        </div>}
+    <section className="bd-panel bd-summary" aria-label={t("状态概览", "Status overview")}>
+      <div className="bd-health bd-between" data-tone={issues ? "down" : pending || !enabled ? "unknown" : "normal"}>
+        <div className="bd-signal">
+          <Icon />
+          <div>
+            <h2>{headline}</h2>
+            <small>{t(`已启用 ${enabled} 条线路`, `${enabled} enabled ${enabled === 1 ? "route" : "routes"}`)}</small>
+          </div>
+        </div>
+        <div className="bd-counts">
+          <span data-tone="normal"><b>{healthy}</b>{states.normal}</span>
+          <span data-tone="down"><b>{issues}</b>{t("异常", "Issues")}</span>
+          <span><b>{pending}</b>{states.unknown}</span>
+          <span><b>{paused}</b>{states.paused}</span>
+        </div>
       </div>
-      <div className="bd-panel" data-tone="accuracy">
-        <span><Target />{labels.accuracy}</span>
-        <strong>{percent(accuracy(totals))}</strong>
-        <small>{number(totals.correct)} / {number(totals.valid)}</small>
-        {timeline && <Trend values={history.map(accuracy)} />}
+      <div className="bd-kpis">
+        <div data-tone="accuracy">
+          <div>
+            <span><Target />{labels.accuracy}</span>
+            <strong>{percent(accuracy(totals))}</strong>
+            <small>{number(totals.correct)} / {number(totals.valid)}</small>
+          </div>
+          {timeline && <Trend values={history.map(accuracy)} />}
+        </div>
+        <div data-tone="availability">
+          <div>
+            <span><Activity />{labels.availability}</span>
+            <strong>{percent(availability(totals))}</strong>
+            <small>{number(totals.valid)} / {number(totals.total)}</small>
+          </div>
+          {timeline && <Trend values={history.map(availability)} />}
+        </div>
+        <div data-tone="checks">
+          <div>
+            <span><ChartNoAxesColumn />{t("检测次数", "Checks")}</span>
+            <strong>{number(totals.total)}</strong>
+            <small>{labels.valid} · {number(totals.valid)}</small>
+          </div>
+          {timeline && peak > 0 && <div className="bd-trend bd-bars" aria-hidden="true">
+            {history.map((h, i) => <i key={i} style={{ height: `${100 * h.total / peak}%` }} />)}
+          </div>}
+        </div>
       </div>
-      <div className="bd-panel" data-tone="availability">
-        <span><Activity />{labels.availability}</span>
-        <strong>{percent(availability(totals))}</strong>
-        <small>{number(totals.valid)} / {number(totals.total)}</small>
-        {timeline && <Trend values={history.map(availability)} />}
-      </div>
-      <div className="bd-panel" data-tone="checks">
-        <span><Clock />{t("检测次数", "Checks")}</span>
-        <strong>{number(totals.total)}</strong>
-        <small>{labels.valid} · {number(totals.valid)}</small>
-        {timeline && peak > 0 && <Trend values={history.map((h) => h.total / peak)} />}
-      </div>
-    </div>
+    </section>
   );
 }
 
@@ -387,7 +443,7 @@ function Timeline({ row, select }: { row: Row; select: (point: Selection) => voi
   return (
     <div className="bd-track" role="group" aria-label={`${route.name} · ${t("检测历史", "Check history")}`}>
       {bins.map((bin, i) => {
-        if (!bin.length) return <i key={i} />;
+        if (!bin.length) return <i key={i} data-tone="gap" />;
         const point = bin.reduce((a, b) => severity.indexOf(a.status) > severity.indexOf(b.status) ? a : b);
         const text = describe(point, bin.length);
         const offset = bins.length === 1 ? 50 : 100 * i / (bins.length - 1);
@@ -406,7 +462,10 @@ function Timeline({ row, select }: { row: Row; select: (point: Selection) => voi
               (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
             }}
             onClick={() => { setActive(null); select({ index, at: point.at, slot: point.slot }); }}>
-            {active === i && <span aria-hidden="true" style={{ left: `${offset}%`, transform: `translateX(-${offset}%)` }}>{text}</span>}
+            {active === i && <span aria-hidden="true" style={{ left: `${offset}%`, transform: `translateX(-${offset}%)` }}>
+              <b>{states[point.status]} · {latency(point.ms)}</b>
+              {stamp(point.at)}{bin.length > 1 && t(` · 共 ${bin.length} 次`, ` · ${bin.length} checks`)}
+            </span>}
           </button>
         );
       })}
@@ -436,10 +495,13 @@ function Dashboard({ base, config, data, auto, busy, setAuto, load, detailError 
     return () => window.removeEventListener("resize", resize);
   }, []);
   const { rows, start } = useMemo(() => rowsFor(data, config.timeline, slots), [data, config.timeline, slots]);
-  const visible = rows.filter(({ route }) => (!model || route.model === model) && (!provider || route.provider === provider));
+  const visible = config.filters
+    ? rows.filter(({ route }) => (!model || route.model === model) && (!provider || route.provider === provider))
+    : rows;
   const options = (field: "provider" | "model") =>
     [...new Set(data.routes.map((route) => route[field]))].filter(Boolean).sort().map((name) => <option key={name}>{name}</option>);
-  const models = options("model"), providers = options("provider");
+  const models = config.filters ? options("model") : [];
+  const providers = config.filters ? options("provider") : [];
   const autoLabel = t("每分钟自动刷新", "Auto-refresh every minute");
   return (
     <>
@@ -461,14 +523,6 @@ function Dashboard({ base, config, data, auto, busy, setAuto, load, detailError 
         </div>
       </div>
       <div className="bd-filters bd-between">
-        <div className="bd-actions">
-          {models.length > 0 && <select aria-label={t("模型", "Model")} value={model} onChange={(e) => setModel(e.target.value)}>
-            <option value="">{t("全部模型", "All models")}</option>{models}
-          </select>}
-          {providers.length > 0 && <select aria-label={t("服务商", "Provider")} value={provider} onChange={(e) => setProvider(e.target.value)}>
-            <option value="">{t("全部服务商", "All providers")}</option>{providers}
-          </select>}
-        </div>
         <div className="bd-ranges" role="group" aria-label={t("时间范围", "Time range")}>
           {ranges.filter((h) => h <= config.days * day).map((h) => (
             <button key={h} aria-pressed={h === data.hours} onClick={() => load(h)}>
@@ -476,40 +530,70 @@ function Dashboard({ base, config, data, auto, busy, setAuto, load, detailError 
             </button>
           ))}
         </div>
+        {(models.length > 0 || providers.length > 0) && <div className="bd-actions">
+          {models.length > 0 && <select aria-label={t("模型", "Model")} value={model} onChange={(e) => setModel(e.target.value)}>
+            <option value="">{t("全部模型", "All models")}</option>{models}
+          </select>}
+          {providers.length > 0 && <select aria-label={t("服务商", "Provider")} value={provider} onChange={(e) => setProvider(e.target.value)}>
+            <option value="">{t("全部服务商", "All providers")}</option>{providers}
+          </select>}
+        </div>}
       </div>
-      <Summary rows={visible} timeline={config.timeline} />
-      <section className="bd-panel">
-        <div className="bd-heading bd-between">
-          <h2><Activity />{t("线路状态", "Route status")} <small>{visible.length}</small></h2>
-          {config.timeline && <div className="bd-legend">{severity.map((s) => <Badge key={s} status={s} />)}</div>}
-        </div>
-        {config.timeline && visible.some(({ route }) => route.total > 0) && <div className="bd-axis bd-between"><span>{stamp(start)}</span><span>{stamp(data.updated)}</span></div>}
-        {visible.length === 0 && <p className="bd-empty">{t("没有匹配的线路", "No matching routes")}</p>}
-        {visible.map((row) => {
-          const r = row.route;
-          return (
-            <div className="bd-row" key={row.index}>
-              <div className="bd-between">
-                <div className="bd-name"><Identity route={r} rates /><Badge status={r.status} /></div>
-                <div className="bd-stats">
-                  <span>{labels.accuracy}<b>{percent(accuracy(r))}</b></span>
-                  <span>{labels.availability}<b>{percent(availability(r))}</b></span>
-                  <span>{labels.speed}<b>{latency(r.avgMs)}</b></span>
-                </div>
-              </div>
-              {config.timeline && <Timeline row={row} select={select} />}
-            </div>
-          );
-        })}
-        {config.timeline && <p className="bd-note">{t("时间轴按已有记录和采样间隔缩放。每格显示该时段最严重的结果，灰色表示无检测。点击色块或用方向键查看。", "The timeline scales to available history and sampling intervals. Each block shows the worst result in its interval. Gray means no checks. Click a block or use the arrow keys.")}</p>}
-      </section>
-      {config.ranking && <Ranking rows={visible} min={data.minSamples} />}
-      {config.events && <Events key={JSON.stringify([model, provider, data.hours])} data={data} rows={visible} />}
-      <Method config={config} />
+      {config.order.map((section) => {
+        switch (section) {
+          case "summary": return config.summary && <Summary key={section} rows={visible} timeline={config.timeline} />;
+          case "routes": return <Routes key={section} visible={visible} timeline={config.timeline} start={start} updated={data.updated} select={select} />;
+          case "ranking": return config.ranking && <Ranking key={section} rows={visible} min={data.minSamples} />;
+          case "events": return config.events && <Events key={JSON.stringify([section, model, provider, data.hours])} data={data} rows={visible} />;
+          case "method": return config.method && <Method key={section} config={config} />;
+        }
+      })}
       {config.timeline && selection && (
         <Drawer bins={rows[selection.index].bins} base={base} data={data} config={config} selection={selection} select={select} detailError={detailError} />
       )}
     </>
+  );
+}
+
+function Routes({ visible, timeline, start, updated, select }: {
+  visible: Row[];
+  timeline: boolean;
+  start: number;
+  updated: number;
+  select: (point: Selection) => void;
+}) {
+  const history = timeline && visible.some(({ route }) => route.total > 0);
+  return (
+    <section className="bd-panel">
+      <div className="bd-heading bd-between">
+        <h2><Activity />{t("线路状态", "Route status")} <small>{visible.length}</small></h2>
+        {timeline && <div className="bd-legend">
+          {severity.map((s) => <Badge key={s} status={s} />)}
+          <Badge status="gap" />
+        </div>}
+      </div>
+      {history && <div className="bd-axis bd-between">
+        <span>{stamp(start)}</span><i /><span>{stamp(updated)}</span>
+      </div>}
+      {visible.length === 0 && <p className="bd-empty">{t("没有匹配的线路", "No matching routes")}</p>}
+      {visible.map((row) => {
+        const r = row.route;
+        return (
+          <div className="bd-row" key={row.index}>
+            <div className="bd-between">
+              <div className="bd-name"><Identity route={r} rates /><Badge status={r.status} /></div>
+              <div className="bd-stats">
+                <span>{labels.accuracy}<b>{percent(accuracy(r))}</b></span>
+                <span>{labels.availability}<b>{percent(availability(r))}</b></span>
+                <span>{labels.speed}<b>{latency(r.avgMs)}</b></span>
+              </div>
+            </div>
+            {timeline && <Timeline row={row} select={select} />}
+          </div>
+        );
+      })}
+      {history && <p className="bd-note">{t("时间轴随记录和采样间隔缩放，每格显示该时段最严重的结果。点击色块查看详情，或用左右方向键选择后按回车。", "The timeline scales to available history and check frequency. Each block shows the worst result in its interval. Click a block or use ← → and Enter for details.")}</p>}
+    </section>
   );
 }
 
@@ -539,19 +623,26 @@ function Ranking({ rows, min }: { rows: Row[]; min: number }) {
                 <th key={key} aria-sort={sort.key === key ? (sort.asc ? "ascending" : "descending") : "none"}>
                   <button onClick={() => setSort({ key, asc: key === sort.key ? !sort.asc : key === "speed" })}>
                     {labels[key]}
-                    {(sort.key === key ? sort.asc : key === "speed") ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
+                    {sort.key !== key ? <ArrowDownUp size={14} /> : sort.asc ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
                   </button>
                 </th>
               ))}
             </tr></thead>
             <tbody>{ranked.map(({ route, index }, rank) => (
               <tr key={index}>
-                <td>{rank + 1}</td><td><Identity route={route} /></td><td>{number(route.valid)}</td>
-                {columns.map((key) => (
-                  <td key={key} className={sort.key === key ? "bd-sorted" : undefined}>
-                    {key === "speed" ? latency(route.avgMs) : percent(metrics[key](route))}
-                  </td>
-                ))}
+                <td><span className="bd-rank">{rank + 1}</span></td>
+                <td><Identity route={route} /></td>
+                <td><small>{labels.valid}</small>{number(route.valid)}</td>
+                {columns.map((key) => {
+                  const value = metrics[key](route);
+                  return (
+                    <td key={key} data-tone={key} className={sort.key === key ? "bd-sorted" : undefined}>
+                      <small>{labels[key]}</small>
+                      {key === "speed" ? latency(value) : percent(value)}
+                      {key !== "speed" && value !== null && <div className="bd-meter"><i style={{ width: `${100 * value}%` }} /></div>}
+                    </td>
+                  );
+                })}
               </tr>
             ))}</tbody>
           </table>
@@ -571,7 +662,7 @@ function Events({ data, rows }: { data: Data; rows: Row[] }) {
       <div className="bd-heading"><h2><History />{t("状态事件", "Status events")} <small>{events.length}</small></h2></div>
       {!events.length && <p className="bd-empty">{t("此时段暂无事件", "No events in this window")}</p>}
       {events.slice(0, limit).map(({ at, route, kind }, i) => (
-        <div className="bd-event" key={i}>
+        <div className="bd-event" key={i} data-tone={kind}>
           <Badge status={kind} />
           <Identity route={data.routes[route]} />
           <time dateTime={new Date(at * 1000).toISOString()}>{stamp(at)}</time>
@@ -609,6 +700,11 @@ function Drawer({ base, bins, config, data, selection, select, detailError }: Dr
   const position = route.points.findIndex((p) => p.at === at && p.slot === slot);
   const point = route.points[position];
   const interval = bins.find((bin) => bin.includes(point));
+  const comparisons = data.routes.flatMap((other, i) => {
+    const match = other.points.find((p) => p.at === at && p.slot === slot);
+    return match ? [{ other, i, match }] : [];
+  });
+  const longest = Math.max(0, ...comparisons.map(({ match }) => match.ms));
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -644,16 +740,16 @@ function Drawer({ base, bins, config, data, selection, select, detailError }: Dr
             {point.output !== undefined && <span>{t("输出词元", "Output tokens")}<b>{number(point.output)}</b></span>}
           </div>
           {config.details && <Answer key={query.toString()} url={`${base}/detail?${query}`} onError={detailError} />}
-          <h2>{t("同轮对比", "Same-round comparison")}</h2>
-          {data.routes.map((other, i) => {
-            const match = other.points.find((p) => p.at === at && p.slot === slot);
-            if (!match) return null;
-            return (
-              <button key={i} className="bd-compare" aria-pressed={i === index} onClick={() => select({ index: i, at, slot })}>
-                <Identity route={other} /><Badge status={match.status} /><span>{latency(match.ms)}</span>
-              </button>
-            );
-          })}
+          <h2><GitCompareArrows />{t("同轮对比", "Same-round comparison")}<small>{comparisons.length}</small></h2>
+          <p>{t("选择线路查看同一道题的检测结果。", "Select a route to inspect its result for this question.")}</p>
+          {comparisons.map(({ other, i, match }) => (
+            <button key={i} className="bd-compare" aria-pressed={i === index} onClick={() => select({ index: i, at, slot })}>
+              <Identity route={other} /><Badge status={match.status} />
+              <span>{latency(match.ms)}
+                {longest > 0 && <span className="bd-meter"><i style={{ width: `${100 * match.ms / longest}%` }} /></span>}
+              </span>
+            </button>
+          ))}
         </div>}
       </div>
     </dialog>

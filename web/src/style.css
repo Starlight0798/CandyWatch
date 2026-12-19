@@ -229,20 +229,6 @@ button.primary:enabled:hover {
   margin: 0;
   text-align: center;
 }
-.readonly-banner,
-.login .http-warning {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--accent);
-  background: color-mix(in srgb, currentColor 8%, var(--card));
-}
-.login .http-warning {
-  margin-top: 12px;
-  color: var(--warning);
-}
 .shell {
   min-height: 100dvh;
   display: grid;
@@ -565,15 +551,12 @@ article .line > div:first-child {
 .tools input {
   width: 178px;
 }
-.monitors[data-readonly="true"] {
-  --action-column: 0;
-}
 .route-grid {
   display: grid;
   align-items: center;
   grid-template-columns:
     minmax(0, 1.5fr) minmax(127px, 0.7fr) minmax(182px, 1.2fr)
-    minmax(82px, 0.48fr) var(--action-column, 104px);
+    minmax(82px, 0.48fr) 104px;
   gap: clamp(12px, 2cqw, 32px);
   font-size: 13px;
 }
@@ -705,7 +688,7 @@ article .line > div:first-child {
   padding: 2px;
 }
 .focused .route-grid {
-  grid-template-columns: 1fr auto auto var(--action-column, auto);
+  grid-template-columns: 1fr auto auto auto;
   gap: 10px 28px;
 }
 .focused .rate small,
@@ -1028,7 +1011,7 @@ pre {
     padding: 15px 16px;
   }
   .monitors .route-grid {
-    grid-template-columns: 1fr auto var(--action-column, auto);
+    grid-template-columns: 1fr auto auto;
     gap: 12px 18px;
   }
   .identity {

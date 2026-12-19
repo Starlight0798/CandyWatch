@@ -102,8 +102,6 @@ function timelineError(error: unknown) {
         return "Invalid request URL.";
       case "请登录":
         return "Please sign in.";
-      case "只读入口无权执行此操作":
-        return "This action requires write access.";
       case "数据读取失败，请查看服务日志":
         return "Could not load data. Check the server logs.";
       case "无效时间线参数":

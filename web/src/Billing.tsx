@@ -40,7 +40,6 @@ type Sort = keyof typeof sorts;
 type Props = {
   config: Config;
   generation: number;
-  readOnly: boolean;
   refresh: () => void;
 };
 
@@ -752,7 +751,6 @@ function Backfill({ config, refresh }: Pick<Props, "config" | "refresh">) {
 
 export default function Billing({
   config,
-  readOnly,
   generation,
   refresh,
 }: Props) {
@@ -826,9 +824,7 @@ export default function Billing({
         </p>
       )}
       <Rankings report={report?.period === period ? report : null} />
-      {!readOnly && (
-        <Backfill key={config.revision} config={config} refresh={refresh} />
-      )}
+      <Backfill key={config.revision} config={config} refresh={refresh} />
     </div>
   );
 }

@@ -217,7 +217,6 @@ const changeErrors = new Map([
   ["请求来源无效", "Invalid request origin."],
   ["请求地址无效", "Invalid request URL."],
   ["请登录", "Please sign in."],
-  ["只读入口无权执行此操作", "This action requires write access."],
   [
     "数据读取失败，请查看服务日志",
     "Could not load data. Check the server logs.",

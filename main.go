@@ -46,9 +46,6 @@ func reply(w http.ResponseWriter, v any, err error) {
 		log.Print(err)
 	}
 }
-func (a *App) routes(password string) http.Handler {
-	return a.console(password, false)
-}
 
 func versionQuery(r *http.Request) (url.Values, int, error) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
@@ -70,22 +67,16 @@ func versionQuery(r *http.Request) (url.Values, int, error) {
 	return nil, 0, errors.New("无效的题目版本")
 }
 
-func (a *App) console(password string, readOnly bool) http.Handler {
+func (a *App) routes(password string) http.Handler {
 	api := http.NewServeMux()
-	if readOnly {
-		api.HandleFunc("GET /api/alerts", a.viewerEvents)
-	} else {
-		a.auditRoutes(api)
-	}
+	a.auditRoutes(api)
 	a.timelineRoutes(api)
 	a.incidentRoutes(api)
 	a.fingerprintRoutes(api)
 	api.HandleFunc("GET /api/billing", a.billingSummary)
 	a.insightRoutes(api)
-	if !readOnly {
-		a.storageRoutes(api)
-		a.managementRoutes(api)
-	}
+	a.storageRoutes(api)
+	a.managementRoutes(api)
 	api.HandleFunc("GET /api/snapshot", func(w http.ResponseWriter, r *http.Request) {
 		a.Lock()
 		recent, err := a.store.history("", 0, 120)
@@ -93,14 +84,6 @@ func (a *App) console(password string, readOnly bool) http.Handler {
 		now := time.Now().Unix()
 		totals := a.ledgers(now)
 		cfg, states := a.cfg.public(), a.publicStates(now, totals)
-		if readOnly {
-			cfg = cfg.viewerConfig()
-			events = viewerAlerts(events)
-			for id, state := range states {
-				state.Incidents = nil
-				states[id] = state
-			}
-		}
 		payload := encoded(map[string]any{"config": cfg, "ledgers": totals, "states": states, "recent": recent, "events": events})
 		a.Unlock()
 		if err == nil && e == nil {
@@ -195,7 +178,7 @@ func (a *App) console(password string, readOnly bool) http.Handler {
 		panic(err)
 	}
 	root.Handle("/", http.FileServerFS(sub))
-	root.Handle("/api/", authenticated(api, password, readOnly))
+	root.Handle("/api/", sessionHandler(api, sha256.Sum256([]byte(password)), "candy", "/api/"))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -253,7 +236,6 @@ func (a *App) managementRoutes(api *http.ServeMux) {
 }
 func main() {
 	addr := flag.String("listen", "127.0.0.1:8080", "HTTP listen address")
-	viewer := flag.String("viewer-listen", "", "optional read-only IPv4 listen address (requires CANDY_VIEWER_PASSWORD)")
 	public := flag.String("public-listen", "", "optional independent public board IPv4 listen address")
 	path := flag.String("db", "candywatch.db", "SQLite path")
 	restore := flag.String("restore", "", "restore offline SQLite backup and exit (stop server first)")
@@ -271,14 +253,8 @@ func main() {
 		log.Print("已完成离线恢复")
 		return
 	}
-	viewerPassword, configured := os.LookupEnv("CANDY_VIEWER_PASSWORD")
-	if *viewer != "" || configured {
-		if err := validateViewer(*addr, *viewer, password, viewerPassword); err != nil {
-			log.Fatal(err)
-		}
-	}
 	if *public != "" {
-		if err := validateBoardListener(*addr, *viewer, *public); err != nil {
+		if err := validateBoardListener(*addr, *public); err != nil {
 			log.Fatal(err)
 		}
 	}
@@ -314,9 +290,6 @@ func main() {
 	}
 	a.board.listen = *public != ""
 	servers := []*http.Server{serve("tcp", *addr, a.routes(password))}
-	if *viewer != "" {
-		servers = append(servers, serve("tcp4", *viewer, a.console(viewerPassword, true)))
-	}
 	if *public != "" {
 		servers = append(servers, serve("tcp4", *public, a.publicBoard()))
 	}

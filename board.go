@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,7 +23,7 @@ import (
 const boardBase = "/api/board"
 const boardTTL = 20 * time.Second
 
-func validateBoardListener(admin, viewer, public string) error {
+func validateBoardListener(admin, public string) error {
 	a, err := netip.ParseAddrPort(admin)
 	if err != nil || !a.Addr().IsLoopback() || a.Port() == 0 {
 		return errors.New("公开看板要求管理端使用回环 IP 和有效端口")
@@ -30,12 +31,6 @@ func validateBoardListener(admin, viewer, public string) error {
 	p, err := netip.ParseAddrPort(public)
 	if err != nil || !p.Addr().Is4() || p.Port() == 0 || p.Port() == a.Port() {
 		return errors.New("-public-listen 需要独立的 IPv4 地址和有效端口")
-	}
-	if viewer != "" {
-		v, err := netip.ParseAddrPort(viewer)
-		if err != nil || v.Port() == p.Port() {
-			return errors.New("公开看板和只读入口需要不同端口")
-		}
 	}
 	return nil
 }
@@ -54,6 +49,10 @@ type BoardOptions struct {
 	ShowProvider bool         `json:"showProvider"`
 	ShowGroup    bool         `json:"showGroup"`
 	ShowModel    bool         `json:"showModel"`
+	Order        []string     `json:"order"`
+	Summary      bool         `json:"summary"`
+	Method       bool         `json:"method"`
+	Filters      bool         `json:"filters"`
 	Timeline     bool         `json:"timeline"`
 	Details      bool         `json:"details"`
 	Ranking      bool         `json:"ranking"`
@@ -68,6 +67,9 @@ type boardSettings struct {
 	Digest [32]byte
 }
 
+func boardModules() []string {
+	return []string{"summary", "routes", "ranking", "events", "method"}
+}
 func boardText(v string, n int) bool {
 	return strings.TrimSpace(v) == v && utf8.RuneCountInString(v) <= n && strings.IndexFunc(v, unicode.IsControl) < 0
 }
@@ -80,6 +82,12 @@ func (b boardSettings) validate(c Config) error {
 	}
 	if b.Days != 1 && b.Days != 7 && b.Days != 30 || b.MinSamples < 1 || b.MinSamples > 10000 || b.Details && !b.Timeline {
 		return errors.New("请检查显示范围、样本数和时间线 / Invalid display options")
+	}
+	modules := boardModules()
+	for _, name := range modules {
+		if len(b.Order) != len(modules) || !slices.Contains(b.Order, name) {
+			return errors.New("模块顺序无效 / Invalid module order")
+		}
 	}
 	if b.Routes == nil || b.Enabled && len(b.Routes) == 0 {
 		return errors.New("请选择公开线路 / Select routes to share")
@@ -117,11 +125,12 @@ func (s *Store) saveBoard(tx *sql.Tx, b boardSettings) error {
 }
 func (a *App) loadBoard() error {
 	var data []byte
-	var b boardSettings
+	// Preserve the original layout for pre-editor settings without changing sharing consent.
+	b := boardSettings{BoardOptions: BoardOptions{Order: boardModules(), Summary: true, Method: true, Filters: true}}
 	err := a.store.QueryRow(`SELECT data FROM board_settings WHERE id=1`).Scan(&data)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		b.BoardOptions = BoardOptions{Title: "CandyWatch", Mode: "open", Days: 1, MinSamples: 10, Routes: []BoardRoute{}}
+		b.Title, b.Mode, b.Days, b.MinSamples, b.Routes = "CandyWatch", "open", 1, 10, []BoardRoute{}
 	case err != nil:
 		return err
 	default:
@@ -156,7 +165,7 @@ func (a *App) publishBoard(b boardSettings) {
 	if b.Enabled {
 		state.public = api
 		if b.Mode != "open" {
-			state.public = sessionHandler(api, b.Digest, "candy_board", boardBase+"/", false)
+			state.public = sessionHandler(api, b.Digest, "candy_board", boardBase+"/")
 		}
 	}
 	a.board = state
@@ -267,7 +276,11 @@ func (a *App) boardAPI(cfg Config, b BoardOptions, revision string) http.Handler
 			return
 		}
 		if r.URL.Path == boardBase {
-			reply(w, map[string]any{"mode": b.Mode, "days": b.Days, "timeline": b.Timeline, "details": b.Details, "ranking": b.Ranking, "events": b.Events, "revision": revision}, nil)
+			reply(w, map[string]any{
+				"mode": b.Mode, "days": b.Days, "revision": revision, "order": b.Order,
+				"summary": b.Summary, "method": b.Method, "filters": b.Filters,
+				"timeline": b.Timeline, "details": b.Details, "ranking": b.Ranking, "events": b.Events,
+			}, nil)
 			return
 		}
 		q := r.URL.Query()

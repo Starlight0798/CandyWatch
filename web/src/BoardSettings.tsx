@@ -1,4 +1,9 @@
 import { useEffect, useState } from "react";
+import {
+  Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, ChartNoAxesColumn,
+  Eye, History, LayoutDashboard, LockKeyhole, PanelsTopLeft, Save,
+  ShieldCheck, SlidersHorizontal,
+} from "lucide-react";
 import { t } from "./i18n";
 import type { Config } from "./types";
 import "./board-settings.css";
@@ -13,17 +18,40 @@ const names = {
   showGroup: t("分组", "Group"),
   showModel: t("模型", "Model"),
 };
-const visibility = {
-  ...names,
-  timeline: t("时间轴", "Timeline"),
-  details: t("时间轴详情", "Timeline details"),
-  ranking: t("排名", "Ranking"),
-  events: t("事件", "Events"),
+const costs = {
   tokens: t("Token 用量", "Token usage"),
   multiplier: t("分组倍率", "Group multiplier"),
   price: t("价格", "Price"),
 };
-const flags = Object.keys(visibility) as (keyof typeof visibility)[];
+const sections = {
+  summary: {
+    icon: LayoutDashboard, title: t("概览", "Summary"),
+    hint: t("汇总线路健康度、正确率和可用率。", "Overall health, accuracy and availability."),
+  },
+  routes: {
+    icon: Activity, title: t("线路状态", "Route status"),
+    hint: t("每条已分享线路的状态和指标。", "Status and metrics for each shared route."),
+  },
+  ranking: {
+    icon: ChartNoAxesColumn, title: t("排名", "Ranking"),
+    hint: t("比较达到最少样本数的线路。", "Compare routes that meet the sample minimum."),
+  },
+  events: {
+    icon: History, title: t("状态事件", "Status events"),
+    hint: t("展示故障、恢复等状态变化。", "Show outages, recoveries and other changes."),
+  },
+  method: {
+    icon: BookOpen, title: t("统计方法与局限", "Method & limitations"),
+    hint: t("解释指标的计算方式和适用范围。", "Explain how to interpret the metrics."),
+  },
+};
+type Section = keyof typeof sections;
+const sectionKeys = Object.keys(sections) as Section[];
+const nameKeys = Object.keys(names) as (keyof typeof names)[];
+const costKeys = Object.keys(costs) as (keyof typeof costs)[];
+const flags = [
+  ...nameKeys, ...costKeys, "details", "timeline", "filters", "summary", "ranking", "events", "method",
+] as const;
 const periods = [1, 7, 30] as const;
 const maxSamples = 10000;
 const nameLimit = 80;
@@ -33,7 +61,8 @@ const minPasswordBytes = 12;
 const maxPasswordBytes = 128;
 
 type Route = { id: string; alias: string };
-type Settings = Record<keyof typeof visibility, boolean> & {
+type Settings = Record<(typeof flags)[number], boolean> & {
+  order: Section[];
   revision: string;
   enabled: boolean;
   mode: keyof typeof modes;
@@ -43,16 +72,17 @@ type Settings = Record<keyof typeof visibility, boolean> & {
   minSamples: number;
   routes: Route[];
   hasCode: boolean;
-  listen: boolean;
 };
 
 async function request(init: RequestInit): Promise<Settings> {
-  const response = await fetch("/api/board/settings", {
+  const response = await fetch("./api/board/settings", {
     ...init,
     cache: "no-store",
     headers: { "X-CandyWatch": "1", "Content-Type": "application/json" },
   });
-  if (!response.ok) throw new Error(`${response.status} · ${await response.text()}`);
+  if (response.status === 409) throw new Error(t("设置已更新，请重新加载。", "Settings changed. Reload before saving."));
+  if (response.status === 400) throw new Error(t("请检查访问码、线路和别名。", "Check the access code, routes and aliases."));
+  if (!response.ok) throw new Error(t(`看板设置请求失败（${response.status}）。`, `Board settings request failed (${response.status}).`));
   const data: Settings = await response.json();
   if (
     !data || typeof data.revision !== "string" ||
@@ -61,7 +91,9 @@ async function request(init: RequestInit): Promise<Settings> {
     !periods.includes(data.days) || !Number.isInteger(data.minSamples) ||
     data.minSamples < 1 || data.minSamples > maxSamples ||
     typeof data.enabled !== "boolean" || typeof data.hasCode !== "boolean" ||
-    typeof data.listen !== "boolean" || flags.some((key) => typeof data[key] !== "boolean") ||
+    flags.some((key) => typeof data[key] !== "boolean") ||
+    !Array.isArray(data.order) || data.order.length !== sectionKeys.length ||
+    sectionKeys.some((key) => !data.order.includes(key)) ||
     (data.details && !data.timeline) || !Array.isArray(data.routes) ||
     data.routes.some((r) => !r || typeof r.id !== "string" || typeof r.alias !== "string") ||
     new Set(data.routes.map((r) => r.id)).size !== data.routes.length
@@ -94,8 +126,8 @@ function Fragment({ value }: { value: string }) {
     <div className="bs-fragment" ref={focusResult} tabIndex={-1}>
       <strong>{t("链接已保存，请立即复制", "Link saved. Copy the fragment now.")}</strong>
       <p>{t(
-        "将片段接在公开站点的域名和端口后，切勿使用管理地址。离开后需轮换密钥才能再次查看。",
-        "Append this to the public origin (scheme, host and port), never the admin address. After leaving, rotate the key to get a new fragment.",
+        "将片段接在公开网站域名后，替换原路径。离开后需轮换密钥才能获取新片段。",
+        "Replace the path of the public site with this fragment. Once you leave, rotate the key to get a new fragment.",
       )}</p>
       <code dir="ltr">{value}</code>
       <div className="line">
@@ -134,6 +166,82 @@ export default function BoardSettings({ config }: { config: Config }) {
   return <BoardForm initial={initial} config={config} reload={reload} />;
 }
 
+function SectionEditor({ draft, change }: {
+  draft: Settings;
+  change: (patch: Partial<Settings>) => void;
+}) {
+  const [announcement, setAnnouncement] = useState("");
+  const visible = draft.order.filter((key) => key === "routes" || draft[key]).length;
+
+  function move(index: number, delta: number, button: HTMLButtonElement) {
+    const next = index + delta;
+    if (next < 0 || next >= draft.order.length) return;
+    const order = [...draft.order];
+    const title = sections[order[index]].title;
+    [order[index], order[next]] = [order[next], order[index]];
+    change({ order });
+    setAnnouncement(t(`${title}已移至第 ${next + 1} 位`, `${title} moved to position ${next + 1} of ${order.length}`));
+    requestAnimationFrame(() => button.scrollIntoView({ block: "nearest" }));
+  }
+
+  return (
+    <section className="panel bs-card bs-layout">
+      <div className="line">
+        <h2><SlidersHorizontal size={18} />{t("页面布局", "Page layout")}</h2>
+        <strong className="bs-count">{visible} / {draft.order.length} {t("已显示", "visible")}</strong>
+      </div>
+      <p>{t("用箭头调整顺序。隐藏板块会保留其位置，公开字段请在隐私设置中管理。", "Use the arrows to reorder sections. Hidden sections keep their place. Manage shared fields under Privacy.")}</p>
+      <span className="tw:sr-only" role="status">{announcement}</span>
+      <ol className="bs-sections" aria-label={t("板块顺序", "Section order")}>
+        {draft.order.map((key, index) => {
+          const { icon: Icon, title, hint } = sections[key];
+          const enabled = key === "routes" || draft[key];
+          const up = t(`上移${title}`, `Move ${title} up`);
+          const down = t(`下移${title}`, `Move ${title} down`);
+          return (
+            <li key={key} className="bs-section" data-visible={enabled}>
+              <span className="bs-index" aria-hidden="true">{index + 1}</span>
+              <span className="bs-icon"><Icon size={18} aria-hidden="true" /></span>
+              <div className="bs-copy">
+                <strong>{title}</strong>
+                <small>{hint}</small>
+                {key === "routes" && (
+                  <label className="bs-check bs-timeline">
+                    <input type="checkbox" checked={draft.timeline} onChange={(e) => change(e.target.checked
+                      ? { timeline: true } : { timeline: false, details: false })} />
+                    {t("显示时间轴", "Show timeline")}
+                  </label>
+                )}
+              </div>
+              {key === "routes" ? (
+                <span className="bs-required">{t("常显", "Always on")}</span>
+              ) : (
+                <label className="bs-switch">
+                  <input type="checkbox" role="switch" aria-label={title} checked={enabled}
+                    onChange={(e) => change({ [key]: e.target.checked })} />
+                </label>
+              )}
+              <div className="bs-move">
+                <button type="button" aria-label={up} title={up} aria-disabled={index === 0}
+                  onClick={(e) => move(index, -1, e.currentTarget)}><ArrowUp size={17} /></button>
+                <button type="button" aria-label={down} title={down} aria-disabled={index === draft.order.length - 1}
+                  onClick={(e) => move(index, 1, e.currentTarget)}><ArrowDown size={17} /></button>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <label className="bs-check bs-note">
+        <input type="checkbox" checked={draft.filters} onChange={(e) => change({ filters: e.target.checked })} />
+        <span>
+          <strong>{t("访客筛选器", "Visitor filters")}</strong>
+          <small>{t("访客可按已公开的模型或供应商筛选线路。关闭筛选器不会隐藏这些名称。", "Visitors can filter routes by shared model or provider. Turning filters off leaves shared names visible.")}</small>
+        </span>
+      </label>
+    </section>
+  );
+}
+
 function BoardForm({ initial, config, reload }: {
   initial: Settings;
   config: Config;
@@ -149,7 +257,7 @@ function BoardForm({ initial, config, reload }: {
   const keepCode = saved.mode === draft.mode && saved.hasCode;
   const needsLink = draft.mode === "link" && !keepCode && !code;
   const needsRoute = draft.enabled && draft.routes.length === 0;
-  const dirty = draft !== saved || code !== "";
+  const dirty = code !== "" || JSON.stringify(draft) !== JSON.stringify(saved);
   const passwordBytes = new TextEncoder().encode(code).length;
   const passwordRange = `${minPasswordBytes}–${maxPasswordBytes}`;
   const passwordError = code !== code.trim()
@@ -161,7 +269,11 @@ function BoardForm({ initial, config, reload }: {
   const providers = new Map(config.providers.map((p) => [p.id, p.name]));
   const monitorIds = new Set(config.monitors.map((m) => m.id));
   const missing = draft.routes.filter((r) => !monitorIds.has(r.id));
-  const blocked = saving || needsLink || needsRoute || missing.length > 0;
+  const blocker = missing.length ? t("请处理缺失的监控项", "Resolve missing monitors")
+    : needsLink ? t("请先生成密钥", "Generate a key first")
+    : needsRoute ? t("启用前请至少选择一条线路", "Select a monitor to enable sharing")
+    : "";
+  const blocked = saving || !!blocker;
   const selected = new Map(draft.routes.map((r, index) => [r.id, { ...r, index }]));
   const aliasCounts = new Map<string, number>();
   for (const { alias } of draft.routes) {
@@ -187,12 +299,9 @@ function BoardForm({ initial, config, reload }: {
   function status() {
     if (saving) return t("正在保存…", "Saving…");
     if (error) return t("保存失败", "Save failed");
-    if (missing.length) return t("请处理缺失的监控项", "Resolve missing monitors");
-    if (needsLink) return t("请先生成密钥", "Generate a key first");
-    if (needsRoute) return t("启用前请至少选择一条线路", "Select at least one monitor to enable sharing");
     if (dirty) return t("有未保存的修改", "Unsaved changes");
     if (success) return t("已保存", "Saved");
-    return saved.enabled ? t("看板已启用", "Board enabled") : t("看板已停用", "Board disabled");
+    return t("没有未保存的修改", "No unsaved changes");
   }
   async function save() {
     if (blocked || !dirty) return;
@@ -210,6 +319,7 @@ function BoardForm({ initial, config, reload }: {
           description: draft.description.trim(),
           days: draft.days,
           minSamples: draft.minSamples,
+          order: draft.order,
           ...Object.fromEntries(flags.map((key) => [key, draft[key]])),
           routes: draft.routes.map(({ id, alias }) => ({ id, alias: alias.trim() })),
           code: draft.mode === "open" ? "" : code,
@@ -231,23 +341,21 @@ function BoardForm({ initial, config, reload }: {
       <fieldset disabled={saving}>
         <section className="panel bs-card">
           <div className="line">
-            <h2>{t("访问权限", "Access")}</h2>
+            <h2><LockKeyhole size={18} />{t("访问权限", "Access")}</h2>
             <label className="bs-check">
               <input type="checkbox" checked={draft.enabled} onChange={(e) => change({ enabled: e.target.checked })} />
               {t("启用公开看板", "Enable public board")}
             </label>
           </div>
-          <div className="bs-note">
-            <strong className={saved.listen ? "pass" : "bs-warning"}>
-              {saved.listen ? t("独立公开端口已监听", "Public listener active") : t("独立公开端口未监听", "Public listener inactive")}
+          <div className="bs-note line">
+            <strong className={saved.enabled ? "pass" : "neutral"}>
+              {saved.enabled ? t(`已启用 · ${modes[saved.mode]}`, `Live · ${modes[saved.mode]}`) : t("当前已停用", "Currently disabled")}
             </strong>
-            <p>
-              {t("通过启动参数 ", "Use ")}<code>-public-listen</code>
-              {t(
-                " 设置独立监听地址。只对外开放此地址，切勿分享管理地址。",
-                " to bind a separate public address. Expose only that address, never the admin site.",
-              )}
-            </p>
+            {saved.enabled && (
+              <a href={new URL("/", window.location.origin).href} target="_blank" rel="noopener noreferrer">
+                {t("打开公开页面", "Open public page")}<ArrowUpRight size={15} />
+              </a>
+            )}
           </div>
           <div className="bs-modes" role="radiogroup" aria-label={t("访问方式", "Access mode")}>
             {(Object.keys(modes) as Settings["mode"][]).map((mode) => (
@@ -281,7 +389,7 @@ function BoardForm({ initial, config, reload }: {
           )}
           {draft.mode === "link" && (
             <div>
-              <p>{t("持有链接即可访问。保存后复制 /#share=… 片段，拼接到公开站点。", "Anyone with the link can enter. After saving, copy the /#share=… fragment to the public origin.")}</p>
+              <p>{t("持有链接即可访问。保存后复制 /#share=… 片段，接在公开网站域名后。", "Anyone with the link can enter. After saving, append the /#share=… fragment to the public site’s domain.")}</p>
               {keepCode && (
                 <p>{t(
                   "原密钥无法读回。可保留现有链接，或轮换密钥并保存，旧链接随即失效。",
@@ -296,7 +404,7 @@ function BoardForm({ initial, config, reload }: {
         </section>
 
         <section className="panel bs-card">
-          <h2>{t("看板内容", "Board content")}</h2>
+          <h2><PanelsTopLeft size={18} />{t("看板内容", "Board content")}</h2>
           <label className="bs-field">
             {t("标题", "Title")} · {Array.from(draft.title.trim()).length}/{nameLimit}
             <input
@@ -330,22 +438,53 @@ function BoardForm({ initial, config, reload }: {
           </div>
         </section>
 
-        <section className="panel bs-card bs-wide">
-          <h2>{t("访客可见信息", "Visible to visitors")}</h2>
-          <p>{t(
-            "所选线路的状态与汇总指标对访客可见。以下选项应用于所有已选线路，可能暴露上游或成本信息。详情需要开启时间轴。",
-            "Visitors see status and summary metrics for selected routes. These options apply to all of them and can reveal suppliers or costs. Details require the timeline.",
-          )}</p>
-          <div className="bs-flags">
-            {flags.map((key) => (
-              <label className="bs-check" key={key}>
-                <input type="checkbox" checked={draft[key]} disabled={key === "details" && !draft.timeline}
-                  onChange={(e) => change(key === "timeline" && !e.target.checked ? { timeline: false, details: false } : { [key]: e.target.checked })} />
-                {visibility[key]}
-              </label>
-            ))}
-          </div>
-        </section>
+        <div className="bs-wide bs-editor">
+          <SectionEditor draft={draft} change={change} />
+          <section className="panel bs-card bs-privacy">
+            <h2><ShieldCheck size={18} />{t("隐私设置", "Privacy")}</h2>
+            <p>{t(
+              "以下字段对所有已分享线路生效。勾选后访客可获取这些信息，即使相关板块已隐藏。",
+              "These fields apply to all shared routes. Visitors may access selected data even when a section is hidden.",
+            )}</p>
+            <div className="bs-group">
+              <strong>{t("线路名称", "Route identity")}</strong>
+              <div className="bs-flags">
+                {nameKeys.map((key) => (
+                  <label className="bs-check" key={key}>
+                    <input type="checkbox" checked={draft[key]} onChange={(e) => change({ [key]: e.target.checked })} />
+                    {names[key]}
+                  </label>
+                ))}
+              </div>
+              <small>{t("如需匿名，请隐藏三个名称，并检查公开别名。", "For anonymity, hide all three names and review public aliases.")}</small>
+            </div>
+            <div className="bs-group">
+              <strong>{t("用量与成本", "Usage & costs")}</strong>
+              <div className="bs-flags">
+                {costKeys.map((key) => (
+                  <label className="bs-check" key={key}>
+                    <input type="checkbox" checked={draft[key]} onChange={(e) => change({ [key]: e.target.checked })} />
+                    {costs[key]}
+                  </label>
+                ))}
+              </div>
+              <small>{t("价格和倍率可能暴露上游成本。Token 用量随时间轴展示。", "Prices and multipliers can reveal supplier costs. Token usage appears in the timeline.")}</small>
+            </div>
+            <div className="bs-group">
+              <strong>{t("单次检测", "Individual checks")}</strong>
+              <div className="bs-flags">
+                <label className="bs-check">
+                  <input type="checkbox" checked={draft.details} disabled={!draft.timeline}
+                    onChange={(e) => change({ details: e.target.checked })} />
+                  {t("时间轴详情", "Timeline details")}
+                </label>
+              </div>
+              <small>{draft.timeline
+                ? t("访客可以查看题目、参考答案和模型回复。关闭时间轴会同时关闭详情。", "Shares questions, expected answers and model replies. Turning off the timeline also disables details.")
+                : t("请先在线路状态中开启时间轴。", "Enable the timeline under Route status first.")}</small>
+            </div>
+          </section>
+        </div>
 
         <section className="panel bs-card bs-wide">
           <div className="line">
@@ -427,14 +566,18 @@ function BoardForm({ initial, config, reload }: {
         </div>
       )}
       <div className="panel line bs-bar">
-        <div role="status">
+        <div role="status" className="bs-status" data-state={error ? "error" : saving ? "saving" : dirty ? "dirty" : "saved"}>
           <strong>{status()}</strong>
-          <small>{t("保存后可在管理端预览，停用时也可查看。", "Admin-only preview of saved settings, even when disabled.")}</small>
+          <small>{blocker ? blocker : dirty
+            ? t("预览仅显示上次保存的内容。", "Preview shows the last saved version.")
+            : t("仅管理员可预览，停用时也可查看。", "Admin preview works even when sharing is off.")}</small>
         </div>
         <div className="bs-buttons">
-          {!dirty && <a href="/?board=preview" target="_blank" rel="noopener noreferrer">{t("管理员预览 ↗", "Admin preview ↗")}</a>}
+          <a href="?board=preview" target="_blank" rel="noopener noreferrer">
+            <Eye size={16} />{t("预览已保存内容", "Preview saved version")}
+          </a>
           <button type="submit" className="primary" disabled={blocked || !dirty}>
-            {t("保存设置", "Save settings")}
+            <Save size={16} />{saving ? t("正在保存…", "Saving…") : t("保存设置", "Save settings")}
           </button>
         </div>
       </div>

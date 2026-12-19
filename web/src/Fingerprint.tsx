@@ -36,7 +36,6 @@ type Props = {
   from: number;
   to: number;
   refresh: number;
-  readOnly: boolean;
 };
 const labels: Record<Verdict, string> = {
   pass: t("正确", "Correct"),
@@ -84,7 +83,6 @@ const errors = new Map([
   ["请求来源无效", "Invalid request origin."],
   ["请求地址无效", "Invalid request URL."],
   ["请登录", "Please sign in."],
-  ["只读入口无权执行此操作", "This action requires write access."],
   ["请求格式错误", "Invalid request format."],
   [
     "数据读取失败，请查看服务日志",
@@ -383,7 +381,7 @@ function Comparison({ page }: { page: Page }) {
   );
 }
 
-export function Fingerprint({ config, from, to, refresh, readOnly }: Props) {
+export function Fingerprint({ config, from, to, refresh }: Props) {
   const [selected, select] = useState("");
   const monitor =
     config.monitors.find((m) => m.id === selected) ?? config.monitors[0];
@@ -419,12 +417,10 @@ export function Fingerprint({ config, from, to, refresh, readOnly }: Props) {
   if (!monitor)
     return (
       <div className="fp-block">
-        {readOnly
-          ? t("暂无监控项。", "No monitors yet.")
-          : t(
-              "请先添加监控项，再查看行为指纹。",
-              "Add a monitor to view behavioral fingerprints.",
-            )}
+        {t(
+          "请先添加监控项，再查看行为指纹。",
+          "Add a monitor to view behavioral fingerprints.",
+        )}
       </div>
     );
   return (
@@ -446,7 +442,7 @@ export function Fingerprint({ config, from, to, refresh, readOnly }: Props) {
           ))}
         </select>
       </div>
-      {readOnly === false && result && (
+      {result && (
         <Controls
           key={JSON.stringify(result.page.settings)}
           s={result.page.settings}
