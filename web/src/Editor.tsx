@@ -2612,7 +2612,7 @@ function MonitorFields({
   summary: HTMLFieldSetElement | null;
   item?: Monitor;
 }) {
-  const initialInterval = item?.interval ?? 120;
+  const initialInterval = item ? item.interval : 300;
   const [interval, setIntervalSeconds] = useState<number | null>(
     initialInterval,
   );
@@ -2633,10 +2633,17 @@ function MonitorFields({
   const [stream, setStream] = useState<Monitor["stream"]>(
     item ? item.stream : null,
   );
-  const [levels, setLevels] = useState<Monitor["effort"][]>([
-    item?.effort ?? "",
-  ]);
+  const [selectedLevels, setLevels] = useState<Monitor["effort"][] | undefined>(
+    item ? [item.effort] : undefined,
+  );
   const groups = available.filter((c) => ids.includes(c.id));
+  const effective =
+    protocol === "" ? groups.map((c) => c.protocol) : [protocol];
+  const anthropic = effective.includes("anthropic");
+  const effortAllowed = effective.every(supportsEffort);
+  const levels: Monitor["effort"][] = selectedLevels ?? [
+    effortAllowed ? "medium" : "",
+  ];
   const models = batch ? modelsFrom(model) : [model.trim()].filter(Boolean);
   const plan = monitorPlan(
     config,
@@ -2647,10 +2654,6 @@ function MonitorFields({
     stream,
     editing ? item.id : undefined,
   );
-  const effective =
-    protocol === "" ? groups.map((c) => c.protocol) : [protocol];
-  const anthropic = effective.includes("anthropic");
-  const effortAllowed = effective.every(supportsEffort);
   const multi = groups.length > 1 || models.length > 1 || levels.length > 1;
   const groupLabel = (c: Connection) =>
     `${config.providers.find((p) => p.id === c.provider)?.name} / ${c.name} · ${protocols[c.protocol]} · ${streamLabel(c.stream)} × ${c.multiplier}`;
@@ -2692,7 +2695,7 @@ function MonitorFields({
                     return;
                   setIds(ids.slice(0, 1));
                   setModel(models.slice(0, 1).join(""));
-                  setLevels(levels.slice(0, 1));
+                  setLevels(selectedLevels?.slice(0, 1));
                 }
                 setBatch(e.target.checked);
               }}
