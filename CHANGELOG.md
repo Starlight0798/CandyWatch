@@ -1,13 +1,15 @@
 # Changelog
 
-## Unreleased
+## v1.0.3 — 2026-12-20
 
 ### 公开时间轴与监控排序 · Public timelines and monitor order
 
 - 公开时间轴每条线路默认最近 24 次，可选 24 / 48 / 100 次。聚合模式可选近 1 / 6 / 24 小时或 7 / 30 天，在已保存的分享时长上限内使用对齐的 24 格，真实空档保留灰色。时间轴独立于概览的全局统计时段。
+- 公开看板的时间轴在宽度不足时自动换行，按从左到右、从上到下的顺序排列，无需横向滚动。
 - 状态颜色与管理端一致。绿色为正确，红色为答错，橙色为格式错误或回答不完整，紫色为请求失败，黄色为超时。详情和统计分别保留超时、回答不完整等状态。
 - 管理端支持鼠标、触摸拖动和键盘调整手动顺序，服务器持久保存，公开看板按该顺序展示已分享线路。临时按异常、名称或延迟排序时，已保存顺序保持不变。排序独立于监控设置保存，进行中的诊断和检测计划保持运行。新增线路接在末尾，删除线路同步移出顺序。
 - Public timelines default to the last 24 checks per route, with 24 / 48 / 100 available. Time aggregation offers 1h / 6h / 24h / 7d / 30d within the saved sharing time limit, using 24 aligned cells with real gaps in gray. Timelines are independent of the summary’s global statistics window.
+- Public timeline cells wrap to fit the available width. Read left to right, then top to bottom, without horizontal scrolling.
 - Status colors match the admin console. Green means correct, red incorrect, orange format error or incomplete response, purple request failure and yellow timeout. Details and counts preserve timeout, incomplete response and other statuses separately.
 - Reorder monitors with mouse or touch dragging, or the keyboard. Manual order persists on the server, and the public board follows it for shared routes only. Temporary issue, name or latency sorts leave the saved order unchanged. Reordering is saved independently of monitor settings and keeps diagnostics and check schedules running. New routes are appended and removed routes leave the saved order.
 
