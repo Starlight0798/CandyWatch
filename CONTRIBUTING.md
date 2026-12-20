@@ -10,7 +10,7 @@ English and Chinese reports and pull requests are welcome. For suspected vulnera
 
 ## Verify locally
 
-Use Node.js 24 with npm and the Go version specified in [go.mod](go.mod). Run from the repository root. Build the dashboard first: Go embeds `web/dist`, so an old bundle can hide UI changes.
+Use Node.js 24 with npm and the Go version specified in [go.mod](go.mod). Run from the repository root. Build the dashboard first because Go embeds `web/dist`.
 
 ```sh
 npm --prefix web ci
@@ -24,12 +24,12 @@ The Go race detector requires a supported platform, cgo and a C compiler. List t
 ## Submit a focused change
 
 1. Keep the diff limited to one problem. Format changed Go files with `gofmt`. Follow nearby TypeScript and CSS conventions. Do not commit generated bundles or local state.
-2. Add regression coverage for behavior changes. For changes to probes or billing, explain the effect on requests and cost. Document any migration, backup and rollback steps.
+2. Add regression coverage for behavior changes. For changes to probes or billing, explain the effect on requests and cost. Describe how data is stored, backed up and restored when relevant.
 3. Review the diff for sensitive material, including URLs, headers, logs, database files and screenshots. Redact sensitive values before sharing results.
 4. Identify the source and license of new dependencies, fonts, icons, prompts and other reused material. Update [third-party notices](THIRD_PARTY_NOTICES.md) and [NOTICE](NOTICE) where applicable. Submit only material you have the right to contribute. See [Apache License 2.0, section 5](LICENSE) for contribution terms.
 
 ## 中文指引
 
-欢迎用中文提交问题和 PR。请先搜索已有问题，说明复现步骤、预期和实际结果。涉及数据迁移、探测费用或访问权限的改动，请先讨论。安全问题请按 [安全政策](SECURITY.md) 私下报告。
+欢迎用中文提交问题和 PR。请先搜索已有问题，说明复现步骤、预期和实际结果。涉及数据格式、探测费用或访问权限的改动，请先讨论。安全问题请按 [安全政策](SECURITY.md) 私下报告。
 
 请使用临时数据库和本地模拟服务，勿连接生产环境。按上方顺序先构建前端，再运行 Go 检查。提交时说明验证结果、未运行的检查及原因；请勿上传真实配置、密钥、数据库或未脱敏截图。

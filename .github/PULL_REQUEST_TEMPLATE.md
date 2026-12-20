@@ -11,10 +11,10 @@
 <!-- List commands, results and reasons for any skipped checks. Use fictional data in screenshots. See CONTRIBUTING.md. -->
 <!-- 列出检查命令、结果及未运行的检查和原因。截图请使用虚构数据。详见 CONTRIBUTING.md。 -->
 
-## Impact and rollback / 影响与回退
+## Impact / 影响范围
 
-<!-- Note changes to probe requests, cost, permissions, stored data or deployment. Include migration and rollback steps where relevant. -->
-<!-- 说明对请求、费用、权限、数据或部署的影响，以及适用的迁移和回退步骤。 -->
+<!-- Describe the impact on probe requests, costs, permissions, stored data and deployment. -->
+<!-- 说明对检测请求、费用、权限、存储数据和部署的影响。 -->
 
 ## Review / 提交前检查
 

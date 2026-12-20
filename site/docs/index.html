@@ -42,9 +42,9 @@
     </aside>
     <article>
       <div class="eyebrow" data-zh="CandyWatch / 使用指南">CandyWatch / User guide</div>
-      <h1 data-zh="从部署到读懂每次检测">From setup to your first diagnosis</h1>
-      <p class="intro" lang="en">CandyWatch schedules synthetic requests to AI endpoints. Each monitor sends one randomized puzzle per round. Your server checks the answer locally and stores the evidence in SQLite. <a href="../demo/">Explore simulated data first →</a></p>
-      <p class="intro" lang="zh">CandyWatch 定时向 AI 接口发起独立探测。每个监控项每轮只问一道随机糖果题，服务器本地判分，记录存入 SQLite。<a href="../demo/">先看模拟数据 →</a></p>
+      <h1 data-zh="部署、配置与检测结果解读">Deployment, configuration and check results</h1>
+      <p class="intro" lang="en">Each CandyWatch monitor sends one randomized candy puzzle to its AI endpoint per round. Your server scores the reply locally and stores the check results in SQLite. <a href="../demo/">Explore simulated data →</a></p>
+      <p class="intro" lang="zh">CandyWatch 定时检测 AI 接口，每个监控项每轮发送一道随机糖果题。服务器在本地判分，将检测结果存入 SQLite。<a href="../demo/">查看模拟数据 →</a></p>
       <section id="quickstart">
         <h2 data-zh="快速开始">Quick start</h2>
         <p lang="en">For a new Linux installation, prepare Docker, OpenSSL and an empty directory.</p>
@@ -55,10 +55,10 @@
         <pre><code>git clone https://github.com/Starlight0798/CandyWatch.git
 cd CandyWatch</code></pre>
         <h3 data-zh="2. 首次部署时创建 .env">2. Create .env once</h3>
-        <p lang="en">Run this in the chosen directory. It refuses to overwrite an existing file. Continue only on success. For an existing database, restore its original secrets instead.</p>
-        <p lang="zh">在选定目录中执行。以下命令拒绝覆盖现有文件，成功后再继续。已有数据库请恢复原有密钥和密码。</p>
-        <p lang="en"><b>From the clone:</b> simply run <code>sh init.sh</code> once and proceed to step 3. Use the manual alternative below only when deploying without the script.</p>
-        <p lang="zh"><b>克隆仓库后：</b>首次执行 <code>sh init.sh</code>，成功后直接进入第 3 步。只有在没有脚本时才需要下面的手动方案。</p>
+        <p lang="en">Run the setup command in the chosen directory. It stops if the file already exists. Continue once the file is created. For an existing database, keep the original key and password.</p>
+        <p lang="zh">在选定目录中执行初始化命令。文件已存在时命令会停止。创建成功后再继续。使用已有数据库时请保留原有密钥和密码。</p>
+        <p lang="en"><b>From the clone:</b> run <code>sh init.sh</code> once, then proceed to step 3. For a manual setup, run the commands below.</p>
+        <p lang="zh"><b>克隆仓库后：</b>执行一次 <code>sh init.sh</code>，成功后进入第 3 步。手动创建时使用下方命令。</p>
         <pre><code>(
   set -euC
   umask 077
@@ -109,12 +109,12 @@ docker run -d --name candywatch --restart unless-stopped \
         <p lang="en">The public board reads saved checks. Sharing starts off with no routes selected. <a href="../#board">See the board →</a></p>
         <p lang="zh">公开看板读取已保存的检测结果。分享默认关闭，初始不选中任何线路。<a href="../#board">查看看板示例 →</a></p>
         <h3 data-zh="同一进程，两个端口">One process, two ports</h3>
-        <p lang="en">On Linux, verify the release ZIP against <code>SHA256SUMS</code>, extract it and rename the binary (e.g. <code>candywatch-linux-amd64</code>) to <code>candywatch</code>. Set <code>CANDY_KEY</code> and <code>CANDY_PASSWORD</code> in the environment. Keep your existing database path and add the board listener to the same process. Admin requires a loopback IP; the board needs IPv4 and a different port.</p>
-        <p lang="zh">以 Linux 为例，按 <code>SHA256SUMS</code> 校验发布包，解压后将可执行文件（如 <code>candywatch-linux-amd64</code>）改名为 <code>candywatch</code>。在环境中设置 <code>CANDY_KEY</code> 和 <code>CANDY_PASSWORD</code>。保留原数据库路径，在同一进程增加看板监听。管理端必须绑定回环 IP，看板使用 IPv4 地址和另一端口。</p>
+        <p lang="en">On Linux, verify the release ZIP against <code>SHA256SUMS</code>, extract it and rename the binary (e.g. <code>candywatch-linux-amd64</code>) to <code>candywatch</code>. Set <code>CANDY_KEY</code> and <code>CANDY_PASSWORD</code> in the environment. Specify the database path and both listeners in the same process. Admin requires a loopback IP; the board needs IPv4 and a different port.</p>
+        <p lang="zh">以 Linux 为例，按 <code>SHA256SUMS</code> 校验发布包，解压后将可执行文件（如 <code>candywatch-linux-amd64</code>）改名为 <code>candywatch</code>。在环境中设置 <code>CANDY_KEY</code> 和 <code>CANDY_PASSWORD</code>。在同一进程中指定数据库路径和两个监听地址。管理端必须绑定回环 IP，看板使用 IPv4 地址和另一端口。</p>
         <pre><code>./candywatch -db ./candywatch.db \
   -listen 127.0.0.1:8080 -public-listen 127.0.0.1:8082</code></pre>
-        <p lang="en">For Linux Docker, replace the <a href="#image">image command</a> with the following to bind both listeners directly to host loopback. Host networking shares the host’s network namespace. Stop and remove any previous container first, keeping its volume and secrets.</p>
-        <p lang="zh">Linux Docker 用户可用下方命令替换<a href="#image">镜像启动命令</a>，将两个端口直接绑定到宿主机回环地址。此模式共享宿主机网络。已有容器请先停机并移除旧容器，沿用原数据卷和密钥。</p>
+        <p lang="en">On Linux, the following Docker command uses the host’s network namespace to bind both ports to host loopback. For the admin console alone, use the <a href="#image">single-port command</a>. Run one container per database and use the credentials that match its data volume.</p>
+        <p lang="zh">在 Linux 上，以下 Docker 命令使用宿主机网络命名空间，将两个端口绑定到宿主机回环地址。仅启动管理端时可用<a href="#image">单端口启动命令</a>。每个数据库运行一个容器，数据卷与密钥须配套使用。</p>
         <pre><code>docker run -d --name candywatch --restart unless-stopped \
   --env-file .env --network host --entrypoint /candywatch \
   -v candywatch-data:/data ghcr.io/starlight0798/candywatch:v1.0.3 \
@@ -153,15 +153,15 @@ docker run -d --name candywatch --restart unless-stopped \
           <p>Use a bare Gemini ID. Anthropic needs a positive output cap; elsewhere zero omits the field. The OpenAI protocols support <code>low</code>, <code>medium</code> and <code>high</code> effort; leave blank to omit. Allow room for hidden reasoning before the visible integer.</p>
           <p>For custom routing, use group JSON headers such as <code>{"X-Group":"vip"}</code> only if your provider specifies them. Reserved fields including authentication, model and prompt cannot be overridden. When changing effective URL or group protocol, re-enter the key and custom fields; <code>{}</code> clears a custom field set.</p>
           <h3>Reading a stream</h3>
-          <p>Groups start non-streaming. Enable SSE for stream-only endpoints. Gemini switches to <code>:streamGenerateContent?alt=sse</code>. There is no redirect, mode fallback or retry. A missing end marker or broken stream stays incomplete even if a number appeared. Switching modes rebuilds the scoring window and input baseline while preserving history, usage counts and daily spend.</p>
-          <p><b>TTFT</b> runs from request start to the first nonempty visible text, including initial reasoning. <b>End-to-end TPS</b> divides reported output tokens (including reasoning) by total seconds for complete streams. Missing metrics are excluded from averages, not counted as zero.</p>
+          <p>Groups default to non-streaming mode. Enable SSE for stream-only endpoints. Gemini uses <code>:streamGenerateContent?alt=sse</code> for SSE. Each probe makes one request in the configured mode and stops at redirects. A broken stream or missing end marker counts as an incomplete response. Changing modes rebuilds the scoring window and input baseline and preserves history, usage counts and daily spend.</p>
+          <p><b>TTFT</b> measures time from request start to the first nonempty visible text, including initial reasoning time. <b>End-to-end TPS</b> divides reported output tokens (including reasoning) by total seconds for complete streams. Averages use samples that report the metric.</p>
         </div>
         <div lang="zh">
           <p>Gemini 填裸模型 ID。Anthropic 要求正数输出上限，其余协议填 0 时省略该字段。两种 OpenAI 协议支持 <code>low</code>、<code>medium</code>、<code>high</code> 推理强度，留空不发。要为输出整数前的隐藏推理留足空间。</p>
           <p>如上游要求自定义路由，可在分组填 JSON 请求头，例如 <code>{"X-Group":"vip"}</code>。认证、模型、题目等保留字段不可覆盖。更换生效地址或分组协议时，须重填密钥与原有自定义字段；填 <code>{}</code> 可清除对应自定义字段。</p>
           <h3>如何读流式指标</h3>
-          <p>分组默认非流式。只接受流式的线路请开启 SSE。Gemini 改用 <code>:streamGenerateContent?alt=sse</code>。探测不跟随重定向、不切换模式、不重试。即使已出现数字，断流或缺结束标记仍算不完整。切换实际模式会重建判定窗口和输入基线，保留历史、已用次数与当日费用。</p>
-          <p><b>首字延迟 TTFT</b> 从请求开始算到首段非空可见文本，包含前置推理。<b>端到端 TPS</b> 用完整流报告的输出 Token（含推理）除以总秒数。缺失指标不参与平均，不按零计算。</p>
+          <p>分组默认使用非流式模式。仅支持流式的线路需开启 SSE。Gemini 的流式路径后缀为 <code>:streamGenerateContent?alt=sse</code>。每次探测按配置的模式发送一次请求，遇到重定向即停止。断流或缺少结束标记时，响应计为不完整。切换模式会重建判定窗口和输入基线，保留历史、已用次数与当日费用。</p>
+          <p><b>首字延迟 TTFT</b> 从请求开始算到首段非空可见文本，包含前置推理时间。<b>端到端 TPS</b> 用完整流报告的输出 Token（含推理）除以总秒数。各项平均值按有该指标的样本计算。</p>
         </div>
       </section>
       <section id="scoring">
@@ -171,8 +171,8 @@ docker run -d --name candywatch --restart unless-stopped \
         <pre><code>c + f + 2 + min(max(a,b), max(d,e), b+d, a+e)</code></pre>
         <p lang="en">Guarantee both target flavors in one shape and either flavor in the other, or guarantee one specific cross-shape pairing. Before sending, CandyWatch independently enumerates possibilities to check the result. A failed self-check cancels the batch without consuming runs or budget. <a href="../#method">Work through an example →</a></p>
         <p lang="zh">保证一种形状两味齐全，另一种有任意目标味；或直接保证一种指定的跨形状配对。发出前会独立枚举验证结果。自检失败整批取消，不消耗次数和预算。<a href="../#method">查看例题 →</a></p>
-        <p lang="en">After trimming whitespace, only ASCII digits without extra leading zeros are compliant. If the answer is <code>20</code>, <code>21</code> is wrong, while <code>020</code> and <code>20.</code> are format failures. Both count against quality. Timeouts, truncated output, missing text and API errors are ungradable; they neither advance nor reset a quality streak.</p>
-        <p lang="zh">去除首尾空白后，只接受无多余前导零的 ASCII 数字。若答案为 <code>20</code>，<code>21</code> 算答错，<code>020</code> 和 <code>20.</code> 算格式错误。两类均为质量失败。超时、截断、无文本和接口错误不可判定，不推进也不中断质量连续计数。</p>
+        <p lang="en">After trimming whitespace, only ASCII digits without extra leading zeros are compliant. If the answer is <code>20</code>, <code>21</code> is wrong, while <code>020</code> and <code>20.</code> are format failures. Both count against quality. Timeouts, truncated output, missing text and API errors are ungradable and leave the quality streak unchanged.</p>
+        <p lang="zh">去除首尾空白后，只接受无多余前导零的 ASCII 数字。若答案为 <code>20</code>，<code>21</code> 算答错，<code>020</code> 和 <code>20.</code> 算格式错误。两类均为质量失败。超时、截断、无文本和接口错误不可判定，连续质量失败次数保持原值。</p>
         <p data-zh="例：12 次检测中有 8 次通过、1 次答错、1 次格式错误、2 次超时。分母为零时显示短横线。">Example: 12 checks, with 8 passes, 1 wrong answer, 1 format error and 2 timeouts. A zero denominator displays a dash.</p>
         <table>
           <tbody>
@@ -189,13 +189,13 @@ docker run -d --name candywatch --restart unless-stopped \
           <li>Copy a monitor to a second group. Match model ID, protocol, effort, streaming mode, output cap and interval. Scheduled probes aligned in the same batch usually share a puzzle; two manual checks create different rounds.</li>
           <li>Open the same-round comparison (同轮对比). Verify the actual question, both responses and input counts. In model comparison (模型对比), filter by exact requested ID and effort. Enable common rounds to include only rounds with records for every selected route, including API errors.</li>
           <li>Read availability before strict pass rate. If only format compliance drops, inspect raw replies for extra explanations. If availability drops, open incident analysis for consecutive outages, durations and recovery times. Check configuration changes around the first affected sample.</li>
-          <li>Compare cost per pass: total estimated cost of all V2 requests divided by passes. Missing prices or no passes prevent ranking. Route insights (智能选线) normally require 30 matched samples and recommend rather than switch routes.</li>
+          <li>Cost per pass is the total estimated cost of all Candy V2 requests divided by the number of passes. Ranking requires complete cost data and at least one pass. The route recommendation tool (智能选线) uses at least 30 matched samples by default to recommend routes.</li>
         </ol>
         <ol lang="zh">
           <li>复制监控到另一分组，统一模型 ID、协议、推理强度、流式模式、输出上限与间隔。同批次定时任务通常共享题目；两次手动检测属于不同轮次。</li>
           <li>打开「同轮对比」核实原题、两边回答和输入量。「模型对比」按请求 ID 精确匹配，再筛选推理强度。开启共同轮次后只看所有选中线路都有记录的轮次，接口错误也算参与。</li>
           <li>先看可用率，再看严格通过率。只有格式遵循率下降时查看原文是否带解释。可用率下降时在「故障分析」核对连续故障、时长与恢复时间，并检查首个异常样本前后的配置变更。</li>
-          <li>答对成本为所有 V2 请求预估总费用除以通过次数。缺费用或无通过时不排名。「智能选线」默认至少需要 30 个同条件样本，只推荐，不切换线路。</li>
+          <li>每次答对成本为所有 Candy V2 请求的预估总费用除以通过次数。费用数据完整且至少通过一次的线路参与排名。「智能选线」默认根据至少 30 个同条件样本推荐线路。</li>
         </ol>
         <h3 data-zh="渠道诊断">Channel diagnostics</h3>
         <p lang="zh">在「监控项」点击 Chat 或 Responses 线路旁的听诊器。默认 3 轮，每轮同题对比 5 种组合：medium 下两种协议各测流式和非流式，再测 Responses 流式 low。可选 1–10 轮。核对请求数和估价后再开始，诊断单独计费，不受常规预算或次数上限约束，不计入统计和告警。</p>
@@ -205,14 +205,14 @@ docker run -d --name candywatch --restart unless-stopped \
         <h3 id="context" data-zh="上下文开销">Context overhead</h3>
         <p lang="zh">在「费用 → 上下文分析」查看接口上报的输入 Token 与估算基线的差值。选择时间范围，比较同轮线路、缓存占比和费用差值。缓存折扣可能让差值为负；缺少影响计价的缓存数据时，只显示费用差值上限。</p>
         <p lang="en">Open context analysis under Costs to compare reported input tokens with an estimated baseline. Select a time window to compare routes in the same round, cache shares and cost differences. Cache discounts can make the difference negative. If missing cache data affects pricing, only an upper bound is shown.</p>
-        <p lang="zh">已有 Candy V2 题目和用量可在本地回算，无需再次请求模型。上下文开销独立于健康评分。变化提醒和公开看板的上下文指标默认关闭。</p>
-        <p lang="en">Retained Candy V2 puzzles and usage are processed locally without extra model requests. Overhead is separate from health scoring. Change notifications and public board metrics for context are off by default.</p>
+        <p lang="zh">CandyWatch 根据保存的 Candy V2 题目和用量在本地计算上下文开销，与健康评分分开统计。变化提醒和公开看板的上下文指标默认关闭。</p>
+        <p lang="en">CandyWatch calculates context overhead locally from saved Candy V2 puzzles and usage records and displays it separately from health scores. Change notifications and public board metrics for context are off by default.</p>
         <div class="note" data-zh="切换界面语言后，检测题仍为中文。随机性、推理强度、协议和路由都会影响结果。若同条件下通过率持续变化，用行为指纹对照变化前后的缓存命中、输入分布和响应元数据。">The puzzle stays in Chinese in both interfaces. Randomness, reasoning effort, protocol and routing can affect scores. If pass rates shift across matched rounds, use behavioral fingerprints to compare cache hits, input distributions and response metadata before and after the change.</div>
       </section>
       <section id="pricing">
         <h2 data-zh="Token 与计费">Tokens & pricing</h2>
-        <p lang="en">Auto pricing matches an exact, case-sensitive model ID or alias in the local price library. If unmatched, link an entry manually or set custom rates. Neither changes the requested ID. Verify rates against the provider; the library does not sync online. New settings affect future requests, not saved snapshots.</p>
-        <p lang="zh">自动计价按模型 ID 或别名精确匹配本地价格库，区分大小写。未匹配时可手动关联条目或设独立自定义价格，两者都不改变请求 ID。价格库不联网同步，请对照供应商核价。修改只影响后续请求，不改变旧快照。</p>
+        <p lang="en">Auto pricing matches the model ID or alias in the local price library exactly, including case. If there is no match, link an entry manually or set custom rates. Both options preserve the requested model ID. The price library is maintained offline. Verify rates against the provider’s prices. Changes apply to future requests; saved snapshots retain their original rates.</p>
+        <p lang="zh">自动计价按模型 ID 或别名精确匹配本地价格库，区分大小写。未匹配时可手动关联条目或设置自定义价格，两种方式均保留请求的模型 ID。价格库在本地离线维护，请对照供应商报价核对单价。价格修改对后续请求生效，已保存的快照保留当时的单价。</p>
         <h3 data-zh="从 Token 换算到人民币">From tokens to cash</h3>
         <p data-zh="单价单位为美元 / 百万 Token。I 为总输入，C 为其中的缓存读取，O 为含推理的总输出；小写 i、c、o 为对应单价，M 为分组倍率。">Prices are dollars per million tokens. I is total input, C the cached subset and O total output including reasoning. Lowercase i, c and o are the respective prices; M is the group multiplier.</p>
         <pre><code>$ = ((I − C) × i + C × c + O × o) × M / 1,000,000
@@ -248,7 +248,7 @@ docker run -d --name candywatch --restart unless-stopped \
       </section>
       <section id="alerts">
         <h2 data-zh="告警与通知">Alerts & delivery</h2>
-        <p data-zh="在「通知渠道」添加钉钉机器人、Telegram Bot（令牌和 Chat ID）、Bark 设备地址或 Webhook。保存后测试推送，再编辑监控勾选渠道。测试只发消息，不验证绑定；未绑定则只记事件。">Add a DingTalk bot, Telegram bot (token and chat ID), Bark device URL or webhook under notification channels (通知渠道). Save, send a test, then edit the monitor and select the channel. The test only sends a message; it does not verify the binding. Unbound monitors log events only.</p>
+        <p data-zh="在「通知渠道」添加钉钉机器人、Telegram Bot（令牌和 Chat ID）、Bark 设备地址或 Webhook。保存后发送测试消息，确认渠道能收到推送。编辑监控并勾选渠道后即可接收告警。未绑定渠道的监控仅记录事件。">Add a DingTalk bot, Telegram bot (token and chat ID), Bark device URL or webhook under notification channels (通知渠道). Save and send a test message to confirm delivery. To receive alerts, edit the monitor and select the channel. Monitors without a channel log events only.</p>
         <p data-zh="请只使用可信渠道：告警和报表可能包含线路名称、回答节选、诊断、用量和费用。只要启用 Bot 查询，即使未绑定监控，服务也会轮询 Telegram。">Use trusted channels: alerts and reports may include route names, answer excerpts, diagnostics, usage and costs. Telegram bot queries start polling Telegram even if no monitor is linked.</p>
         <h3 data-zh="默认触发与恢复条件">Default triggers and recovery</h3>
         <ul lang="en">
@@ -290,7 +290,7 @@ docker run -d --name candywatch --restart unless-stopped \
       <section id="troubleshooting">
         <h2 data-zh="常见问题">Troubleshooting</h2>
         <details><summary data-zh="HTTP 200，为什么没有进入正确率？">Why is an HTTP 200 missing from accuracy?</summary><p data-zh="检查结束原因和可见文本。推理可能耗尽输出额度，流式连接也可能提前断开。核实上游协议，按需提高输出上限或调整超时，再看下一轮。">Inspect the finish reason and visible text. Reasoning may have exhausted the output cap or the stream may have closed early. Verify protocol support, adjust cap or timeout if appropriate and inspect the next round.</p></details>
-        <details><summary data-zh="为什么没有新的检测？">Why did checks stop?</summary><p data-zh="逐级检查供应商、分组和监控开关，然后查次数、各级预算、未知费用和接口降频。检查服务器时区和下一次调度时间，别用手动检测绕过限额。">Check the provider, group and monitor switches, then run count, all budgets, unknown charges and API backoff. Verify the server timezone and next scheduled time. Manual checks also respect limits.</p></details>
+        <details><summary data-zh="为什么没有新的检测？">Why did checks stop?</summary><p data-zh="逐级检查供应商、分组和监控开关，然后查次数、各级预算、未知费用和接口降频。核对服务器时区和下次调度时间。手动检测也受次数和预算限制。">Check the provider, group and monitor switches, then run count, all budgets, unknown charges and API backoff. Verify the server timezone and next scheduled time. Manual checks also respect limits.</p></details>
         <details><summary data-zh="为何返回 401、403 或 404？">Why am I seeing 401, 403 or 404?</summary><p data-zh="401 或 403 先查密钥、模型权限与分组；404 核对版本路径和协议，移除手填的完整推理接口后缀。不要把密钥放入截图。">For 401 or 403 verify credentials, model access and group. For 404 check version path and protocol; remove any manually appended inference endpoint. Keep keys out of screenshots.</p></details>
         <details><summary data-zh="投递测试成功，为什么没收到告警？">Why did the test succeed but no alert arrived?</summary><p data-zh="确认监控已绑定该渠道，并已达到对应告警阈值。检查是否已恢复，恢复会取消未发出的告警；在投递记录核对接收端确认。">Check the channel binding and threshold. Recovery cancels pending alerts. Review the delivery log for acknowledgements from the destination.</p></details>
       </section>

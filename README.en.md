@@ -1,21 +1,21 @@
-<p align="center"><img src="docs/assets/hero.svg" width="100%" alt="CandyWatch · Did your AI get dumber today? With 9 peach stars the minimum draw is 20. With 14 it is 23."></p>
+<p align="center"><img src="docs/assets/hero.svg" width="100%" alt="CandyWatch · The minimum draws for the two puzzles are 20 and 23."></p>
 
 <p align="center">
   <strong><a href="#quick-start">Quick start →</a></strong> &nbsp; · &nbsp;
-  <a href="https://starlight0798.github.io/CandyWatch/demo/?lang=en">Try the demo</a> &nbsp; · &nbsp;
+  <a href="https://starlight0798.github.io/CandyWatch/demo/?lang=en">Interactive demo</a> &nbsp; · &nbsp;
   <a href="https://starlight0798.github.io/CandyWatch/docs/?lang=en">Guide</a> &nbsp; · &nbsp;
   <a href="https://github.com/Starlight0798/CandyWatch/releases/latest">Download</a> &nbsp; · &nbsp;
   <a href="README.md" lang="zh-CN">简体中文</a>
 </p>
 
-**CandyWatch** is a self-hosted monitor for **LLM quality degradation**. Suspect your API provider switched models? Run the same model ID through different providers or proxies to see **when one route started missing questions the others still got right**.
+**CandyWatch** is a self-hosted monitor for large language model APIs. Each round sends the same puzzle to all routes due for a check and records request status, answer correctness, latency and cost. Results for routes using the same model ID can be compared by round.
 
-> **Two HTTP 200s. One wrong answer.** Add five peach stars to the bag above and the minimum draw jumps from `20` to `23`. If the model answers `20` both times, an uptime check stays green. CandyWatch flags the second answer.
+In the example above, increasing the number of peach stars from 9 to 14 changes the minimum draw from `20` to `23`. If both requests return HTTP 200 with the answer `20`, the first answer is correct and the second is wrong.
 
 <details>
-<summary><strong>Why do five extra candies change the winning strategy?</strong></summary>
+<summary><strong>Puzzle rules and optimal draws</strong></summary>
 
-Pick how many round and star candies to draw without replacement **before** you know their flavors. What's the fewest you need to guarantee an apple and a peach of different shapes?
+Candies can be distinguished by shape during the draw, but their flavors are revealed only after the draw is complete. The number of round and star candies to draw without replacement must be fixed in advance. The goal is to minimize the total draw while guaranteeing **an apple and a peach of different shapes**.
 
 | Example round | Round (apple / peach / watermelon) | Star (apple / peach / watermelon) | Best draw | Expected reply |
 | --- | --- | --- | --- | ---: |
@@ -25,33 +25,33 @@ Pick how many round and star candies to draw without replacement **before** you 
 - **A · Secure both flavors with stars.** Any 15 stars include apple and peach. Only 4 round candies are watermelon, so any 5 round candies complete the pair.
 - **B · Switch to round candies.** Now 15 stars could be 14 peach and 1 watermelon. Drawing 17 round candies guarantees both flavors, and 6 stars guarantee a match.
 
-[How CandyWatch verifies the minimum](#how-does-candywatch-know-the-answer)
+[Answer generation and verification](#puzzle-generation-verification-and-grading)
 
 </details>
 
-## Same question. Which route started getting it wrong?
+## Comparing routes by round
 
-Both `orion-pro` routes are responding. Look at the right edge of the timelines: **Direct still gets the answer right while Relay keeps missing it**. Select a block to inspect the puzzle, expected answer and reply.
+In the simulated data below, both `orion-pro` routes return responses. At the right edge of the timelines, Direct answers correctly while Relay gives several consecutive wrong answers. Select a block to inspect the puzzle, expected answer and reply.
 
 [![Public board showing accuracy, availability and 24 hours of checks across three routes](site/assets/board-en.webp)](site/assets/board-en.webp)
 
 <p align="center"><em>Public board · Simulated data</em> &nbsp; · &nbsp; <a href="site/assets/board-mobile-en.webp">Mobile</a> &nbsp; · &nbsp; <a href="site/assets/editor-en.webp">Board editor</a> &nbsp; · &nbsp; <a href="#share-a-public-dashboard">Set it up →</a></p>
 
-- **Schedule checks.** Every two minutes, for example, send the same fresh Candy V2 puzzle in Chinese to all routes due that round. Each monitor makes one request.
-- **Grade locally.** An independent solver checks the answer. Track wrong answers, format errors and failed requests separately, without paying for a judge model.
-- **Get alerted.** Set thresholds for failure and recovery alerts via DingTalk, Telegram, Bark or a webhook.
+- **Scheduled checks.** Each round sends one new Candy V2 puzzle in Chinese to all routes due for a check. Each monitor makes one request.
+- **Local grading.** An independent solver verifies the expected answer. CandyWatch counts wrong answers, format errors and failed requests separately.
+- **Notifications.** Configurable thresholds trigger failure and recovery alerts via DingTalk, Telegram, Bark or a webhook.
 
-## Model degradation or an API issue? A real example
+## Field results: strict pass rate and availability
 
-In five rounds across three routes requesting the same model, **every gradable response passed**. Only **8 of 15 requests** produced one.
+Across five rounds, all three routes used the same requested model ID, the Responses API, low reasoning effort and non-streaming requests. Of 15 requests, 8 produced gradable answers, all correct, and 7 returned HTTP errors. **Strict pass rate: 8/8 (100%). Availability: 8/15 (53.3%).**
 
-| Route | Gradable / sent | Strict passes / gradable | What happened? |
+| Route | Gradable / sent | Strict passes / gradable | Observations |
 | --- | ---: | ---: | --- |
 | A | 0/5 | — | Five HTTP 400s |
 | B | 3/5 | 3/3 | Two HTTP 502s |
 | C | 5/5 | 5/5 | All five passed |
 
-A separate check on A succeeded when we switched to streaming. Our first question became “Did we send the request the way this route expects it?” [Read the anonymized pre-V2 observations and download the aggregate CSV.](docs/experiments/field-notes.md)
+In a separate test with the same puzzle on route A, the non-streaming request returned HTTP 400 and the streaming request returned HTTP 200 with the correct answer. [Anonymized observations, cost calculations and aggregate CSV](docs/experiments/field-notes.md)
 
 ## Quick start
 
@@ -63,13 +63,13 @@ git clone https://github.com/Starlight0798/CandyWatch.git && cd CandyWatch &&
 sh init.sh && docker compose up -d --build
 ```
 
-Open **<http://127.0.0.1:8080>** and sign in with `CANDY_PASSWORD` from `.env`. For a remote Linux host, keep `ssh -N -L 8080:127.0.0.1:8080 user@server` running on your computer. Keep the admin port private. Store `CANDY_KEY` separately from database backups; encrypted settings depend on the original key. **Do not run initialization again on upgrades.**
+Open **<http://127.0.0.1:8080>** and sign in with `CANDY_PASSWORD` from `.env`. For a remote Linux host, keep `ssh -N -L 8080:127.0.0.1:8080 user@server` running on your computer. Restrict the admin port to local access. Store `CANDY_KEY` separately from database backups; encrypted settings depend on the original key. Run `init.sh` only for initial setup.
 
 1. **Provider** — the service name and base URL.
 2. **Group** — a route under that provider: API key, protocol, streaming and billing multiplier.
 3. **Monitor** — choose a model on that route. New monitors check every **300 seconds** by default. Chat and Responses start with `medium` reasoning effort. Try a run limit of **1** before enabling continuous checks. Live checks can incur API charges.
 
-### Try the demo
+### Interactive demo
 
 Choose **Simulate incident** in the [interactive demo](https://starlight0798.github.io/CandyWatch/demo/?lang=en), inspect **Alerts & delivery**, then simulate recovery. Explore 30 days of simulated data without an account or API key.
 
@@ -77,26 +77,26 @@ Choose **Simulate incident** in the [interactive demo](https://starlight0798.git
 
 <p align="center"><a href="site/assets/tour.mp4">21s tour</a> &nbsp; · &nbsp; <a href="site/assets/dashboard.webp">Overview</a> &nbsp; · &nbsp; <a href="site/assets/compare.webp">Compare</a> &nbsp; · &nbsp; <a href="site/assets/billing.webp">Billing</a> &nbsp; · &nbsp; <a href="https://starlight0798.github.io/CandyWatch/?lang=en#calculator">Cost calculator</a></p>
 
-## What if I suspect a model swap?
+## Analyzing check results
 
-Match the model ID, reasoning effort and request mode, then compare several shared rounds. **If only one route keeps missing questions, check its request settings and recent routing changes.**
+Check results describe each route’s performance on the sampled puzzles. Keep the requested model ID, reasoning effort and request mode constant across rounds. If one route repeatedly answers incorrectly, review the request parameters and the provider’s routing records.
 
-| Question | Where to look |
+| Metric or task | Where to look |
 | --- | --- |
-| Was the answer wrong, badly formatted, incomplete or missing? | Open individual checks on the timeline. Compare strict pass rate with availability. |
-| Is only one provider affected? | Compare shared rounds, then inspect latency, first token time and output speed. Keep model settings and request modes aligned. |
-| Why did the bill jump? | Check input drift, cache reads, pricing coverage and cost per correct answer. Missing usage stays unknown. |
-| Can I share a result? | Export a PNG or SVG from Overview with route and model names hidden. Review the time window, sample sizes and optional costs before posting. |
+| Check status | Open a timeline entry to distinguish wrong answers, format errors, incomplete responses and failed requests. Review strict pass rate and availability separately. |
+| Route differences | In Compare, select shared rounds and inspect answers, latency, time to first token and output speed. |
+| Cost changes | Check input drift, cache reads, pricing coverage and cost per correct answer. Missing usage stays unknown. |
+| Sharing results | Use Share in Overview to export a PNG or SVG locally with route and model names hidden. Review the time window, sample sizes and costs before posting. |
 
 Supports **OpenAI Chat Completions, Responses, Anthropic Messages and Gemini**, with optional SSE. One Go process serves the bilingual React dashboard and schedules checks. SQLite keeps history on your host.
 
-### Does Chat or Responses cost less on this route?
+### Channel diagnostics and cost comparison
 
 Open **Channel diagnostics** from the stethoscope icon in Monitors. The default **3 rounds × 5 combinations** compare protocols, streaming modes and reasoning effort. Each round uses one puzzle across all combinations. Expand the results to see accuracy, latency, input tokens, cache reads and cost.
 
 Review the request count and estimated cost before starting. **Diagnostics incur separate charges outside monitor budgets, statistics and alerts.** Only combinations that pass every round qualify for a recommendation. Review and confirm before applying it.
 
-### Why do input tokens differ for the same puzzle?
+### Input tokens and context overhead
 
 **Context overhead** is reported input tokens minus an estimated baseline. Check the delta on admin cards, in check details and channel diagnostics, or switch the timeline to a blue heatmap. In **Context analysis**, select 1h, 24h, 7d or 30d and filter by provider, model or protocol to see trends, patterns, same-round comparisons and cost impact.
 
@@ -115,8 +115,6 @@ Create a separate status page for your team with model and provider filters. The
 - In the admin console, drag a monitor handle with a mouse or touch, or focus it and use the arrow keys or Home / End. Manual order is saved on the server, and the public board follows it for shared routes only. Temporary issue, name or latency sorts leave the saved order unchanged.
 - Reordering is saved independently of monitor settings and keeps diagnostics and check schedules running. New routes are appended and removed routes leave the saved order.
 
-Existing screenshots show the previous interface and remain as layout references.
-
 1. Set a separate listener with `-public-listen` and proxy `/` to it. Keep the admin listener on loopback.
 2. In **Public sharing**, select routes and fields. Arrange the summary, route status, rankings, events and methodology.
 3. Choose open access, a password or a private link. Save and preview before enabling sharing. New monitors stay private until selected.
@@ -130,17 +128,17 @@ Existing screenshots show the previous interface and remain as layout references
 
 [Deployment guide](https://starlight0798.github.io/CandyWatch/docs/?lang=en) · [HTTPS admin proxy example](GUIDE.zh-CN.md#https-管理入口nginx-示例)
 
-### Where does my data go?
+### Data transmission and storage
 
 - CandyWatch has no built-in usage telemetry. Pricing, scoring and analytics run locally. Checks send the puzzle, model settings, authentication and custom request fields to the provider you configure.
 - Alerts and reports may include route names, answer excerpts, diagnostics, usage and cost. Enabling Telegram bot queries starts polling Telegram even without a linked monitor. Test messages also work independently of monitor bindings.
 - The key encrypts configuration. Check history, answers and alerts are plaintext. Restrict access to the database, backups and admin console. Pruning old checks leaves alert excerpts and existing backups intact.
 
-### How much does it cost?
+### Monthly cost estimate
 
 At an **illustrative** $0.0003 per request, one monitor checking every two minutes makes 720 calls/day, or **$6.48 per 30 days**. Every ten minutes costs **$1.30** under the same assumptions. Multiply by your monitor count and use measured usage, cache rates and group multipliers. Set budgets before scaling up.
 
-### How does CandyWatch know the answer?
+### Puzzle generation, verification and grading
 
 Candy V2 randomly picks a feasible winning strategy and target answer, then builds the six counts so the best of four strategies beats the runner-up by at least two candies. It avoids the previous round’s answer and each participating monitor’s last answer.
 

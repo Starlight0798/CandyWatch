@@ -258,7 +258,7 @@ function breakdown(groups, keys, title, controls = '') {
 function compare(selection) {
   const options = Object.fromEntries(qualityKeys.map(k => [k, labels()[k]]));
   const series = selection.map(r => ({ points: buckets([r]), key: compareBy, name: providerName(r.provider) }));
-  return breakdown(selection.map(r => [r]), qualityKeys, t('Head to head', '同模型线路对比'), filters())
+  return breakdown(selection.map(r => [r]), qualityKeys, t('Routes for the same model', '同模型线路对比'), filters())
     + chart(labels()[compareBy], series, select('compareBy', t('Metric', '对比指标'), options, compareBy));
 }
 function costs(selection) {
@@ -296,7 +296,7 @@ function alerts() {
     return end === count && drill.active ? [row(false)] : [row(true), row(false)];
   });
   return `<section class="panel rule">${icon('alerts', 22)}<div><h2>${t('Timeout alert', '超时告警')}</h2>
-    <p>${t('Notify after three consecutive timeouts and again on recovery. Notifications stay in this demo.', '连续三次超时及恢复时通知。消息仅在演示中显示。')}</p></div></section>`
+    <p>${t('The demo inbox receives an alert after three consecutive timeouts and a second message when the route recovers.', '线路连续 3 次超时后，演示收件箱会收到告警。线路恢复时会收到恢复通知。')}</p></div></section>`
     + table(t('Delivery log', '投递记录'), [t('Route', '线路'), t('Time', '时间'), t('Event', '事件'), t('Delivery', '投递')], rows);
 }
 function content() {

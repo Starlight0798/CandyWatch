@@ -32,10 +32,10 @@
   <main id="main">
     <section class="hero">
       <div class="wrap">
-        <div class="badge"><i></i> HTTP 200 <b>≠</b> <span data-zh="回答正确">correct</span></div>
+        <div class="badge"><i></i> API <b>+</b> <span data-zh="回答质量监控">Answer quality monitoring</span></div>
         <h1 lang="en">Is your AI getting <em>dumber?</em></h1>
         <h1 lang="zh">你的 AI，今天<em>降智了吗？</em></h1>
-        <p class="lead" data-zh="自托管的 AI 接口质量监控。用同一道随机糖果题考不同线路，本地判分，追踪回答质量、延迟和真实用量。">Self-hosted monitoring for AI APIs. Give routes the same randomized candy puzzle, score answers locally and track quality, latency and token use.</p>
+        <p class="lead" data-zh="CandyWatch 是自托管的 AI 接口监控工具。用同一道随机糖果题比较不同线路，跟踪回答质量、响应延迟和接口上报的 Token 用量。">CandyWatch is a self-hosted monitor for AI APIs. Compare routes on the same randomized candy puzzle and track answer quality, latency and reported token usage.</p>
         <div class="actions">
           <a class="button primary" href="./docs/#quickstart"><span data-zh="快速开始">Get started</span> →</a>
           <a class="button" href="./demo/"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2.5 13 8l-9 5.5Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.6" fill="none"/></svg><span data-zh="体验模拟演示">Try the simulated demo</span></a>
@@ -52,7 +52,7 @@
     </section>
     <section class="wrap block board" id="board">
       <div class="eyebrow" data-zh="公开看板">Public board</div>
-      <h2 data-zh="让团队一眼看清线路状态。">Route health at a glance, for everyone.</h2>
+      <h2 data-zh="与团队分享线路状态">Share route health with your team</h2>
       <div class="board-intro">
         <p class="intro" data-zh="在同一页查看正确率、可用率和故障恢复记录。选好线路和字段，预览后公开发布，或用密码、私密链接分享。">See accuracy, availability and incident recovery on one page. Choose the routes and fields, preview the board, then publish it openly or share it by password or secret link.</p>
         <a class="button" href="./docs/#board" data-zh="配置公开看板 →">Set up a board →</a>
@@ -66,13 +66,13 @@
             </picture>
           </a>
         </div>
-        <figcaption><span data-zh="模拟数据 · 访客查看已保存的结果，不会触发额外检测。">Simulated data · Visitors see saved results without triggering new probes.</span> <a class="text-link" href="./assets/board-en.webp" data-zh-href="./assets/board-zh.webp" data-zh="查看原图 ↗">Full size ↗</a></figcaption>
+        <figcaption><span data-zh="模拟数据 · 看板展示已保存的检测结果。">Simulated data · The board displays saved check results.</span> <a class="text-link" href="./assets/board-en.webp" data-zh-href="./assets/board-zh.webp" data-zh="查看原图 ↗">Full size ↗</a></figcaption>
       </figure>
     </section>
     <section class="wrap block" id="method">
       <div class="eyebrow" data-zh="工作原理">How it works</div>
-      <h2 data-zh="一次请求，就能核对答案。">One request. A checkable answer.</h2>
-      <p class="intro" data-zh="每个监控项每轮只发一次请求。没有裁判模型，没有自动重试，也不需要读取你的业务对话。">One probe per monitor per round. No judge model, no automatic retries, no access to your production conversations needed.</p>
+      <h2 data-zh="随机出题，本地判分">Randomized puzzles, local scoring</h2>
+      <p class="intro" data-zh="每个监控项每轮发送一次请求。CandyWatch 在本地计算标准答案，核对回复中的数值和格式。">Each monitor sends one request per round. CandyWatch computes the answer locally and checks both the value and the format of the reply.</p>
       <div class="example">
         <article>
           <div class="eyebrow">Candy V2 <span data-zh="/ 示例">/ Example</span></div>
@@ -91,7 +91,7 @@
         </article>
         <article class="verdicts">
           <div class="eyebrow" data-zh="同轮对比 / 示例回答">Same round / Sample replies</div>
-          <h3 data-zh="都是 200，结果却不同。">Same 200. Different outcomes.</h3>
+          <h3 data-zh="HTTP 200 响应的判分示例">Scoring HTTP 200 responses</h3>
           <div><code>20</code><strong data-zh="通过">Pass</strong></div>
           <div><code>21</code><strong data-zh="答错">Wrong answer</strong></div>
           <div><code data-zh="答案是 20。">The answer is 20.</code><strong data-zh="格式错误">Format error</strong></div>
@@ -101,14 +101,14 @@
       </div>
       <div class="features">
         <a href="./docs/#routes"><small>01 / API</small><h3 data-zh="按实际协议探测 ↗">Probe your protocol ↗</h3><p data-zh="支持 OpenAI Chat、Responses、Anthropic Messages 和 Gemini，均可选 SSE 流式探测。">OpenAI Chat, Responses, Anthropic Messages and Gemini, each with optional SSE streaming.</p></a>
-        <a href="./docs/#compare"><small>02 / <span data-zh="分析">Insights</span></small><h3 data-zh="公平比较线路 ↗">Compare like for like ↗</h3><p data-zh="只看共同轮次，结合首字延迟、输入异常和每次答对成本选择线路。">Match rounds across routes. Inspect time to first token, input spikes and cost per correct answer.</p></a>
+        <a href="./docs/#compare"><small>02 / <span data-zh="分析">Insights</span></small><h3 data-zh="同轮对比线路 ↗">Compare routes by round ↗</h3><p data-zh="只看共同轮次，结合首字延迟、输入异常和每次答对成本选择线路。">Match rounds across routes. Inspect time to first token, input spikes and cost per correct answer.</p></a>
         <a href="./docs/#alerts"><small>03 / <span data-zh="通知">Alerts</span></small><h3 data-zh="接收异常与恢复提醒 ↗">Know when it recovers ↗</h3><p data-zh="通过 Telegram、钉钉、Bark 或 Webhook 接收告警。为监控、分组或供应商设置预算。">Send alerts to Telegram, DingTalk, Bark or a webhook. Set budgets per monitor, group or provider.</p></a>
       </div>
     </section>
     <section id="calculator" class="wrap block">
       <div class="eyebrow" data-zh="成本计算器">Cost calculator</div>
       <h2 data-zh="监控一个月，要花多少钱？">What will monitoring cost?</h2>
-      <p class="intro" data-zh="以下是示例数据。填入同配置监控的平均用量和基础单价，在浏览器本地试算，无需密钥，不发请求。">Start with illustrative numbers. Enter average usage and base prices for identical monitors. Calculated in your browser, with no keys or API calls.</p>
+      <p class="intro" data-zh="表单预填了示例数据。填入相同配置下每次检测的平均用量和基础单价，浏览器会在本地估算 30 天的费用。">The form starts with example values. Enter average usage per check and base rates for monitors with the same configuration. Your browser estimates the 30-day cost locally.</p>
       <form class="calculator" novalidate>
         <div class="inputs">
           <fieldset>
