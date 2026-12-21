@@ -391,12 +391,12 @@ func parseBoardWindow(q url.Values, days int) (boardWindow, bool) {
 		return window, false
 	}
 	if !q.Has("timeline") {
-		return window, true
+		return window, !q.Has("buckets")
 	}
-	mode := q.Get("timeline")
-	window.limit = map[string]int{"24": 24, "48": 48, "100": 100}[mode]
-	window.timelineHours = map[string]int{"1h": 1, "6h": 6, "24h": 24, "7d": 168, "30d": 720}[mode]
-	return window, window.limit != 0 || window.timelineHours > 0 && window.timelineHours <= days*24
+	query, ok := parseTimeline(q.Get("timeline"), q)
+	// The board groups public points in the browser, so all bucket counts share a cache entry.
+	window.limit, window.timelineHours = query.limit, query.hours
+	return window, ok && window.timelineHours <= days*24
 }
 
 func (a *App) boardAPI(cfg Config, b BoardOptions, revision string) http.Handler {

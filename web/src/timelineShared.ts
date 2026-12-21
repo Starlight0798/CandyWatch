@@ -6,6 +6,13 @@ export const counts = {
   "48": t("最近 48 次", "Last 48 checks"),
   "100": t("最近 100 次", "Last 100 checks"),
 };
+export const bucketLabels = {
+  "24": t("24 格", "24 intervals"),
+  "48": t("48 格", "48 intervals"),
+  "100": t("100 格", "100 intervals"),
+};
+export type BucketCount = keyof typeof bucketLabels;
+export const bucketTitle = t("时间聚合格数", "Time intervals");
 export const periods = {
   "1h": t("最近 1 小时", "Last hour"),
   "6h": t("最近 6 小时", "Last 6 hours"),

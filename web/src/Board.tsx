@@ -34,6 +34,9 @@ import {
 } from "lucide-react";
 import { changeLanguage, english, t } from "./i18n";
 import {
+  bucketLabels,
+  bucketTitle,
+  type BucketCount,
   counts,
   periods,
   type Mode,
@@ -116,6 +119,8 @@ type View =
   | { state: "loading" | "disabled" | "error" }
   | { state: "login"; rejected: boolean }
   | { state: "ready"; config: Config; data: Data };
+type TimelineSettings = { mode: Mode; buckets: BucketCount };
+const initialTimeline: TimelineSettings = { mode: "24", buckets: "24" };
 type Selection = { index: number; at: number; slot: number };
 const checkKey = (p: Point) => `${p.at}:${p.slot}`;
 
@@ -219,8 +224,8 @@ function PublicPage({ base, preview }: { base: string; preview: boolean }) {
   const [view, setView] = useState<View>({ state: "loading" });
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState(true);
-  const requestedTimeline = useRef<Mode>("24");
-  const [timelineMode, setTimelineMode] = useState<Mode>("24");
+  const requestedTimeline = useRef(initialTimeline);
+  const [settings, setSettings] = useState(initialTimeline);
   const active = useRef<AbortController | null>(null);
   const hours = view.state === "ready" ? view.data.hours : day;
   const themeLabel = dark
@@ -254,7 +259,7 @@ function PublicPage({ base, preview }: { base: string; preview: boolean }) {
             const allowed = ranges.filter((h) => h <= config.days * day);
             if (!allowed.length) throw new Error("Invalid board retention");
             const selected = Math.min(range, Math.max(...allowed));
-            const mode = requestedTimeline.current;
+            const { mode, buckets } = requestedTimeline.current;
             const allowedMode: Mode =
               mode in periods &&
               periodHours[mode as keyof typeof periods] > config.days * day
@@ -264,13 +269,16 @@ function PublicPage({ base, preview }: { base: string; preview: boolean }) {
               hours: String(selected),
               revision: config.revision,
             });
-            if (config.timeline) query.set("timeline", allowedMode);
+            if (config.timeline) {
+              query.set("timeline", allowedMode);
+              if (allowedMode in periods) query.set("buckets", buckets);
+            }
             const data: Data = await (
               await request(`${base}/data?${query}`, signal)
             ).json();
             if (!signal.aborted) {
-              requestedTimeline.current = allowedMode;
-              setTimelineMode(allowedMode);
+              requestedTimeline.current = { mode: allowedMode, buckets };
+              setSettings(requestedTimeline.current);
               setView({ state: "ready", config, data });
             }
             return;
@@ -398,9 +406,9 @@ function PublicPage({ base, preview }: { base: string; preview: boolean }) {
             setAuto={setAuto}
             load={load}
             detailError={detailError}
-            timelineMode={timelineMode}
-            setTimelineMode={(mode) => {
-              requestedTimeline.current = mode;
+            settings={settings}
+            setSettings={(next) => {
+              requestedTimeline.current = next;
               void load(hours);
             }}
           />
@@ -520,8 +528,8 @@ function rowsFor(data: Data, timeline: boolean, maxSlots: number) {
   });
   return { rows, start };
 }
-function timelineRows(data: Data, mode: Mode): Row[] {
-  const count = mode in counts ? Number(mode) : 24;
+function timelineRows(data: Data, { mode, buckets }: TimelineSettings): Row[] {
+  const count = Number(mode in counts ? mode : buckets);
   const duration =
     mode in periods ? periodHours[mode as keyof typeof periods] * 3600 : 0;
   return data.routes.map((route, index) => {
@@ -848,7 +856,7 @@ function Timeline({
               ? periodHours[mode as keyof typeof periods] * 3600
               : 0;
           const time = duration
-            ? `${stamp(updated - duration + (i * duration) / 24)} – ${stamp(updated - duration + ((i + 1) * duration) / 24)} · ${t("最后检测", "Last check")} ${stamp(point.at)}`
+            ? `${stamp(updated - duration + (i * duration) / bins.length)} – ${stamp(updated - duration + ((i + 1) * duration) / bins.length)} · ${t("最后检测", "Last check")} ${stamp(point.at)}`
             : stamp(point.at);
           const offset = bins.length === 1 ? 50 : (100 * i) / (bins.length - 1);
           return (
@@ -912,8 +920,8 @@ function Timeline({
 }
 
 type DashboardProps = {
-  timelineMode: Mode;
-  setTimelineMode: (mode: Mode) => void;
+  settings: TimelineSettings;
+  setSettings: (next: TimelineSettings) => void;
   base: string;
   config: Config;
   data: Data;
@@ -933,8 +941,8 @@ function Dashboard({
   setAuto,
   load,
   detailError,
-  timelineMode,
-  setTimelineMode,
+  settings,
+  setSettings,
 }: DashboardProps) {
   const [model, setModel] = useState("");
   const [provider, setProvider] = useState("");
@@ -950,9 +958,10 @@ function Dashboard({
     [data, config.timeline, slots],
   );
   const recentRows = useMemo(
-    () => timelineRows(data, timelineMode),
-    [data, timelineMode],
+    () => timelineRows(data, settings),
+    [data, settings],
   );
+  const timelineMode = settings.mode;
   const timelineStart =
     timelineMode in periods
       ? data.updated - periodHours[timelineMode as keyof typeof periods] * 3600
@@ -1072,8 +1081,8 @@ function Dashboard({
                 start={timelineStart}
                 updated={data.updated}
                 select={select}
-                mode={timelineMode}
-                setMode={setTimelineMode}
+                settings={settings}
+                setSettings={setSettings}
                 days={config.days}
                 busy={busy}
               />
@@ -1121,13 +1130,13 @@ function Routes({
   start,
   updated,
   select,
-  mode,
-  setMode,
+  settings: { mode, buckets },
+  setSettings,
   days,
   busy,
 }: {
-  mode: Mode;
-  setMode: (mode: Mode) => void;
+  settings: TimelineSettings;
+  setSettings: (next: TimelineSettings) => void;
   days: number;
   busy: boolean;
   visible: Row[];
@@ -1154,7 +1163,7 @@ function Routes({
               aria-label={t("近期检测显示范围", "Range for recent checks")}
               value={mode}
               disabled={busy}
-              onChange={(e) => setMode(e.target.value as Mode)}
+              onChange={(e) => setSettings({ mode: e.target.value as Mode, buckets })}
             >
               <optgroup label={t("按检测次数", "By check count")}>
                 {Object.entries(counts).map(([key, label]) => (
@@ -1163,9 +1172,7 @@ function Routes({
                   </option>
                 ))}
               </optgroup>
-              <optgroup
-                label={t("按时间聚合 · 24 格", "By time · 24 intervals")}
-              >
+              <optgroup label={t("按时间聚合", "By time")}>
                 {Object.entries(periods)
                   .filter(
                     ([key]) =>
@@ -1178,6 +1185,20 @@ function Routes({
                   ))}
               </optgroup>
             </select>
+            {history && (
+              <select
+                aria-label={bucketTitle}
+                value={buckets}
+                disabled={busy}
+                onChange={(e) => setSettings({ mode, buckets: e.target.value as BucketCount })}
+              >
+                {Object.entries(bucketLabels).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            )}
             {heatmap && (
               <select
                 data-testid="board-timeline-metric"
@@ -1270,8 +1291,8 @@ function Routes({
                 "Each block shows the last check’s input tokens minus the estimated baseline. Darker blue means a larger difference.",
               )
             : t(
-                "时间范围等分为 24 格，突出最常见的异常，颜色越深异常占比越高。",
-                "The range uses 24 equal intervals highlighting the most common failure type. Darker colors indicate a higher failure rate.",
+                `时间范围等分为 ${buckets} 格，突出最常见的异常，颜色越深异常占比越高。`,
+                `The range uses ${buckets} equal intervals highlighting the most common failure type. Darker colors indicate a higher failure rate.`,
               )}
           {t(
             "点击色块查看详情，或用左右方向键选择后按回车。",
@@ -1552,8 +1573,8 @@ function Method({ config }: { config: Config }) {
       {config.timeline && (
         <p>
           {t(
-            "近期检测独立于全局统计时段。次数模式每格一次检测，时间模式等分为 24 格并保留空档，突出最常见异常，深浅表示异常占比。上下文模式取每格最后一次检测。同轮对比只展示同一轮收到同一道题的线路。",
-            "Recent checks have an independent range. Count mode shows one check per cell. Time mode uses 24 equal intervals, preserving gaps and highlighting the most common failure type with intensity indicating the overall failure rate. Context mode uses the last check in each cell. Comparisons include routes given the same question in the same round.",
+            "近期检测独立于全局统计时段。次数模式每格一次检测，时间模式按所选格数等分并保留空档，突出最常见异常，深浅表示异常占比。上下文模式取每格最后一次检测。同轮对比只展示同一轮收到同一道题的线路。",
+            "Recent checks have an independent range. Count mode shows one check per cell. Time mode splits the range into the selected number of equal intervals, preserving gaps and highlighting the most common failure type with intensity indicating the overall failure rate. Context mode uses the last check in each cell. Comparisons include routes given the same question in the same round.",
           )}
         </p>
       )}

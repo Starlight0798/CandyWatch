@@ -12,7 +12,28 @@ import (
 	"strings"
 )
 
-const timelineBuckets = 24
+type timelineQuery struct {
+	limit, hours, buckets int
+}
+
+func parseTimeline(mode string, q url.Values) (timelineQuery, bool) {
+	counts := map[string]int{"24": 24, "48": 48, "100": 100}
+	if limit, ok := counts[mode]; ok {
+		return timelineQuery{limit: limit}, !q.Has("buckets")
+	}
+	hours, ok := map[string]int{"1h": 1, "6h": 6, "24h": 24, "7d": 168, "30d": 720}[mode]
+	if !ok {
+		return timelineQuery{}, false
+	}
+	buckets := 24
+	if q.Has("buckets") {
+		buckets, ok = counts[q.Get("buckets")]
+		if !ok || len(q["buckets"]) != 1 {
+			return timelineQuery{}, false
+		}
+	}
+	return timelineQuery{hours: hours, buckets: buckets}, true
+}
 
 type timelineSample struct {
 	ID        int64     `json:"id"`
@@ -49,7 +70,7 @@ func (a *App) timelineRoutes(api *http.ServeMux) {
 	api.HandleFunc("GET /api/timeline", func(w http.ResponseWriter, r *http.Request) {
 		q, err := url.ParseQuery(r.URL.RawQuery)
 		for key, values := range q {
-			if len(values) != 1 || (key != "mode" && key != "to" && key != "monitor") {
+			if len(values) != 1 || (key != "mode" && key != "to" && key != "monitor" && key != "buckets") {
 				http.Error(w, "无效时间线参数", 400)
 				return
 			}
@@ -60,10 +81,8 @@ func (a *App) timelineRoutes(api *http.ServeMux) {
 			http.Error(w, "无效时间线参数", 400)
 			return
 		}
-		mode := q.Get("mode")
-		limit, countMode := map[string]int{"24": 24, "48": 48, "100": 100}[mode]
-		span, timeMode := map[string]int64{"1h": 3600, "6h": 6 * 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}[mode]
-		if !countMode && !timeMode {
+		query, ok := parseTimeline(q.Get("mode"), q)
+		if !ok {
 			http.Error(w, "无效时间线模式", 400)
 			return
 		}
@@ -79,7 +98,7 @@ func (a *App) timelineRoutes(api *http.ServeMux) {
 			}
 			monitors = []Monitor{m}
 		}
-		lines, err := a.store.timeline(r.Context(), monitors, int64(to), limit, span)
+		lines, err := a.store.timeline(r.Context(), monitors, int64(to), query)
 		reply(w, map[string]any{"lines": lines}, err)
 	})
 	api.HandleFunc("GET /api/run/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +125,7 @@ func (a *App) timelineRoutes(api *http.ServeMux) {
 	})
 }
 
-func (s *Store) timeline(ctx context.Context, monitors []Monitor, to int64, limit int, span int64) (lines map[string]timelineLine, err error) {
+func (s *Store) timeline(ctx context.Context, monitors []Monitor, to int64, query timelineQuery) (lines map[string]timelineLine, err error) {
 	// The engine has a single connection. Use a separate WAL reader for file
 	// databases; private in-memory databases only exist on the original connection.
 	var path string
@@ -124,7 +143,7 @@ func (s *Store) timeline(ctx context.Context, monitors []Monitor, to int64, limi
 	lines = make(map[string]timelineLine, len(monitors))
 	for _, m := range monitors {
 		line := timelineLine{Samples: []timelineSample{}, Buckets: []timelineBucket{}}
-		if err := line.load(ctx, db, m.ID, to, limit, span); err != nil {
+		if err := line.load(ctx, db, m.ID, to, query); err != nil {
 			return nil, err
 		}
 		lines[m.ID] = line
@@ -153,14 +172,15 @@ const timelineGrouped = `WITH counts AS (
  JOIN current_runs r ON r.id=(SELECT max(id) FROM current_runs WHERE monitor=?1 AND at=t.last_at)
  LEFT JOIN rounds q ON q.id=r.round`
 
-func (line *timelineLine) load(ctx context.Context, db *sql.DB, monitor string, to int64, limit int, span int64) error {
+func (line *timelineLine) load(ctx context.Context, db *sql.DB, monitor string, to int64, query timelineQuery) error {
 	var rows *sql.Rows
 	var err error
-	if limit > 0 {
-		rows, err = db.QueryContext(ctx, timelineRecent, monitor, to, limit)
+	if query.limit > 0 {
+		rows, err = db.QueryContext(ctx, timelineRecent, monitor, to, query.limit)
 	} else {
-		from, width := to-span, span/timelineBuckets
-		line.Buckets = make([]timelineBucket, timelineBuckets)
+		span := int64(query.hours) * storageHour
+		from, width := to-span, span/int64(query.buckets)
+		line.Buckets = make([]timelineBucket, query.buckets)
 		for i := range line.Buckets {
 			start := from + int64(i)*width
 			line.Buckets[i] = timelineBucket{From: start, To: start + width}
@@ -177,7 +197,7 @@ func (line *timelineLine) load(ctx context.Context, db *sql.DB, monitor string, 
 		var slot int
 		var fields []any
 		var raw []byte
-		if limit == 0 {
+		if query.limit == 0 {
 			fields = []any{&slot, &b.Pass, &b.Wrong, &b.Format, &b.Error, &b.Incomplete, &b.Timeout}
 		}
 		fields = append(fields, &sample.ID, &sample.At, &sample.Round, &sample.Status, &sample.MS, &sample.HTTP, &sample.TTFTMS, &sample.Reasoning, &sample.Answer, &sample.Text, &raw)
@@ -189,7 +209,7 @@ func (line *timelineLine) load(ctx context.Context, db *sql.DB, monitor string, 
 				return err
 			}
 		}
-		if limit > 0 {
+		if query.limit > 0 {
 			line.Samples = append(line.Samples, sample)
 		} else {
 			b.From, b.To, b.Latest = line.Buckets[slot].From, line.Buckets[slot].To, &sample

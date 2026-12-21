@@ -13,6 +13,9 @@ import type { Run } from "./types";
 import type { Overhead } from "./overhead";
 import {
   aggregate,
+  bucketLabels,
+  bucketTitle,
+  type BucketCount,
   counts,
   deltaLabel,
   deltaLegend,
@@ -125,6 +128,8 @@ export function useTimeline(
   const [list, setList] = useState<Mode>("24");
   const [single, setSingle] = useState<Mode>("100");
   const mode = monitor ? single : list;
+  const [buckets, setBuckets] = useState<BucketCount>("24");
+  const range = mode in periods ? `${mode}&buckets=${buckets}` : mode;
   const [context, setContext] = useState(false);
   const [retry, refresh] = useState(0);
   const [result, setResult] = useState<{
@@ -132,7 +137,7 @@ export function useTimeline(
     data?: Data;
     error?: string;
   }>();
-  const key = `${monitor}:${mode}`;
+  const key = `${monitor}:${range}`;
   const ticket = useRef(0);
   useEffect(() => {
     if (!active) {
@@ -141,7 +146,7 @@ export function useTimeline(
     }
     let live = true;
     read<Data>(
-      `timeline?mode=${mode}&to=${to}${monitor ? `&monitor=${encodeURIComponent(monitor)}` : ""}`,
+      `timeline?mode=${range}&to=${to}${monitor ? `&monitor=${encodeURIComponent(monitor)}` : ""}`,
     )
       .then((data) => {
         if (live) setResult({ key, data });
@@ -152,7 +157,7 @@ export function useTimeline(
     return () => {
       live = false;
     };
-  }, [read, active, key, monitor, mode, to, version, retry]);
+  }, [read, active, key, monitor, range, to, version, retry]);
   useEffect(
     () => () => {
       ticket.current++;
@@ -174,6 +179,8 @@ export function useTimeline(
   }
   return {
     mode,
+    buckets,
+    setBuckets,
     context,
     setContext,
     setMode: monitor ? setSingle : setList,
@@ -190,7 +197,7 @@ export function TimelineTools({
   timeline: TimelineState;
   to: number;
 }) {
-  const { mode, setMode, context, setContext, result, retry } = timeline;
+  const { mode, setMode, buckets, setBuckets, context, setContext, result, retry } = timeline;
   const lastOnly = t("每格取时段最后一次检测", "Last check in each interval");
   const tip =
     t(
@@ -202,8 +209,8 @@ export function TimelineTools({
       : context
         ? lastOnly
         : t(
-            "等分为 24 格，混合时突出最常见的异常，颜色越深异常占比越高。",
-            "The range is split into 24 equal intervals. Each cell highlights the most common failure type. Darker colors indicate a higher failure rate.",
+            `等分为 ${buckets} 格，混合时突出最常见的异常，颜色越深异常占比越高。`,
+            `The range is split into ${buckets} equal intervals. Each cell highlights the most common failure type. Darker colors indicate a higher failure rate.`,
           ));
   return (
     <div className="pulse-toolbar">
@@ -226,7 +233,7 @@ export function TimelineTools({
                 </option>
               ))}
             </optgroup>
-            <optgroup label={t("按时间聚合 · 24 格", "By time · 24 intervals")}>
+            <optgroup label={t("按时间聚合", "By time")}>
               {Object.entries(periods).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -236,6 +243,23 @@ export function TimelineTools({
           </select>
           <ChevronDown size={13} />
         </label>
+        {mode in periods && (
+          <label>
+            <select
+              aria-label={bucketTitle}
+              data-tip={tip}
+              value={buckets}
+              onChange={(e) => setBuckets(e.target.value as BucketCount)}
+            >
+              {Object.entries(bucketLabels).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={13} />
+          </label>
+        )}
         <label>
           <select
             aria-label={t("时间线指标", "Timeline metric")}
@@ -320,7 +344,7 @@ export function Timeline({
   const line = result?.data?.lines[id];
   useEffect(() => {
     setHover(undefined);
-  }, [mode, context]);
+  }, [mode, timeline.buckets, context]);
   if (!line)
     return (
       <div className="pulse-load">
@@ -368,7 +392,7 @@ export function Timeline({
     void open(sample.id);
   }
   return (
-    <div className="pulse-line" data-mode={mode}>
+    <div className="pulse-line" data-mode={countMode ? mode : timeline.buckets}>
       <div
         className="pulse-cells"
         role="group"

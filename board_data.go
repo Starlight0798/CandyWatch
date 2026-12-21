@@ -306,7 +306,7 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, window boardW
 			if opt.Tokens {
 				pt.Input, pt.Output = r.Input, r.Output
 			}
-			if separate && pt.At >= timelineSince && pos <= window.limit {
+			if separate && pt.At >= timelineSince && pos <= window.limit && (window.limit > 0 || pt.At < now) {
 				l.TimelinePoints = append(l.TimelinePoints, pt)
 			}
 			if pt.At < since {
