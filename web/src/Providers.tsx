@@ -408,7 +408,7 @@ function Row({
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Content
-                className="pv-menu"
+                className="dropdown-menu pv-menu"
                 align="end"
                 sideOffset={5}
                 collisionPadding={8}

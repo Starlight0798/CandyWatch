@@ -9,6 +9,7 @@ import {
   Suspense,
 } from "react";
 import { createRoot } from "react-dom/client";
+import * as Menu from "@radix-ui/react-dropdown-menu";
 import { t as tr, english, changeLanguage } from "./i18n";
 import Share from "./Share";
 import { Setup } from "./Setup";
@@ -55,6 +56,8 @@ import {
   PanelLeftOpen,
   ArrowDownWideNarrow,
   ListFilter,
+  Square,
+  SquareCheck,
   Search,
   Clock,
   CircleDot,
@@ -778,6 +781,76 @@ const statusLabels = {
 };
 const needsAttention = (s: keyof typeof priority) =>
   priority[s] <= priority.观察中;
+type Health = keyof typeof priority;
+const allStatuses = Object.keys(priority) as Health[];
+const attentionStatuses = allStatuses.filter(needsAttention);
+
+function StatusFilter({
+  selected,
+  onChange,
+}: {
+  selected: Health[];
+  onChange: (statuses: Health[]) => void;
+}) {
+  const excluded = allStatuses.filter((s) => !selected.includes(s));
+  const attention = tr("需关注", "Needs attention");
+  const label =
+    excluded.length === 0
+      ? tr("全部状态", "All statuses")
+      : excluded.length === 1
+        ? tr(`排除${excluded[0]}`, `Except ${statusLabels[excluded[0]]}`)
+        : selected.length === 1
+          ? statusLabels[selected[0]]
+          : selected.length === attentionStatuses.length && selected.every(needsAttention)
+            ? attention
+            : tr(`已选 ${selected.length} 种状态`, `${selected.length} statuses selected`);
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        className="choice status-filter"
+        data-filtered={excluded.length > 0}
+        data-tip={tr("勾选要显示的状态，可多选", "Select the statuses to show")}
+        aria-label={`${tr("筛选状态", "Filter by status")}: ${label}`}
+      >
+        <ListFilter size={15} />
+        {label}
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content className="dropdown-menu status-menu" align="end" sideOffset={5} collisionPadding={8}>
+          <div className="presets">
+            <Menu.Item onSelect={() => onChange(allStatuses)}>
+              {tr("全选", "Select all")}
+            </Menu.Item>
+            <Menu.Item onSelect={() => onChange(attentionStatuses)}>
+              {attention}
+            </Menu.Item>
+          </div>
+          {allStatuses.map((s) => (
+            <div key={s}>
+              <Menu.CheckboxItem
+                checked={selected.includes(s)}
+                onSelect={(e) => e.preventDefault()}
+                onCheckedChange={(checked) =>
+                  onChange(checked ? [...selected, s] : selected.filter((v) => v !== s))
+                }
+              >
+                {selected.includes(s) ? <SquareCheck size={15} /> : <Square size={15} />}
+                {statusLabels[s]}
+              </Menu.CheckboxItem>
+              <Menu.Item
+                className="only"
+                aria-label={tr(`仅看${s}`, `Show only ${statusLabels[s]}`)}
+                onSelect={() => onChange([s])}
+              >
+                {tr("仅看", "Only")}
+              </Menu.Item>
+            </div>
+          ))}
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
 
 function Loading() {
   return (
@@ -849,7 +922,7 @@ function App() {
     [history, records] = useState<Page>(),
     [filter, search] = useState(""),
     [collapsed, collapse] = useState(localStorage.sidebar === "compact"),
-    [health, setHealth] = useState("all"),
+    [health, setHealth] = useState(allStatuses),
     [order, setOrder] = useState("priority"),
     [draggingId, setDraggingId] = useState<string>(),
     [dragOverId, setDragOverId] = useState<string>(),
@@ -924,7 +997,7 @@ function App() {
       setNote("");
       toast.dismiss();
       search("");
-      setHealth("all");
+      setHealth(allStatuses);
       setPage(0);
       setFocus("");
       stats(undefined);
@@ -1073,7 +1146,7 @@ function App() {
     setFocus(id);
     setHistoryVersion("2");
     search("");
-    setHealth("all");
+    setHealth(allStatuses);
     window.scrollTo(0, 0);
   }
   async function save(c: Config) {
@@ -1204,12 +1277,7 @@ function App() {
   }
   const filtered = lines.filter(({ m, s }) => {
     if (focus) return m.id === focus;
-    if (
-      health === "attention"
-        ? !needsAttention(s)
-        : health !== "all" && s !== health
-    )
-      return false;
+    if (!health.includes(s)) return false;
     return [m.name, m.model, paths.get(m.connection)]
       .join(" ")
       .toLowerCase()
@@ -1488,7 +1556,7 @@ function App() {
                           )}
                           onClick={() => {
                             go(1);
-                            setHealth("attention");
+                            setHealth(attentionStatuses);
                           }}
                         >
                           <CircleDot size={13} />
@@ -1652,30 +1720,7 @@ function App() {
                             onChange={(e) => search(e.target.value)}
                           />
                         </label>
-                        <label className="choice">
-                          <ListFilter size={15} />
-                          <select
-                            data-tip={tr(
-                              "按当前运行状态筛选",
-                              "Filter by current status",
-                            )}
-                            aria-label={tr("筛选状态", "Filter by status")}
-                            value={health}
-                            onChange={(e) => setHealth(e.target.value)}
-                          >
-                            <option value="all">
-                              {tr("全部状态", "All statuses")}
-                            </option>
-                            <option value="attention">
-                              {tr("需关注", "Needs attention")}
-                            </option>
-                            {Object.keys(priority).map((s) => (
-                              <option key={s} value={s}>
-                                {statusLabels[s as keyof typeof priority]}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                        <StatusFilter selected={health} onChange={setHealth} />
                         <label className="choice">
                           <ArrowDownWideNarrow size={15} />
                           <select
@@ -1749,7 +1794,7 @@ function App() {
                             {tr("返回监控项", "Back to monitors")}
                           </button>
                         </>
-                      ) : filter || health !== "all" ? (
+                      ) : filter || health.length !== allStatuses.length ? (
                         <>
                           <h2>{tr("未找到匹配项", "No matches found")}</h2>
                           <button
@@ -1759,7 +1804,7 @@ function App() {
                             )}
                             onClick={() => {
                               search("");
-                              setHealth("all");
+                              setHealth(allStatuses);
                             }}
                           >
                             {tr("清除筛选", "Clear filters")}
