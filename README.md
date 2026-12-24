@@ -8,148 +8,59 @@
   <a href="README.en.md" lang="en">English</a>
 </p>
 
-**CandyWatch** 是可自托管的大语言模型 API 监控工具。系统向同一轮的所有待测线路发送同一道题，分别记录请求状态、回答正确性、延迟和费用。使用相同模型 ID 的线路可按轮次对比。
+**两次请求都返回 HTTP 200，模型答对了几次？** 上图两道题的答案分别是 `20` 和 `23`。如果模型两次都答 `20`，它只答对了一次。
 
-上图中，星形桃子糖从 9 颗增加到 14 颗，最少抽取数从 `20` 变为 `23`。若两次请求均返回 HTTP 200，回答均为 `20`，第一轮判为正确，第二轮判为答错。
+**CandyWatch** 是自托管的 LLM API 监控工具。每轮给各条待测线路发同一道随机糖果题，在本地判分，帮你比较同一模型在不同供应商的答题表现、延迟和费用。
 
-<details>
-<summary><strong>糖果题规则与最优抽法</strong></summary>
+[![公开看板：最近 100 次检测，答题结果与上下文差值上下对齐](site/assets/board-zh.webp)](site/assets/board-zh.webp)
 
-抽取时可辨认形状，全部抽完后才能得知口味。抽取前须确定圆形和星形各抽几颗，抽出后不放回。目标是用最少的总抽取数保证拿到**形状不同的一颗苹果糖和一颗桃子糖**。
+<p align="center"><em>模拟数据 · 看「Nova · 标准」最右侧：上层连续答错，下层上下文差值同时增大。</em></p>
 
-| 示例轮次 | 圆形（苹果 / 桃子 / 西瓜） | 星形（苹果 / 桃子 / 西瓜） | 最省的抽法 | 标准输出 |
-| --- | --- | --- | --- | ---: |
-| A | 12 / 9 / 4 | 7 / **9** / 5 | 圆形 5 颗 + 星形 15 颗 | `20` |
-| B | 12 / 9 / 4 | 7 / **14** / 5 | 圆形 17 颗 + 星形 6 颗 | `23` |
+- **看最近 100 次**：每列对应一次检测。悬停对照答题结果与[上下文差值](docs/GUIDE.zh-CN.md#上下文开销)，点击查看详情。
+- **排查线路**：用[渠道诊断](docs/GUIDE.zh-CN.md#渠道诊断)对比协议、流式开关和推理强度。诊断会额外调用模型，单独计费。
+- **接收提醒**：通过钉钉、Telegram、Bark 或 Webhook 接收异常和恢复通知。
 
-- **A 轮 · 用星形糖凑齐两种口味。** 抽 15 颗星形糖，苹果和桃子一定都有。圆形西瓜糖只有 4 颗，所以抽 5 颗圆形糖就能配成对。
-- **B 轮 · 改用圆形糖。** 现在抽 15 颗星形糖，可能拿到 14 颗桃子和 1 颗西瓜。改抽 17 颗圆形糖就能保证苹果和桃子都有，再抽 6 颗星形糖就能配成对。
-
-[标准答案的生成与验算](#出题验算与判分)
-
-</details>
-
-## 同轮检测与线路对比
-
-下图使用模拟数据。对照两条 `Aurora-4` 线路，可以看到 Nova 的连续答错与上下文差值变化出现在相近时间。悬停查看同一次检测的结果和差值；点击查看详情。
-
-[![公开看板，按线路并排展示检测时间轴、正确率和可用率](site/assets/board-zh.webp)](site/assets/board-zh.webp)
-
-<p align="center"><em>公开看板 · 模拟数据</em> &nbsp; · &nbsp; <a href="site/assets/board-mobile.webp">手机预览</a> &nbsp; · &nbsp; <a href="site/assets/editor-zh.webp">看板编辑器</a> &nbsp; · &nbsp; <a href="#分享公开看板">配置方法 →</a></p>
-
-- **定时出题**：每轮生成一道中文 Candy V2 糖果题，发给这一轮要检测的所有线路，每个监控项只发一次请求。
-- **本地判分**：独立求解器验算标准答案，系统分别统计答错、格式错误和请求失败。
-- **异常提醒**：设置触发阈值，通过钉钉、Telegram、Bark 或 Webhook 接收告警和恢复通知。
-
-## 实测：严格通过率与可用率
-
-三条线路使用相同的模型 ID、Responses API、低推理强度和非流式请求，共检测五轮。15 次请求中，8 次返回可判定的回答，全部正确；7 次返回 HTTP 错误。**严格通过率为 8/8（100%），可用率和端到端答对率均为 8/15（53.3%）。** 端到端答对率以全部请求为分母；如果有可判定但未通过的回答，它就会低于可用率。
-
-| 线路 | 可判定回答 / 请求 | 严格通过 / 可判定回答 | 观察结果 |
-| --- | ---: | ---: | --- |
-| A | 0/5 | — | 5 次 HTTP 400 |
-| B | 3/5 | 3/3 | 2 次 HTTP 502 |
-| C | 5/5 | 5/5 | 全部通过 |
-
-另一次同题对照中，线路 A 的非流式请求返回 HTTP 400，流式请求返回 HTTP 200 且回答正确。[匿名实测记录、费用计算与汇总 CSV](docs/experiments/field-notes.md#检测结果与实验条件)
+**为什么通过率 100%，却只有一半请求拿到正确答案？** [一次实测](docs/experiments/field-notes.md)中，15 次请求有 7 次返回 HTTP 错误，其余 8 次全部答对。严格通过率为 **100%**（8/8），可用率和端到端答对率都只有 **53.3%**（8/15）。
 
 ## 快速部署
 
-
-首次安装，准备 Git、OpenSSL、POSIX Shell 和 Docker Compose v2 或更新版本：
+首次安装需要 Git、OpenSSL、POSIX Shell 和 Docker Compose v2+：
 
 ```sh
 git clone https://github.com/Starlight0798/CandyWatch.git && cd CandyWatch &&
 sh init.sh && docker compose up -d --build
 ```
 
-打开 **<http://127.0.0.1:8080>**，用 `.env` 里的 `CANDY_PASSWORD` 登录。部署在 Linux 云服务器时，先在自己电脑执行 `ssh -N -L 8080:127.0.0.1:8080 user@server` 并保持连接。管理端口仅限本机访问。将 `CANDY_KEY` 与数据库分开备份，解密配置需要原密钥。`init.sh` 仅用于首次初始化。
+1. 打开 **<http://127.0.0.1:8080>**，用 `.env` 中的 `CANDY_PASSWORD` 登录。远程部署请先在本机运行 `ssh -N -L 8080:127.0.0.1:8080 user@server` 并保持连接。
+2. 在「概览 → 快速接入」填写供应商、API 地址、协议、密钥和模型。保存后**只检测一次**，会消耗 API 额度。
+3. 查看结果和用量，再决定是否开启每 5 分钟一次的持续监控。[估算月费 →](https://starlight0798.github.io/CandyWatch/?lang=zh#calculator)
 
-还没有供应商时，概览提供**快速接入**：填写供应商、基础地址、协议、密钥和模型，保存后只请求一次。看过结果和用量，再选择是否开启每 5 分钟一次的持续监控。也可以通过高级接入分步设置：
+支持 OpenAI Chat Completions、Responses、Anthropic Messages 和 Gemini，均可开启 SSE 流式检测。
 
-1. **供应商**：填写名称和 API 基础地址。
-2. **分组**：同一供应商下的一条线路，配置密钥、协议、流式开关和计费倍率。
-3. **监控项**：选择该线路上的模型，新建时默认每 **300 秒**检测一次，Chat 和 Responses 的推理强度默认为 `medium`。首次建议把次数上限设为 **1**，确认用量后再持续运行。实际探测会消耗 API 额度。
+> `init.sh` 只在首次安装时运行。管理端请保持本机监听。配置加密，检测历史、回答和告警以明文存储。请限制数据库访问，并将 `CANDY_KEY` 与数据库[分开备份](docs/GUIDE.zh-CN.md#数据更新与备份)。
 
-### 互动演示
+## 互动演示
 
-在[互动演示](https://starlight0798.github.io/CandyWatch/demo/?lang=zh)点「模拟故障」，检查告警，再点「模拟恢复」。演示提供 30 天模拟数据，无需账号或 API 密钥。
+[打开演示](https://starlight0798.github.io/CandyWatch/demo/?lang=zh)，点击「模拟故障」再「模拟恢复」，体验告警流程。无需账号或 API 密钥。
 
 [![21 秒操作演示：检查告警、对比线路和查看费用](site/assets/tour.gif)](site/assets/tour.mp4)
 
-<p align="center"><a href="site/assets/tour.mp4">21 秒视频</a> &nbsp; · &nbsp; <a href="site/assets/dashboard-zh.webp">概览</a> &nbsp; · &nbsp; <a href="site/assets/compare.webp">模型对比</a> &nbsp; · &nbsp; <a href="site/assets/billing.webp">费用分析</a> &nbsp; · &nbsp; <a href="https://starlight0798.github.io/CandyWatch/?lang=zh#calculator">成本计算器</a></p>
+<p align="center"><a href="site/assets/tour.mp4">21 秒视频</a> &nbsp; · &nbsp; <a href="site/assets/dashboard-zh.webp">概览大图</a></p>
 
-## 检测结果分析
+| [模型对比](site/assets/compare.webp) · 哪条线路答得更稳？ | [费用分析](site/assets/billing.webp) · 钱花在哪条线路？ |
+| :---: | :---: |
+| [![模型对比：各线路的通过率与延迟](site/assets/compare.webp)](site/assets/compare.webp) | [![费用分析：用量、费用趋势与线路明细](site/assets/billing.webp)](site/assets/billing.webp) |
 
-检测结果反映各条线路在抽样题目上的表现。对比多轮结果时，保持请求的模型 ID、推理强度和请求方式一致。若一条线路持续答错，可核对请求参数和供应商的路由记录。
+## 分享公开看板
 
-| 分析项目 | 查看方式 |
-| --- | --- |
-| 检测状态 | 在近期检测时间轴打开单次记录，区分答错、格式错误、回答不完整和请求失败，分别查看严格通过率和可用率。 |
-| 线路差异 | 在「模型对比」中选择共同轮次，核对各线路的答案、延迟、首字时间和输出速度。 |
-| 费用变化 | 查看输入异常、缓存读取、计价覆盖率和每次答对成本。缺失的用量记为未知。 |
-| 结果分享 | 在「概览」选择「分享」，本地导出隐藏线路和模型名的 PNG / SVG。发布前核对时段、样本量和费用。 |
+用 `-public-listen` 单独开启看板端口，在「公开分享」选择线路和字段，预览后再开放访问。支持公开、密码和私密链接。**新增线路默认不公开。** [配置教程 →](docs/GUIDE.zh-CN.md#公开看板)
 
-支持 **OpenAI Chat Completions、Responses、Anthropic Messages 和 Gemini**，均可开启 SSE 流式探测。单个 Go 进程调度任务并提供中英文 React 控制台，SQLite 在本机保存历史。
+<p align="center"><a href="site/assets/editor-zh.webp"><img src="site/assets/editor-zh.webp" width="74%" alt="看板编辑器：选择线路、访问权限和公开字段"></a> <a href="site/assets/board-mobile.webp"><img src="site/assets/board-mobile.webp" width="24%" alt="手机上的双层时间轴"></a></p>
 
-### 渠道诊断与费用对比
-
-在「监控项」点击听诊器，打开[渠道诊断](docs/GUIDE.zh-CN.md#渠道诊断)。默认用 **3 轮 × 5 种组合**对比协议、流式开关和推理强度。每轮各组合使用同一道题，展开结果可查看正确率、延迟、输入 Token、缓存读取量和费用。
-
-开始前可查看请求数和预估费用。**诊断额外计费，独立于常规预算、统计和告警。** 只有每轮都答对的组合才参与推荐，确认后才会修改监控配置。
-
-### 输入 Token 与上下文开销
-
-[上下文开销](docs/GUIDE.zh-CN.md#上下文开销)是接口上报的输入 Token 减去估算基线。管理端监控卡片、检测详情和渠道诊断都能查看差值，时间轴默认将智商检测与差值上下对齐，支持单层查看。在「上下文分析」选择近 1 小时、24 小时、7 天或 30 天，按供应商、模型或协议等筛选，查看趋势、变化模式、同轮线路对比和费用影响。
-
-- 对于 OpenAI Chat 和 Responses，CandyWatch 在本地用 `o200k_base`（GPT-4o、GPT-4.1、GPT-5、GPT-6、o1、o3、o4）或 `cl100k_base`（GPT-3.5、GPT-4）计算题目 Token 数，再加上估算的 7 个消息格式 Token。
-- 对于不支持本地计数的模型，基线取同轮、同模型、同协议的最低上报输入量（含本次检测至少 2 个样本）。没有同轮对照时，取该监控项最近 20 次匹配检测的中位数（至少 5 次），匹配条件为分组、模型、协议、传输方式和推理强度。输入量或基线缺失时，差值记为未知。
-- 费用影响为实际费用与基线费用之差。基线费用按检测时的费率和相同的输出量计算，假定基线输入全部未命中缓存。缓存节省的费用可使差值为负。缓存用量缺失且影响计价时，结果为上限。
-
-启动时用保留的 Candy V2 题目和用量在本地重算历史，不额外调用模型，也不改变健康判定。阶跃变化、新模式、预算和摘要通知可独立开启；这些通知和公开看板的上下文展示开关默认都关闭。
-
-### 分享公开看板
-
-公开看板只显示已分享的监控线路，每行一条时间轴。悬停查看检测摘要，点按色块查看详情。可按模型或服务商筛选；线路指标和时间轴分别选择时段，均受分享时长上限约束。
-
-- 每条线路默认展示最近 100 次检测，可选 24 / 48 / 100 次，浏览器记住选择。单独授权上下文差值后显示双层时间轴，无需公开 Token 用量，但有可能由差值推测输入量。按时间聚合可选近 1 / 6 / 24 小时或 7 / 30 天，范围受分享上限约束。各线路默认对齐为 24 格，可切换到 48 或 100 格，真实空档保留灰色。
-- 状态颜色与管理端一致。绿色为正确，红色为答错，橙色为格式错误或回答不完整，紫色为请求失败，黄色为超时。详情和统计分别保留超时、回答不完整等状态。
-- 在管理端用鼠标或触摸拖动监控项手柄，或聚焦手柄后用方向键、Home / End 调整顺序。手动顺序保存在服务器，公开看板按该顺序展示已分享线路。临时按异常、名称或延迟排序时，已保存顺序保持不变。
-- 调整顺序独立于监控设置保存，进行中的诊断和检测计划保持运行。新增线路接在末尾，删除线路同步移出顺序。
-
-1. 用 `-public-listen` 配置独立监听地址，将网站根路径 `/` 代理到该端口。管理端保持本机监听。
-2. 在「公开分享」勾选线路和字段，设置公开别名，确认是否展示时间轴和题目详情。
-3. 选择公开、密码或私密链接，保存并预览。确认展示内容后启用分享。新增监控项默认私有。
-
-<details>
-<summary><strong>查看编辑器与手机端效果</strong></summary>
-
-<p align="center"><img src="site/assets/editor-zh.webp" width="74%" alt="公开分享编辑器：时间轴、访问权限和字段选择"> <img src="site/assets/board-mobile.webp" width="24%" alt="手机上的公开看板"></p>
-
-</details>
-
-[公开看板配置](docs/GUIDE.zh-CN.md#公开看板) · [HTTPS 管理入口](docs/GUIDE.zh-CN.md#https-管理入口nginx-示例)
-
-### 数据传输与存储
-
-- CandyWatch 不内置使用情况遥测。计价、判分和分析均在本地完成。检测会向指定上游发送题目、模型参数、认证信息和自定义请求字段。
-- 通知和报表可能包含线路名称、回答节选、诊断、用量和费用。启用 Telegram Bot 查询后，即使未绑定监控也会轮询 Telegram。手动测试推送也独立于监控绑定。
-- 密钥加密配置，检测历史、回答和告警以明文保存。请限制数据库、备份和管理端的访问权限。清理旧检测记录会保留告警中的回答节选和已有备份。
-
-### 月度费用估算
-
-以每次 **$0.0003** 为例，单条线路每两分钟检查一次，每天 720 次，30 天 **$6.48**；改成每十分钟一次约 **$1.30**。实际费用取决于监控项数量、用量、缓存价格和分组倍率。批量开启前先设好预算。
-
-### 出题、验算与判分
-
-Candy V2 先随机选定可行的最优策略和目标答案，再反推表格里的 6 个数量，让 4 种策略中最优的一种比次优至少少抽 2 颗。出题时会避开上一轮的答案和各参与监控项上一次的答案。
-
-发送前，程序从题面回读数量并核对，再用独立求解器枚举不同抽法的最坏情况，验算最低总数。判分时先去掉首尾空白。以 A 轮为例，`20` 通过，`23` 答错，`20 颗` 则记为格式错误。[生成、验算与判分](internal/candy/candy.go) · [测试](internal/candy/candy_test.go)
+可单独分享上下文差值，不公开原始 Token 用量。注意：访客仍可能根据差值推测输入量。
 
 ## 项目资料
 
-`Go` `React` `SQLite` &nbsp; [构建与检查](https://github.com/Starlight0798/CandyWatch/actions/workflows/build.yml)
+[部署与运维](docs/GUIDE.zh-CN.md) · [糖果题规则](docs/GUIDE.zh-CN.md#糖果题) · [出题与判分源码](internal/candy/candy.go) · [路线图](ROADMAP.md) · [更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [报告安全问题](SECURITY.md)
 
-[路线图](ROADMAP.md) · [更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [私下报告安全问题](SECURITY.md) · [部署与运维手册](docs/GUIDE.zh-CN.md)
-
-项目采用 [Apache-2.0](LICENSE)，另见 [NOTICE](NOTICE) 和 [第三方授权说明](THIRD_PARTY_NOTICES.md)。
+Go · React · SQLite · [构建与检查](https://github.com/Starlight0798/CandyWatch/actions/workflows/build.yml) · [Apache-2.0](LICENSE) · [NOTICE](NOTICE) · [第三方授权](THIRD_PARTY_NOTICES.md)
