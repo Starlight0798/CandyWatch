@@ -33,7 +33,7 @@ Candies can be distinguished by shape during the draw, but their flavors are rev
 
 In the simulated data below, both `orion-pro` routes return responses. At the right edge of the timelines, Direct answers correctly while Relay gives several consecutive wrong answers. Select a block to inspect the puzzle, expected answer and reply.
 
-[![Public board showing accuracy, availability and 24 hours of checks across three routes](site/assets/board-en.webp)](site/assets/board-en.webp)
+[![Public board with a check timeline, accuracy and availability for each shared route](site/assets/board-en.webp)](site/assets/board-en.webp)
 
 <p align="center"><em>Public board · Simulated data</em> &nbsp; · &nbsp; <a href="site/assets/board-mobile-en.webp">Mobile</a> &nbsp; · &nbsp; <a href="site/assets/editor-en.webp">Board editor</a> &nbsp; · &nbsp; <a href="#share-a-public-dashboard">Set it up →</a></p>
 
@@ -110,7 +110,7 @@ At startup, CandyWatch recomputes history locally from retained Candy V2 puzzles
 
 ### Share a public dashboard
 
-Create a separate status page for your team with model and provider filters. The summary uses the global statistics window. Public timeline modes are selected independently and stay within the saved sharing time limit.
+The public page lists only shared routes, with one timeline per row. Hover for a summary or select a cell for details. Filter by model or provider. Route metrics and timelines have independent ranges within the sharing limit.
 
 - Each route defaults to its last 24 checks, with 24 / 48 / 100 available. Time aggregation offers 1h / 6h / 24h / 7d / 30d within the sharing limit, with 24 aligned intervals by default. Switch to 48 or 100 intervals for finer detail. Real gaps stay gray.
 - Status colors match the admin console. Green means correct, red incorrect, orange format error or incomplete response, purple request failure and yellow timeout. Details and counts preserve timeout, incomplete response and other statuses separately.
@@ -118,13 +118,13 @@ Create a separate status page for your team with model and provider filters. The
 - Reordering is saved independently of monitor settings and keeps diagnostics and check schedules running. New routes are appended and removed routes leave the saved order.
 
 1. Set a separate listener with `-public-listen` and proxy `/` to it. Keep the admin listener on loopback.
-2. In **Public sharing**, select routes and fields. Arrange the summary, route status, rankings, events and methodology.
+2. In **Public sharing**, select routes and fields, set aliases and choose whether to show timelines and puzzle details.
 3. Choose open access, a password or a private link. Save and preview before enabling sharing. New monitors stay private until selected.
 
 <details>
 <summary><strong>See the editor and mobile view</strong></summary>
 
-<p align="center"><img src="site/assets/editor-en.webp" width="74%" alt="Board editor with access, layout and privacy settings"> <img src="site/assets/board-mobile-en.webp" width="24%" alt="Mobile public board"></p>
+<p align="center"><img src="site/assets/editor-en.webp" width="74%" alt="Board editor with access, timeline and privacy settings"> <img src="site/assets/board-mobile-en.webp" width="24%" alt="Mobile public board"></p>
 
 </details>
 

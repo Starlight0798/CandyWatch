@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, ChartNoAxesColumn,
-  Eye, History, LayoutDashboard, LockKeyhole, PanelsTopLeft, Save,
-  ShieldCheck, SlidersHorizontal,
+  Activity, ArrowUpRight, Eye, LockKeyhole, PanelsTopLeft, Save, ShieldCheck,
 } from "lucide-react";
 import { t } from "./i18n";
 import type { Config } from "./types";
@@ -40,38 +38,13 @@ const contextOptions = {
     hint: t("按线路公开相对未缓存基线的人民币费用差额。需开启价格和分组倍率。", "Shares cost differences in CNY per route against an uncached baseline. Requires price and group multiplier."),
   },
 } as const;
-const sections = {
-  summary: {
-    icon: LayoutDashboard, title: t("概览", "Summary"),
-    hint: t("汇总线路健康度、正确率和可用率。", "Overall health, accuracy and availability."),
-  },
-  routes: {
-    icon: Activity, title: t("线路状态", "Route status"),
-    hint: t("每条已分享线路的状态和指标。", "Status and metrics for each shared route."),
-  },
-  ranking: {
-    icon: ChartNoAxesColumn, title: t("排名", "Ranking"),
-    hint: t("比较达到最少样本数的线路。", "Compare routes that meet the sample minimum."),
-  },
-  events: {
-    icon: History, title: t("状态事件", "Status events"),
-    hint: t("展示故障、恢复等状态变化。", "Show outages, recoveries and other changes."),
-  },
-  method: {
-    icon: BookOpen, title: t("统计方法与局限", "Method & limitations"),
-    hint: t("解释指标的计算方式和适用范围。", "Explain how to interpret the metrics."),
-  },
-};
-type Section = keyof typeof sections;
-const sectionKeys = Object.keys(sections) as Section[];
 const nameKeys = Object.keys(names) as (keyof typeof names)[];
 const costKeys = Object.keys(costs) as (keyof typeof costs)[];
 const contextKeys = Object.keys(contextOptions) as (keyof typeof contextOptions)[];
 const flags = [
-  ...nameKeys, ...costKeys, ...contextKeys, "endToEnd", "details", "timeline", "filters", "summary", "ranking", "events", "method",
+  ...nameKeys, ...costKeys, ...contextKeys, "endToEnd", "details", "timeline", "filters",
 ] as const;
 const periods = [1, 7, 30] as const;
-const maxSamples = 10000;
 const nameLimit = 80;
 const descriptionLimit = 300;
 const linkBytes = 32;
@@ -80,14 +53,12 @@ const maxPasswordBytes = 128;
 
 type Route = { id: string; alias: string };
 type Settings = Record<(typeof flags)[number], boolean> & {
-  order: Section[];
   revision: string;
   enabled: boolean;
   mode: keyof typeof modes;
   title: string;
   description: string;
   days: (typeof periods)[number];
-  minSamples: number;
   routes: Route[];
   hasCode: boolean;
 };
@@ -106,12 +77,9 @@ async function request(init: RequestInit): Promise<Settings> {
     !data || typeof data.revision !== "string" ||
     typeof data.mode !== "string" || !Object.hasOwn(modes, data.mode) ||
     typeof data.title !== "string" || typeof data.description !== "string" ||
-    !periods.includes(data.days) || !Number.isInteger(data.minSamples) ||
-    data.minSamples < 1 || data.minSamples > maxSamples ||
+    !periods.includes(data.days) ||
     typeof data.enabled !== "boolean" || typeof data.hasCode !== "boolean" ||
     flags.some((key) => typeof data[key] !== "boolean") ||
-    !Array.isArray(data.order) || data.order.length !== sectionKeys.length ||
-    sectionKeys.some((key) => !data.order.includes(key)) ||
     contextKeys.some((key) => data[key] && !contextOptions[key].requires.every((flag) => data[flag])) ||
     (data.details && !data.timeline) || !Array.isArray(data.routes) ||
     data.routes.some((r) => !r || typeof r.id !== "string" || typeof r.alias !== "string") ||
@@ -185,71 +153,30 @@ export default function BoardSettings({ config }: { config: Config }) {
   return <BoardForm initial={initial} config={config} reload={reload} />;
 }
 
-function SectionEditor({ draft, change }: {
+function RouteDisplay({ draft, change }: {
   draft: Settings;
   change: (patch: Partial<Settings>) => void;
 }) {
-  const [announcement, setAnnouncement] = useState("");
-  const visible = draft.order.filter((key) => key === "routes" || draft[key]).length;
-
-  function move(index: number, delta: number, button: HTMLButtonElement) {
-    const next = index + delta;
-    if (next < 0 || next >= draft.order.length) return;
-    const order = [...draft.order];
-    const title = sections[order[index]].title;
-    [order[index], order[next]] = [order[next], order[index]];
-    change({ order });
-    setAnnouncement(t(`${title}已移至第 ${next + 1} 位`, `${title} moved to position ${next + 1} of ${order.length}`));
-    requestAnimationFrame(() => button.scrollIntoView({ block: "nearest" }));
-  }
-
   return (
-    <section className="panel bs-card bs-layout">
-      <div className="line">
-        <h2><SlidersHorizontal size={18} />{t("页面布局", "Page layout")}</h2>
-        <strong className="bs-count">{visible} / {draft.order.length} {t("已显示", "visible")}</strong>
-      </div>
-      <p>{t("用箭头调整顺序。隐藏板块会保留其位置，公开字段请在隐私设置中管理。", "Use the arrows to reorder sections. Hidden sections keep their place. Manage shared fields under Privacy.")}</p>
-      <span className="tw:sr-only" role="status">{announcement}</span>
-      <ol className="bs-sections" aria-label={t("板块顺序", "Section order")}>
-        {draft.order.map((key, index) => {
-          const { icon: Icon, title, hint } = sections[key];
-          const enabled = key === "routes" || draft[key];
-          const up = t(`上移${title}`, `Move ${title} up`);
-          const down = t(`下移${title}`, `Move ${title} down`);
-          return (
-            <li key={key} className="bs-section" data-visible={enabled}>
-              <span className="bs-index" aria-hidden="true">{index + 1}</span>
-              <span className="bs-icon"><Icon size={18} aria-hidden="true" /></span>
-              <div className="bs-copy">
-                <strong>{title}</strong>
-                <small>{hint}</small>
-                {key === "routes" && (
-                  <label className="bs-check bs-timeline">
-                    <input type="checkbox" checked={draft.timeline} onChange={(e) => change(e.target.checked
-                      ? { timeline: true } : { timeline: false, details: false })} />
-                    {t("显示时间轴", "Show timeline")}
-                  </label>
-                )}
-              </div>
-              {key === "routes" ? (
-                <span className="bs-required">{t("常显", "Always on")}</span>
-              ) : (
-                <label className="bs-switch">
-                  <input type="checkbox" role="switch" aria-label={title} checked={enabled}
-                    onChange={(e) => change({ [key]: e.target.checked })} />
-                </label>
-              )}
-              <div className="bs-move">
-                <button type="button" aria-label={up} title={up} aria-disabled={index === 0}
-                  onClick={(e) => move(index, -1, e.currentTarget)}><ArrowUp size={17} /></button>
-                <button type="button" aria-label={down} title={down} aria-disabled={index === draft.order.length - 1}
-                  onClick={(e) => move(index, 1, e.currentTarget)}><ArrowDown size={17} /></button>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+    <section className="panel bs-card">
+      <h2><Activity size={18} />{t("线路与时间轴", "Routes & timelines")}</h2>
+      <p>{t("每条公开线路占一行，显示当前状态和所选时段的指标。", "Each shared route shows its current status and metrics for the selected period in one row.")}</p>
+      <label className="bs-check bs-note">
+        <input type="checkbox" checked={draft.timeline} onChange={(e) => change(e.target.checked
+          ? { timeline: true } : { timeline: false, details: false })} />
+        <span>
+          <strong>{t("显示线路时间轴", "Show route timelines")}</strong>
+          <small>{t("公开每次检测的时间、结果和耗时。关闭时也会关闭详情和上下文热力图。", "Share each check’s time, result and latency. Turning this off also disables details and the context heatmap.")}</small>
+        </span>
+      </label>
+      <label className="bs-check bs-note">
+        <input type="checkbox" checked={draft.details} disabled={!draft.timeline}
+          onChange={(e) => change({ details: e.target.checked })} />
+        <span>
+          <strong>{t("时间轴详情", "Timeline details")}</strong>
+          <small>{t("访客可查看题目、参考答案和模型的数字答案。需开启时间轴。", "Share questions, expected answers and numeric model answers. Requires timelines.")}</small>
+        </span>
+      </label>
       <label className="bs-check bs-note">
         <input type="checkbox" checked={draft.endToEnd} onChange={(e) => change({ endToEnd: e.target.checked })} />
         <span>
@@ -348,8 +275,6 @@ function BoardForm({ initial, config, reload }: {
           title: draft.title.trim(),
           description: draft.description.trim(),
           days: draft.days,
-          minSamples: draft.minSamples,
-          order: draft.order,
           ...Object.fromEntries(flags.map((key) => [key, draft[key]])),
           routes: draft.routes.map(({ id, alias }) => ({ id, alias: alias.trim() })),
           code: draft.mode === "open" ? "" : code,
@@ -453,28 +378,21 @@ function BoardForm({ initial, config, reload }: {
             <textarea rows={3} value={draft.description} ref={(el) => { el?.setCustomValidity(textError(draft.description, descriptionLimit)); }}
               onChange={(e) => change({ description: e.target.value })} />
           </label>
-          <div className="bs-pair">
-            <label className="bs-field">
-              {t("统计范围", "Time window")}
-              <select value={draft.days} onChange={(e) => change({ days: periods[e.target.selectedIndex] })}>
-                {periods.map((d) => <option key={d} value={d}>{d} {t("天", d === 1 ? "day" : "days")}</option>)}
-              </select>
-            </label>
-            <label className="bs-field">
-              {t("最少样本数", "Minimum samples")}
-              <input type="number" required min={1} max={maxSamples} step={1} value={Number.isNaN(draft.minSamples) ? "" : draft.minSamples}
-                onChange={(e) => change({ minSamples: e.target.valueAsNumber })} />
-            </label>
-          </div>
+          <label className="bs-field">
+            {t("最长公开时段", "Maximum public time window")}
+            <select value={draft.days} onChange={(e) => change({ days: periods[e.target.selectedIndex] })}>
+              {periods.map((d) => <option key={d} value={d}>{d} {t("天", d === 1 ? "day" : "days")}</option>)}
+            </select>
+          </label>
         </section>
 
         <div className="bs-wide bs-editor">
-          <SectionEditor draft={draft} change={change} />
-          <section className="panel bs-card bs-privacy">
+          <RouteDisplay draft={draft} change={change} />
+          <section className="panel bs-card">
             <h2><ShieldCheck size={18} />{t("隐私设置", "Privacy")}</h2>
             <p>{t(
-              "以下字段对所有已分享线路生效。勾选后访客可获取这些信息，即使相关板块已隐藏。",
-              "These fields apply to all shared routes. Visitors may access selected data even when a section is hidden.",
+              "勾选的字段将对所有公开线路的访客可见。",
+              "Selected fields are public for all shared routes.",
             )}</p>
             <div className="bs-group">
               <strong>{t("线路名称", "Route identity")}</strong>
@@ -500,8 +418,13 @@ function BoardForm({ initial, config, reload }: {
               </div>
               <small>{t("价格和倍率可能暴露上游成本。Token 用量随时间轴展示。", "Prices and multipliers can reveal supplier costs. Token usage appears in the timeline.")}</small>
             </div>
-            <div className="bs-group">
-              <strong>{t("上下文差值", "Context differences")}</strong>
+          </section>
+          <section className="panel bs-card bs-wide">
+            <div className="line">
+              <h2>{t("上下文差值", "Context differences")}</h2>
+              <small>{t("关闭所需字段会同步关闭对应的分享项。", "Turning off a required field also turns off the corresponding sharing options.")}</small>
+            </div>
+            <div className="bs-context">
               {contextKeys.map((key) => {
                 const { label, requires, hint } = contextOptions[key];
                 return (
@@ -512,20 +435,6 @@ function BoardForm({ initial, config, reload }: {
                   </label>
                 );
               })}
-              <small>{t("关闭所需字段会同步关闭对应的分享项。", "Turning off a required field also turns off the corresponding sharing options.")}</small>
-            </div>
-            <div className="bs-group">
-              <strong>{t("单次检测", "Individual checks")}</strong>
-              <div className="bs-flags">
-                <label className="bs-check">
-                  <input type="checkbox" checked={draft.details} disabled={!draft.timeline}
-                    onChange={(e) => change({ details: e.target.checked })} />
-                  {t("时间轴详情", "Timeline details")}
-                </label>
-              </div>
-              <small>{draft.timeline
-                ? t("访客可以查看题目、参考答案和模型回复。关闭时间轴会同时关闭详情。", "Shares questions, expected answers and model replies. Turning off the timeline also disables details.")
-                : t("请先在线路状态中开启时间轴。", "Enable the timeline under Route status first.")}</small>
             </div>
           </section>
         </div>

@@ -831,11 +831,24 @@ export function Overview({ buckets, config, span }: Props) {
             : "";
           return (
             <div key={key} className="ca-metric">
-              <div className="ca-name" data-tip={tips[key]}>
+              <button
+                type="button"
+                className="ca-name"
+                data-explain
+                data-tip={[
+                  tips[key],
+                  total.n
+                    ? `${labels[key]} ${formatValue(key, total[key], currency)}`
+                    : t("本期暂无检测", "No checks this period"),
+                  previous.n && `${prior}${windowTip}`,
+                ]
+                  .filter(Boolean)
+                  .join("\n")}
+              >
                 <Icon size={15} />
                 {labels[key]}
                 {key === "cost" && ` (${currency})`}
-              </div>
+              </button>
               <div
                 className="ca-headline"
                 data-long={typeof value === "string" && value.length > 8}

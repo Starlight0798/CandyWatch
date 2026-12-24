@@ -4,12 +4,58 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Starlight0798/CandyWatch/internal/probe"
 )
+
+func checkBoardFields(t *testing.T, body string) {
+	t.Helper()
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(body), &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"order", "summary", "method", "ranking", "events", "minSamples"} {
+		if _, ok := fields[key]; ok {
+			t.Errorf("obsolete field %q in %s", key, body)
+		}
+	}
+}
+
+func TestBoardLegacySettings(t *testing.T) {
+	s, _ := timelineFixture(t, ":memory:")
+	a := &App{store: s, cfg: Config{Monitors: []Monitor{{ID: "a"}, {ID: "b"}, {ID: "private"}}}}
+	for _, tc := range []struct {
+		flag         string
+		wantTimeline bool
+	}{{`"timeline":false,`, false}, {`"timeline":true,`, true}, {"", false}} {
+		legacy := `{` + tc.flag + `"enabled":true,"mode":"password","Digest":[1],"title":"Legacy","days":7,
+			"order":["ranking","summary","method","events","routes"],"minSamples":10,
+			"ranking":true,"summary":true,"method":true,"events":true,"filters":false,
+			"price":true,"multiplier":true,"contextCost":true,"endToEnd":true,
+			"routes":[{"id":"a","alias":"A"},{"id":"b","alias":"B"}],"monitorOrder":["b","private","a"]}`
+		sealed := s.Seal(nil, nil, []byte(legacy), []byte("board_settings"))
+		if _, err := s.Exec(`INSERT OR REPLACE INTO board_settings VALUES(1,?)`, sealed); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.loadBoard(); err != nil {
+			t.Fatal(err)
+		}
+		b := a.board.settings
+		want := BoardOptions{
+			Enabled: true, Mode: "password", Title: "Legacy", Days: 7, Timeline: tc.wantTimeline,
+			Price: true, Multiplier: true, ContextCost: true, EndToEnd: true,
+			Routes: []BoardRoute{{ID: "b", Alias: "B"}, {ID: "a", Alias: "A"}},
+		}
+		if got := b.orderedOptions(); !reflect.DeepEqual(got, want) || b.Digest != [32]byte{1} {
+			t.Fatalf("legacy sharing settings changed for %q: %+v", tc.flag, got)
+		}
+		checkBoardFields(t, encoded(b))
+	}
+}
 
 func TestBoardEndToEnd(t *testing.T) {
 	s, _ := timelineFixture(t, ":memory:")
@@ -40,8 +86,8 @@ func TestBoardEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	opt := a.board.settings.BoardOptions
-	if opt.EndToEnd {
-		t.Fatal("end-to-end accuracy enabled by default")
+	if !opt.Timeline || !opt.Filters || opt.Enabled || opt.Details || opt.EndToEnd {
+		t.Fatalf("unexpected defaults: %+v", opt)
 	}
 	opt.Enabled = true
 	opt.Routes = []BoardRoute{{ID: "mixed"}, {ID: "failed"}, {ID: "empty"}}
@@ -58,8 +104,8 @@ func TestBoardEndToEnd(t *testing.T) {
 		return w.Body.String()
 	}
 	var previous string
-	for _, enabled := range []bool{false, true, false} {
-		opt.EndToEnd = enabled
+	for _, tc := range []struct{ timeline, endToEnd bool }{{true, false}, {true, true}, {false, true}, {false, false}} {
+		opt.Timeline, opt.EndToEnd = tc.timeline, tc.endToEnd
 		body := encoded(struct {
 			BoardOptions
 			Revision string `json:"revision"`
@@ -69,6 +115,7 @@ func TestBoardEndToEnd(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatal(w.Body.String())
 		}
+		checkBoardFields(t, w.Body.String())
 		if previous != "" {
 			get(previous, 409)
 		}
@@ -76,13 +123,17 @@ func TestBoardEndToEnd(t *testing.T) {
 			t.Fatal(err)
 		}
 		var config struct {
+			Timeline *bool `json:"timeline"`
 			EndToEnd *bool `json:"endToEnd"`
 		}
-		if err := json.Unmarshal([]byte(get("", 200)), &config); err != nil || config.EndToEnd == nil || *config.EndToEnd != enabled {
-			t.Fatalf("public setting after reload, want %t: %+v, %v", enabled, config, err)
+		configBody := get("", 200)
+		checkBoardFields(t, configBody)
+		if err := json.Unmarshal([]byte(configBody), &config); err != nil || config.EndToEnd == nil || *config.EndToEnd != tc.endToEnd || config.Timeline == nil || *config.Timeline != tc.timeline {
+			t.Fatalf("public settings after reload, want %+v: %s, %v", tc, configBody, err)
 		}
-		previous = "/data?hours=1&revision=" + a.board.revision
+		previous = "/data?hours=1&timeline=24&revision=" + a.board.revision
 		data := get(previous, 200)
+		checkBoardFields(t, data)
 		var response struct {
 			Routes []boardLine `json:"routes"`
 		}
@@ -93,12 +144,23 @@ func TestBoardEndToEnd(t *testing.T) {
 		if mixed.Total != 6 || mixed.Valid != 3 || mixed.Correct != 1 || failed.Total != 1 || empty.Total != 0 {
 			t.Fatal(data)
 		}
+		if opt.Timeline {
+			if len(mixed.Points) != 6 || len(mixed.TimelinePoints) != 7 || mixed.TimelinePoints[0].At != now-7200 || mixed.Points[0].Status != "ok" || mixed.AvgMS == nil || *mixed.AvgMS != 765 {
+				t.Fatalf("timeline and statistics windows not preserved: %s", data)
+			}
+			if strings.Contains(data, `"input"`) || strings.Contains(data, `"output"`) {
+				t.Fatalf("tokens present without consent: %s", data)
+			}
+		}
 		for _, line := range response.Routes {
-			if len(line.Points) != 0 || line.TimelinePoints != nil || line.Multiplier != nil || line.Price != nil || line.ContextPatterns != nil || line.ContextCost != nil {
+			if !opt.Timeline && (len(line.Points) != 0 || line.TimelinePoints != nil) {
+				t.Fatalf("points present without consent: %s", data)
+			}
+			if line.Multiplier != nil || line.Price != nil || line.ContextPatterns != nil || line.ContextCost != nil {
 				t.Fatalf("unrelated sharing enabled: %s", data)
 			}
 		}
-		if !enabled {
+		if !tc.endToEnd {
 			if strings.Contains(data, `"endToEnd"`) {
 				t.Fatalf("rate present without consent: %s", data)
 			}

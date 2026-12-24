@@ -54,7 +54,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.attention-title b {
+.attention-title button[data-explain] {
+  font-weight: 600;
   flex: 0 0 auto;
   max-width: 65%;
   padding: 2px 7px;
@@ -119,7 +120,7 @@
     flex-wrap: wrap;
     row-gap: 2px;
   }
-  .attention-title b {
+  .attention-title button[data-explain] {
     max-width: 100%;
   }
   .attention-title strong {

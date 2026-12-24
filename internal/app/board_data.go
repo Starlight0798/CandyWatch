@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -23,12 +22,6 @@ type boardPoint struct {
 	Output *int   `json:"output,omitempty"`
 
 	ContextDelta *int `json:"contextDelta,omitempty"`
-}
-
-type boardEvent struct {
-	At    int64  `json:"at"`
-	Route int    `json:"route"`
-	Kind  string `json:"kind"`
 }
 
 type boardPrice struct {
@@ -201,14 +194,13 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, window boardW
 		}
 	}
 	lines := make([]boardLine, len(targets))
-	events := []boardEvent{}
-	type summary struct {
+	type lineStats struct {
 		ms          int64
 		drift       *float64
 		overheads   []*Overhead
 		kind, alert string
 	}
-	sums := make([]summary, len(lines))
+	sums := make([]lineStats, len(lines))
 	for i, target := range targets {
 		m := cfg.monitor(target.ID)
 		g := cfg.connection(target.Group)
@@ -330,16 +322,8 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, window boardW
 			if pt.Status == "ok" {
 				l.Correct++
 			}
-			// Events describe observed transitions, not replays of private alerts.
 			if kind == "" && sum.drift != nil && r.comparableInput() && r.Baseline != nil && *r.Baseline > 0 && r.drift() >= *sum.drift {
 				kind = "drift"
-			}
-			if opt.Events && kind != sum.kind {
-				event := kind
-				if event == "" {
-					event = "recovered"
-				}
-				events = append(events, boardEvent{pt.At, i, event})
 			}
 			sum.kind, sum.alert = kind, alert
 		}
@@ -377,8 +361,7 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, window boardW
 			}
 		}
 	}
-	slices.Reverse(events)
-	data := map[string]any{"updated": now, "title": opt.Title, "description": opt.Description, "hours": window.hours, "days": opt.Days, "minSamples": opt.MinSamples, "routes": lines, "events": events}
+	data := map[string]any{"updated": now, "title": opt.Title, "description": opt.Description, "hours": window.hours, "days": opt.Days, "routes": lines}
 	if opt.ContextHeatmap {
 		data["contextHeatmap"] = true
 	}

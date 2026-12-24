@@ -302,7 +302,10 @@
 .ca-metric + .ca-metric {
   border-left: 1px solid var(--line);
 }
-.ca-name {
+button.ca-name[data-explain] {
+  text-align: left;
+  justify-content: start;
+  padding: 0;
   color: var(--muted);
   font-size: 13px;
   font-weight: 450;

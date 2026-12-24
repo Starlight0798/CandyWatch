@@ -111,11 +111,14 @@
     transform 0.14s,
     box-shadow 0.14s;
 }
+.pulse-cells button:is([data-active="true"], :focus-visible) {
+  z-index: 1;
+}
 .pulse-cells button:is([data-active="true"], :focus-visible) i {
-  transform: scaleY(1.16);
+  transform: scaleY(1.1);
   box-shadow:
     0 0 0 1px var(--card),
-    0 0 0 2px var(--pulse-tone);
+    0 0 0 2px var(--text);
 }
 .pulse-axis {
   justify-content: space-between;
@@ -124,9 +127,14 @@
   line-height: 1.4;
   margin-top: 6px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
+.pulse-axis span:last-child {
+  text-align: right;
+}
 .pulse-axis b {
+  flex-shrink: 0;
   font-size: inherit;
   font-weight: 550;
   color: var(--text);
@@ -187,8 +195,10 @@
     min-height: 34px;
   }
 }
-.pulse-preview {
-  width: min(262px, 100vw - 20px);
+.pulse-preview[role] {
+  display: flex;
+  flex-direction: column;
+  width: min(302px, 100vw - 20px);
   max-height: calc(100dvh - 20px);
   overflow: auto;
   overscroll-behavior: contain;
@@ -196,49 +206,62 @@
   z-index: 1200;
   background: var(--card);
   color: var(--text);
-  padding: 14px 16px;
+  padding: 12px 14px;
   border-radius: 14px;
   border: 1px solid var(--control);
   box-shadow:
     0 10px 40px #0e1c3521,
     0 2px 6px #0001;
-  font-size: 13px;
+  font: 400 13px/1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 .pulse-preview:lang(en) {
-  width: min(340px, 100vw - 20px);
+  width: min(356px, 100vw - 20px);
 }
 .pulse-preview[data-pinned="false"] {
   pointer-events: none;
 }
-.pulse-preview header {
+.pulse-preview header,
+.pulse-preview footer {
+  flex: none;
   gap: 8px;
-  margin: 0 0 4px;
+}
+.pulse-preview header {
+  margin: 0 0 3px;
   font-size: 14px;
+}
+.pulse-preview header i {
+  flex-shrink: 0;
 }
 .pulse-preview header span {
   color: var(--muted);
-  font: 11px var(--mono);
+  font: 12px var(--mono);
 }
 .pulse-preview header button {
-  margin-left: auto;
-  padding: 4px;
+  margin: -6px -6px -4px auto;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
   border: 0;
   box-shadow: none;
 }
+.pulse-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .pulse-preview small {
+  display: block;
   font-size: 12px;
 }
-.pulse-preview dl {
+.pulse-preview dl,
+.pulse-latest {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 10px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 5px 10px;
   border-top: 1px solid var(--line);
-  margin: 10px 0 0;
-  padding: 10px 0 0;
-}
-.pulse-preview .pulse-delta {
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  font-variant-numeric: tabular-nums;
+  margin: 9px 0 0;
+  padding: 9px 0 0;
 }
 .pulse-preview dt {
   color: var(--muted);
@@ -247,11 +270,49 @@
   font-weight: 550;
   text-align: right;
   margin: 0;
-  overflow-wrap: anywhere;
 }
-.pulse-preview dl + small {
-  display: block;
-  margin-top: 7px;
+.pulse-delta i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 3px;
+  background: var(--pulse-tone);
+}
+.pulse-delta dd:first-of-type {
+  color: var(--accent);
+}
+.pulse-preview :is(.pulse-rates, .pulse-counts) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 20px;
+  font-size: 12px;
+}
+.pulse-rates dd {
+  text-align: left;
+  font-size: 16px;
+}
+.pulse-preview .pulse-counts {
+  border: 0;
+  padding: 0;
+}
+.pulse-counts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+}
+.pulse-counts dd {
+  flex-shrink: 0;
+}
+.pulse-preview [data-fault="true"],
+.pulse-counts [data-fault="true"] dt {
+  color: var(--bad);
+}
+.pulse-latest small {
+  grid-column: 1 / -1;
+}
+.pulse-latest span {
+  text-align: right;
 }
 .pulse-preview footer {
   border-top: 1px solid var(--line);
@@ -259,13 +320,20 @@
   justify-content: space-between;
   color: var(--accent);
   font-size: 12px;
-  margin-top: 11px;
+  margin-top: 10px;
 }
-.pulse-preview .pulse-more {
-  width: 100%;
-  color: var(--accent);
-  margin-top: 12px;
-  min-height: 38px;
+.pulse-preview footer button {
+  min-height: 40px;
+  padding: 6px;
+  flex: 0 0 40px;
+}
+.pulse-preview footer span {
+  color: var(--muted);
+}
+.pulse-preview footer .pulse-more {
+  flex: 1;
+  background: color-mix(in srgb, var(--accent) 7%, var(--card));
+  border-color: color-mix(in srgb, var(--accent) 20%, var(--card));
 }
 @media (prefers-reduced-motion: reduce) {
   .pulse-cells i {

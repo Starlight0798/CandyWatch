@@ -33,7 +33,7 @@
 
 下图的模拟数据中，`orion-pro` 的两条线路均有响应。时间轴右侧显示，Direct 的回答正确，Relay 连续答错。点击色块可查看该轮题目、标准答案和实际回答。
 
-[![公开看板，展示三条线路过去 24 小时的正确率、可用率和检测时间轴](site/assets/board-zh.webp)](site/assets/board-zh.webp)
+[![公开看板，按线路并排展示检测时间轴、正确率和可用率](site/assets/board-zh.webp)](site/assets/board-zh.webp)
 
 <p align="center"><em>公开看板 · 模拟数据</em> &nbsp; · &nbsp; <a href="site/assets/board-mobile.webp">手机预览</a> &nbsp; · &nbsp; <a href="site/assets/editor-zh.webp">看板编辑器</a> &nbsp; · &nbsp; <a href="#分享公开看板">配置方法 →</a></p>
 
@@ -110,7 +110,7 @@ sh init.sh && docker compose up -d --build
 
 ### 分享公开看板
 
-为团队创建独立的状态页，按模型和服务商筛选线路。概览按全局统计时段汇总，公开时间轴独立选择模式，并受已保存的分享时长上限约束。
+公开看板只显示已分享的监控线路，每行一条时间轴。悬停查看检测摘要，点按色块查看详情。可按模型或服务商筛选；线路指标和时间轴分别选择时段，均受分享时长上限约束。
 
 - 每条线路默认展示最近 24 次检测，可选 24 / 48 / 100 次。按时间聚合可选近 1 / 6 / 24 小时或 7 / 30 天，范围受分享上限约束。各线路默认对齐为 24 格，可切换到 48 或 100 格，真实空档保留灰色。
 - 状态颜色与管理端一致。绿色为正确，红色为答错，橙色为格式错误或回答不完整，紫色为请求失败，黄色为超时。详情和统计分别保留超时、回答不完整等状态。
@@ -118,13 +118,13 @@ sh init.sh && docker compose up -d --build
 - 调整顺序独立于监控设置保存，进行中的诊断和检测计划保持运行。新增线路接在末尾，删除线路同步移出顺序。
 
 1. 用 `-public-listen` 配置独立监听地址，将网站根路径 `/` 代理到该端口。管理端保持本机监听。
-2. 在「公开分享」勾选线路和字段，调整概览、线路状态、排名、事件和统计方法的顺序。
+2. 在「公开分享」勾选线路和字段，设置公开别名，确认是否展示时间轴和题目详情。
 3. 选择公开、密码或私密链接，保存并预览。确认展示内容后启用分享。新增监控项默认私有。
 
 <details>
 <summary><strong>查看编辑器与手机端效果</strong></summary>
 
-<p align="center"><img src="site/assets/editor-zh.webp" width="74%" alt="公开分享编辑器：排序、访问权限和字段选择"> <img src="site/assets/board-mobile.webp" width="24%" alt="手机上的公开看板"></p>
+<p align="center"><img src="site/assets/editor-zh.webp" width="74%" alt="公开分享编辑器：时间轴、访问权限和字段选择"> <img src="site/assets/board-mobile.webp" width="24%" alt="手机上的公开看板"></p>
 
 </details>
 

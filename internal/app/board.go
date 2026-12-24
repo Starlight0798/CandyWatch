@@ -46,18 +46,12 @@ type BoardOptions struct {
 	Title        string       `json:"title"`
 	Description  string       `json:"description"`
 	Days         int          `json:"days"`
-	MinSamples   int          `json:"minSamples"`
 	ShowProvider bool         `json:"showProvider"`
 	ShowGroup    bool         `json:"showGroup"`
 	ShowModel    bool         `json:"showModel"`
-	Order        []string     `json:"order"`
-	Summary      bool         `json:"summary"`
-	Method       bool         `json:"method"`
 	Filters      bool         `json:"filters"`
 	Timeline     bool         `json:"timeline"`
 	Details      bool         `json:"details"`
-	Ranking      bool         `json:"ranking"`
-	Events       bool         `json:"events"`
 	Tokens       bool         `json:"tokens"`
 	Multiplier   bool         `json:"multiplier"`
 	Price        bool         `json:"price"`
@@ -74,9 +68,6 @@ type boardSettings struct {
 	MonitorOrder []string `json:"monitorOrder,omitzero"`
 }
 
-func boardModules() []string {
-	return []string{"summary", "routes", "ranking", "events", "method"}
-}
 func boardText(v string, n int) bool {
 	return strings.TrimSpace(v) == v && utf8.RuneCountInString(v) <= n && strings.IndexFunc(v, unicode.IsControl) < 0
 }
@@ -96,14 +87,8 @@ func (b boardSettings) validate(c Config) error {
 	if b.Title == "" || !boardText(b.Title, 80) || !boardText(b.Description, 300) {
 		return errors.New("标题或简介无效 / Invalid title or description")
 	}
-	if b.Days != 1 && b.Days != 7 && b.Days != 30 || b.MinSamples < 1 || b.MinSamples > 10000 || b.Details && !b.Timeline {
-		return errors.New("请检查显示范围、样本数和时间线 / Invalid display options")
-	}
-	modules := boardModules()
-	for _, name := range modules {
-		if len(b.Order) != len(modules) || !slices.Contains(b.Order, name) {
-			return errors.New("模块顺序无效 / Invalid module order")
-		}
+	if b.Days != 1 && b.Days != 7 && b.Days != 30 || b.Details && !b.Timeline {
+		return errors.New("请检查显示范围和时间轴 / Invalid display options")
 	}
 	if b.Routes == nil || b.Enabled && len(b.Routes) == 0 {
 		return errors.New("请选择公开线路 / Select routes to share")
@@ -181,12 +166,13 @@ func (s *Store) saveBoard(tx *sql.Tx, b boardSettings) error {
 }
 func (a *App) loadBoard() error {
 	var data []byte
-	// Preserve the original layout for pre-editor settings without changing sharing consent.
-	b := boardSettings{BoardOptions: BoardOptions{Order: boardModules(), Summary: true, Method: true, Filters: true}}
+	b := boardSettings{BoardOptions: BoardOptions{Filters: true}}
 	err := a.store.QueryRow(`SELECT data FROM board_settings WHERE id=1`).Scan(&data)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		b.Title, b.Mode, b.Days, b.MinSamples, b.Routes = "CandyWatch", "open", 1, 10, []BoardRoute{}
+		// Only new boards default to sharing points. A missing legacy flag is not consent.
+		b.Timeline = true
+		b.Title, b.Mode, b.Days, b.Routes = "CandyWatch", "open", 1, []BoardRoute{}
 	case err != nil:
 		return err
 	default:
@@ -405,9 +391,8 @@ func (a *App) boardAPI(cfg Config, b BoardOptions, revision string) http.Handler
 		}
 		if r.URL.Path == boardBase {
 			reply(w, map[string]any{
-				"mode": b.Mode, "days": b.Days, "revision": revision, "order": b.Order,
-				"summary": b.Summary, "method": b.Method, "filters": b.Filters,
-				"timeline": b.Timeline, "details": b.Details, "ranking": b.Ranking, "events": b.Events,
+				"mode": b.Mode, "days": b.Days, "revision": revision,
+				"filters": b.Filters, "timeline": b.Timeline, "details": b.Details,
 				"endToEnd": b.EndToEnd,
 			}, nil)
 			return

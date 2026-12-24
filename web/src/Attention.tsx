@@ -3,6 +3,7 @@ import { ChevronDown, RotateCw, TriangleAlert } from "lucide-react";
 import { english, t } from "./i18n";
 import { blockedReason } from "./Providers";
 import { labels } from "./timelineShared";
+import { healthHint, verdictHelp } from "./CheckInfo";
 import type { Monitor, Run, Snapshot, State } from "./types";
 import "./attention.css";
 
@@ -135,18 +136,33 @@ export function Attention({
             <li key={m.id}>
               <div className="attention-info">
                 <div className="attention-title">
-                  <b className={priority < 2 ? "wrong" : "format"}>
+                  <button
+                    type="button"
+                    data-explain
+                    data-tip={healthHint(m, s)}
+                    className={priority < 2 ? "wrong" : "format"}
+                  >
                     {reasons[0]}
-                  </b>
-                  <strong title={m.name}>{m.name}</strong>
-                  <small title={path}>{path}</small>
+                  </button>
+                  <strong data-tip={m.name}>{m.name}</strong>
+                  <small data-tip={path}>{path}</small>
                 </div>
                 {reasons.length > 1 && (
                   <small>{reasons.slice(1).join(" · ")}</small>
                 )}
                 <div className="attention-latest">
                   {last ? (
-                    <button type="button" onClick={() => show(last)}>
+                    <button
+                      type="button"
+                      onClick={() => show(last)}
+                      data-tip={[
+                        verdictHelp[last.status],
+                        last.error,
+                        t("查看检测详情", "Inspect this check"),
+                      ]
+                        .filter(Boolean)
+                        .join("\n")}
+                    >
                       {t("查看最近检测", "View latest check")}
                       <b className={last.status}>{labels[last.status]}</b>
                       {last.http >= 400 && `HTTP ${last.http}`}

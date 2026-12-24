@@ -160,6 +160,12 @@ export interface Run {
   };
 }
 export interface State {
+  // Embedded Go Progress streaks use their original field names in the snapshot.
+  Good: number;
+  Bad: number;
+  Up: number;
+  Down: number;
+  window: string;
   next: number;
   running: boolean;
   queued: boolean;

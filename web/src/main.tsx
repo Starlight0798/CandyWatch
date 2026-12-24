@@ -15,6 +15,13 @@ import Share from "./Share";
 import { QuickSetup } from "./QuickSetup";
 import { Setup } from "./Setup";
 import { Attention } from "./Attention";
+import {
+  healthHint,
+  lastCheckTime,
+  RouteRates,
+  verdictHelp,
+  type RouteTotals,
+} from "./CheckInfo";
 import { useNavigation } from "./useNavigation";
 import { scheduleLabel } from "./schedule";
 import { useCheckHistory, verdicts } from "./useCheckHistory";
@@ -26,6 +33,7 @@ import {
   Calculator,
   GitCommitHorizontal,
   Database,
+  Link2,
   Layers,
   LayoutDashboard,
   Cable,
@@ -241,40 +249,83 @@ const descriptions = [
 ];
 
 // Delegate to one floating label, including controls in native modal dialogs.
-function useTooltips() {
+function Tooltips() {
   useEffect(() => {
     const label = document.createElement("div");
     label.setAttribute("role", "tooltip");
+    label.id = "cw-hint";
     let active: HTMLElement | null = null;
+    let timer: number | undefined;
+    let pinned = false;
+    const observer = new MutationObserver(() => {
+      if (!active?.isConnected) hide();
+      else if (label.textContent !== active.dataset.tip) display(active);
+    });
     function hide() {
+      window.clearTimeout(timer);
+      observer.disconnect();
+      if (active?.getAttribute("aria-describedby") === label.id)
+        active.removeAttribute("aria-describedby");
       label.remove();
       active = null;
+      pinned = false;
     }
-    function enter(e: Event) {
-      if (!(e.target instanceof Element)) return;
-      if (e instanceof PointerEvent && e.pointerType === "touch") return;
-      const target = e.target.closest<HTMLElement>("[data-tip]");
-      if (!target?.dataset.tip || target === active) return;
-      if (e.type === "focusin" && !target.matches(":focus-visible")) return;
-      active = target;
+    function display(target: HTMLElement) {
+      if (!target.isConnected || !target.dataset.tip) return hide();
       label.textContent = target.dataset.tip;
-      (target.closest("dialog") ?? document.body).append(label);
+      if (!target.hasAttribute("aria-describedby"))
+        target.setAttribute("aria-describedby", label.id);
+      const root = target.closest("dialog") ?? document.body;
+      if (label.parentElement !== root) root.append(label);
+      observer.observe(root, { childList: true, subtree: true });
+      observer.observe(target, {
+        attributes: true,
+        attributeFilter: ["data-tip"],
+      });
       const rect = target.getBoundingClientRect();
       const gap = 8;
       const x = rect.left + (rect.width - label.offsetWidth) / 2;
       const y = rect.top - gap - label.offsetHeight;
       label.style.left = `${Math.max(gap, Math.min(x, document.documentElement.clientWidth - label.offsetWidth - gap))}px`;
-      label.style.top = `${y >= gap ? y : rect.bottom + gap}px`;
+      label.style.top = `${Math.max(gap, Math.min(y >= gap ? y : rect.bottom + gap, window.innerHeight - label.offsetHeight - gap))}px`;
+    }
+    function click(e: MouseEvent) {
+      const target =
+        e.target instanceof Element
+          ? e.target.closest<HTMLElement>("[data-explain]")
+          : null;
+      const close = pinned && target === active;
+      hide();
+      if (!target || close) return;
+      pinned = true;
+      active = target;
+      display(target);
+    }
+    function enter(e: Event) {
+      if (!(e.target instanceof Element)) return;
+      if (e instanceof PointerEvent && (e.pointerType === "touch" || e.buttons))
+        return;
+      const target = e.target.closest<HTMLElement>("[data-tip]");
+      if (pinned && e.type === "pointerover" && target !== active) hide();
+      if (!target?.dataset.tip || target === active) return;
+      if (e.type === "focusin" && !target.matches(":focus-visible")) return;
+      hide();
+      active = target;
+      if (e.type === "focusin") display(target);
+      else timer = window.setTimeout(() => display(target), 220);
     }
     function leave(e: MouseEvent | FocusEvent) {
       if (
         active &&
+        e.target instanceof Node &&
+        active.contains(e.target) &&
+        !(pinned && e.type === "pointerout") &&
         !(e.relatedTarget instanceof Node && active.contains(e.relatedTarget))
       )
         hide();
     }
     function escape(e: KeyboardEvent) {
-      if (e.key === "Escape" && active) {
+      if (e.key === "Escape" && label.isConnected) {
         e.preventDefault();
         hide();
       }
@@ -283,7 +334,8 @@ function useTooltips() {
     document.addEventListener("focusin", enter);
     document.addEventListener("pointerout", leave);
     document.addEventListener("focusout", leave);
-    document.addEventListener("click", hide, true);
+    document.addEventListener("click", click, true);
+    document.addEventListener("close", hide, true);
     document.addEventListener("scroll", hide, true);
     document.addEventListener("keydown", escape);
     window.addEventListener("resize", hide);
@@ -293,12 +345,14 @@ function useTooltips() {
       document.removeEventListener("focusin", enter);
       document.removeEventListener("pointerout", leave);
       document.removeEventListener("focusout", leave);
-      document.removeEventListener("click", hide, true);
+      document.removeEventListener("click", click, true);
+      document.removeEventListener("close", hide, true);
       document.removeEventListener("scroll", hide, true);
       document.removeEventListener("keydown", escape);
       window.removeEventListener("resize", hide);
     };
   }, []);
+  return null;
 }
 const labels = {
   pass: tr("通过", "Passed"),
@@ -412,7 +466,11 @@ function LanguageButton() {
   );
 }
 function Result({ r }: { r: Run }) {
-  return <b className={"badge " + r.status}>{labels[r.status]}</b>;
+  return (
+    <b data-tip={verdictHelp[r.status]} className={"badge " + r.status}>
+      {labels[r.status]}
+    </b>
+  );
 }
 function timing(r: Run) {
   const total = `${r.ms} ms`;
@@ -463,6 +521,23 @@ function Detail({
   useEffect(() => {
     ref.current!.showModal();
   }, []);
+  const [linkState, setLinkState] = useState<{ id: number; manual?: string }>();
+  useEffect(() => {
+    ref.current!.scrollTop = 0;
+    setLinkState(undefined);
+  }, [r.id]);
+  async function copyLink() {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set("page", "history");
+    url.searchParams.set("run", String(r.id));
+    if (r.question.version === 1) url.searchParams.set("version", "1");
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setLinkState({ id: r.id });
+    } catch {
+      setLinkState({ id: r.id, manual: url.href });
+    }
+  }
   const q = r.question;
   let newer: Run | undefined, older: Run | undefined;
   for (const row of rows ?? []) {
@@ -480,11 +555,22 @@ function Detail({
       onClose={close}
       aria-labelledby="run-title"
     >
-      <div className="line">
-        <h2 id="run-title">
+      <div className="line check-heading">
+        <h2 id="run-title" aria-live="polite">
           {tr("糖果测试", "Candy test")} #{r.round} · V{q.version} ·{" "}
           <Result r={r} />
         </h2>
+        <button
+          type="button"
+          onClick={copyLink}
+          data-tip={tr(
+            "复制这条检测的管理端链接，不包含筛选词。仅登录后可查看。",
+            "Copy the admin link without search terms. Sign-in required.",
+          )}
+          aria-label={tr("复制检测链接", "Copy check link")}
+        >
+          <Link2 size={17} />
+        </button>
         <button
           type="button"
           data-tip={tr("关闭检测详情", "Close check details")}
@@ -494,6 +580,36 @@ function Detail({
           <X size={17} />
         </button>
       </div>
+      {linkState?.id === r.id && (
+        <p className="link-result" role="status">
+          {linkState.manual ? (
+            <>
+              {tr(
+                "无法访问剪贴板，请手动复制：",
+                "Clipboard unavailable. Copy manually: ",
+              )}
+              <code>{linkState.manual}</code>
+            </>
+          ) : (
+            tr(
+              "已复制管理端链接，需登录查看。",
+              "Admin link copied. Sign-in required.",
+            )
+          )}
+        </p>
+      )}
+      <p className="run-identity">
+        <strong>{r.name}</strong> · {date(r.at)}
+        <br />
+        {r.provider} / {r.model} {r.effort} · {timing(r)}
+        {r.http > 0 && ` · HTTP ${r.http}`}
+      </p>
+      {r.status !== "pass" && (
+        <div className="check-reason">
+          {verdictHelp[r.status]}
+          {r.error && <div className="wrong">{r.error}</div>}
+        </div>
+      )}
       {rows && (older || newer) && (
         <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
           <small>{tr("已加载记录内", "In loaded checks")}</small>
@@ -505,12 +621,6 @@ function Detail({
           </button>
         </div>
       )}
-      <p>
-        {r.name} · {date(r.at)}
-      </p>
-      <p>
-        {r.provider} / {r.model} {r.effort}
-      </p>
       <table>
         <thead>
           <tr>
@@ -543,7 +653,6 @@ function Detail({
           </strong>
         </div>
       </div>
-      {r.error && <p className="wrong">{r.error}</p>}
       {strategies.map((s, i) => (
         <div className="line strategy" key={s}>
           <span>
@@ -561,10 +670,8 @@ function Detail({
       ))}
       <p>
         {tr("返回模型：", "Returned model: ")}
-        {r.returnedModel === "" ? "—" : r.returnedModel} · HTTP{" "}
-        {r.http === 0 ? "—" : r.http} · {r.protocol && `${r.protocol} · `}
-        {r.stream ? tr("流式", "Streaming") : tr("非流式", "Non-streaming")}
-        {!r.stream && ` · ${r.ms} ms`}
+        {r.returnedModel || "—"}
+        {r.protocol && ` · ${r.protocol}`}
       </p>
       <div className="cw-metadata">
         {(
@@ -657,9 +764,35 @@ function Detail({
     </dialog>
   );
 }
-function Records({ rows, show }: { rows: Run[]; show: (r: Run) => void }) {
+function Records({
+  rows,
+  show,
+  clear,
+}: {
+  rows: Run[];
+  show: (r: Run) => void;
+  clear?: () => void;
+}) {
+  if (!rows.length)
+    return (
+      <div className="empty">
+        {clear
+          ? tr(
+              "所选时段内没有符合筛选条件的检测。",
+              "No checks match these filters in this period.",
+            )
+          : tr("所选时段内暂无检测记录。", "No checks in the selected period.")}
+        {clear && (
+          <div>
+            <button type="button" onClick={clear}>
+              {tr("清除记录筛选", "Clear history filters")}
+            </button>
+          </div>
+        )}
+      </div>
+    );
   return (
-    <div className="scroll">
+    <div className="scroll check-list">
       <table>
         <thead>
           <tr>
@@ -680,18 +813,23 @@ function Records({ rows, show }: { rows: Run[]; show: (r: Run) => void }) {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr
-              className="record"
-              data-tip={tr(
-                `查看 ${r.name} 第 ${r.round} 轮的检测详情`,
-                `View check details for ${r.name}, round ${r.round}`,
-              )}
-              key={r.id}
-              onClick={() => show(r)}
-            >
-              <td>{date(r.at)}</td>
-              <td>{r.name}</td>
-              <td>
+            <tr className="record" key={r.id} onClick={() => show(r)}>
+              <td
+                className="record-at"
+                data-tip={tr(
+                  "检测时间（本地时区）",
+                  "Check time in your local time zone",
+                )}
+              >
+                {date(r.at)}
+              </td>
+              <td
+                className="clip record-monitor"
+                data-tip={`${r.name}\n${r.provider} / ${r.model} ${r.effort}`}
+              >
+                {r.name}
+              </td>
+              <td className="record-verdict">
                 <Result r={r} />
                 {r.error && (
                   <small className="record-error clip" data-tip={r.error}>
@@ -699,10 +837,21 @@ function Records({ rows, show }: { rows: Run[]; show: (r: Run) => void }) {
                   </small>
                 )}
               </td>
-              <td className="clip">
-                {r.question.answer} / {r.text === "" ? "—" : r.text}
+              <td
+                className="clip record-response"
+                data-tip={
+                  r.text
+                    ? `${tr("模型回答", "Response")} · ${r.text.slice(0, 180)}${r.text.length > 180 ? "…" : ""}`
+                    : tr("没有可见回答", "No visible response")
+                }
+              >
+                <span className="record-caption">
+                  {tr("标准 / 回答", "Expected / actual")}{" "}
+                </span>
+                {r.question.answer} /{" "}
+                <span className={r.status}>{r.text === "" ? "—" : r.text}</span>
               </td>
-              <td data-tip={timing(r)}>
+              <td className="record-time" data-tip={timing(r)}>
                 {r.ms} ms
                 <small>
                   {r.stream
@@ -710,14 +859,29 @@ function Records({ rows, show }: { rows: Run[]; show: (r: Run) => void }) {
                     : tr("非流式", "Non-streaming")}
                 </small>
               </td>
-              <td>
+              <td
+                className="record-usage"
+                data-tip={
+                  r.overhead
+                    ? contextLabel(r, false)
+                    : tr(
+                        "输入包含缓存读取。— 表示接口未上报。",
+                        "Input includes cache reads. A dash means it wasn't reported.",
+                      )
+                }
+              >
                 {value(r.input)} / {r.cached == null ? "—" : value(r.cached)}
               </td>
-              <td>{value(r.reasoning)}</td>
-              <td>
+              <td
+                className="record-usage"
+                data-tip={`${tr("输出 / 其中推理", "Output / of which reasoning")} · ${value(r.output)} / ${value(r.reasoning)}`}
+              >
+                {value(r.reasoning)}
+              </td>
+              <td className="record-usage">
                 <CostLabel r={r} />
               </td>
-              <td>
+              <td className="record-open">
                 <button
                   type="button"
                   data-tip={tr(
@@ -725,8 +889,8 @@ function Records({ rows, show }: { rows: Run[]; show: (r: Run) => void }) {
                     `View details for round ${r.round}`,
                   )}
                   aria-label={tr(
-                    `查看第 ${r.round} 轮详情`,
-                    `View details for round ${r.round}`,
+                    `查看 ${r.name} 第 ${r.round} 轮详情，${labels[r.status]}`,
+                    `Inspect ${r.name}, round ${r.round}, ${labels[r.status]}`,
                   )}
                 >
                   #{r.round} · V{r.question.version}
@@ -737,11 +901,6 @@ function Records({ rows, show }: { rows: Run[]; show: (r: Run) => void }) {
           ))}
         </tbody>
       </table>
-      {!rows.length && (
-        <p className="empty">
-          {tr("等待首次检测", "Waiting for the first check")}
-        </p>
-      )}
     </div>
   );
 }
@@ -754,6 +913,12 @@ function status(m: Monitor, s: State): keyof typeof priority {
   if (s.peerHigh || s.driftHigh) return "输入异常";
   if (!s.last) return "待检测";
   return s.last.status === "pass" ? "正常" : "观察中";
+}
+function countdown(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  if (!minutes) return `${seconds}s`;
+  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 function NextRun({ state, enabled }: { state: State; enabled: boolean }) {
   const [now, setNow] = useState(Date.now());
@@ -771,7 +936,17 @@ function NextRun({ state, enabled }: { state: State; enabled: boolean }) {
     );
   const seconds = Math.max(0, state.next - Math.floor(now / 1000));
   return (
-    <small className="next">
+    <small
+      className="next"
+      data-tip={
+        !state.running && enabled && state.next
+          ? tr(
+              `计划检测时间：${date(state.next)}（本地时间）`,
+              `Scheduled: ${date(state.next)} (local time)`,
+            )
+          : undefined
+      }
+    >
       <Clock size={13} />
       {state.running
         ? state.queued
@@ -780,7 +955,10 @@ function NextRun({ state, enabled }: { state: State; enabled: boolean }) {
         : !enabled
           ? tr("已暂停", "Paused")
           : seconds
-            ? tr(`下次检测 ${seconds}s`, `Next check in ${seconds}s`)
+            ? tr(
+                `下次检测 ${countdown(seconds)}`,
+                `Next check in ${countdown(seconds)}`,
+              )
             : tr("等待同步", "Waiting for sync")}
     </small>
   );
@@ -1005,7 +1183,6 @@ function App() {
       analyze(undefined);
     },
   );
-  useTooltips();
   const [workspace, animate] = useAnimate<HTMLElement>();
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -1369,10 +1546,7 @@ function App() {
   const visibleEvents = current
     ? events.filter((e) => e.monitor === current.id)
     : events;
-  const totals = new Map<
-    string,
-    { pass: number; numeric: number; total: number; calls: number }
-  >();
+  const totals = new Map<string, RouteTotals>();
   if (selectedBuckets)
     for (const b of selectedBuckets) {
       let t = totals.get(b.monitor);
@@ -1693,8 +1867,8 @@ function App() {
                   {statsError}
                   <button
                     data-tip={tr(
-                      "重新加载七天统计",
-                      "Reload seven-day statistics",
+                      "重新加载所选时段的统计",
+                      "Reload statistics for the selected period",
                     )}
                     onClick={() => retry((n) => n + 1)}
                   >
@@ -1804,7 +1978,12 @@ function App() {
                   {!current && filtered.length > 0 && (
                     <div className="route-grid route-head">
                       <span>{tr("监控项 / 分组", "Monitor / group")}</span>
-                      <span>
+                      <span
+                        data-tip={tr(
+                          "按所选时段统计。点按数值查看各项比例及样本数。",
+                          "Based on the selected period. Select a rate for counts and definitions.",
+                        )}
+                      >
                         {tr(
                           "可用率 / 严格通过率",
                           "Availability / strict pass rate",
@@ -1818,7 +1997,14 @@ function App() {
                       >
                         {tr("检测时间轴", "Check timeline")}
                       </span>
-                      <span>{tr("最近耗时", "Last duration")}</span>
+                      <span
+                        data-tip={tr(
+                          "最近一次检测的结果和总耗时，不受统计时段限制。点按查看详情。",
+                          "Latest check and duration, regardless of the selected period. Select to inspect.",
+                        )}
+                      >
+                        {tr("最近检测", "Last check")}
+                      </span>
                       <span>{tr("操作", "Actions")}</span>
                     </div>
                   )}
@@ -1898,8 +2084,8 @@ function App() {
                                 aria-grabbed={draggingId === m.id}
                                 aria-keyshortcuts="ArrowUp ArrowDown Home End"
                                 data-tip={tr(
-                                  "拖动以调整监控顺序",
-                                  "Drag to reorder monitors",
+                                  "拖动或用 ↑ ↓ 调整顺序，Home / End 移到首尾。保存后同步到公开看板。",
+                                  "Drag or use ↑ ↓ to reorder, Home / End to move to either end. Shared routes follow this order.",
                                 )}
                                 disabled={busy}
                                 onPointerDown={(e) => {
@@ -1986,7 +2172,10 @@ function App() {
                                 <ChevronRight size={14} />
                               </button>
                             )}
-                            <b
+                            <button
+                              type="button"
+                              data-explain
+                              data-tip={healthHint(m, st)}
                               className={
                                 "badge " +
                                 (s === "正常"
@@ -2005,7 +2194,7 @@ function App() {
                               }
                             >
                               {statusLabels[s]}
-                            </b>
+                            </button>
                             <p
                               data-tip={`${paths.get(m.connection)} · ${m.model} ${m.effort} · ${m.protocol === "" ? conn.protocol : m.protocol} · ${mode} · ${scheduleLabel(m)}`}
                             >
@@ -2040,43 +2229,55 @@ function App() {
                               </button>
                             )}
                           </div>
-                          <div
-                            className="rate"
-                            data-tip={
-                              t
-                                ? `${tr(`所选时段可用率：有效 ${t.total} / 全部 ${t.calls}；严格通过率：通过 ${t.pass} / 有效 ${t.total}；端到端答对率：${t.calls ? ((100 * t.pass) / t.calls).toFixed(1) + "%" : "—"}；数学正确率：`, `Availability for this period: ${t.total} valid / ${t.calls} total; strict pass rate: ${t.pass} passed / ${t.total} valid; end-to-end accuracy: ${t.calls ? ((100 * t.pass) / t.calls).toFixed(1) + "%" : "—"}; math accuracy: `)}${t.numeric ? ((100 * t.pass) / t.numeric).toFixed(1) + "%" : "—"}${tr("；格式遵循率：", "; format compliance: ")}${t.total ? ((100 * t.numeric) / t.total).toFixed(1) + "%" : "—"}`
-                                : tr("暂无有效判定", "No valid results yet")
-                            }
-                          >
-                            <small>
-                              {tr(
-                                "可用率 / 严格通过率",
-                                "Availability / strict pass rate",
-                              )}
-                            </small>
-                            {t?.calls
-                              ? `${((100 * t.total) / t.calls).toFixed(1)}%`
-                              : "—"}{" "}
-                            /{" "}
-                            {t?.total
-                              ? `${((100 * t.pass) / t.total).toFixed(1)}%`
-                              : "—"}
-                          </div>
+                          <RouteRates totals={t} />
                           {!current && (
                             <Timeline timeline={timeline} id={m.id} />
                           )}
                           <div className="latency">
-                            <small>{tr("最近耗时", "Last duration")}</small>
+                            <small>{tr("最近检测", "Last check")}</small>
                             {st.last ? (
                               <button
                                 className="link"
-                                data-tip={`${date(st.last.at)} · ${labels[st.last.status]} · ${timing(st.last)}${tr("，查看模型回答", " · View model response")}`}
+                                aria-label={`${m.name} · ${date(st.last.at)} · ${labels[st.last.status]} · ${timing(st.last)}`}
+                                data-tip={[
+                                  `${date(st.last.at)} · ${labels[st.last.status]}`,
+                                  timing(st.last),
+                                  st.last.error,
+                                  tr(
+                                    "点按查看检测详情",
+                                    "Select to inspect the check",
+                                  ),
+                                ]
+                                  .filter(Boolean)
+                                  .join("\n")}
                                 onClick={() => show(st.last!)}
                               >
-                                {st.last.ms < 1000
-                                  ? `${st.last.ms} ms`
-                                  : `${(st.last.ms / 1000).toFixed(2)} s`}
-                                <ArrowUpRight size={13} />
+                                <span
+                                  className={
+                                    st.last.status === "pass"
+                                      ? ""
+                                      : st.last.status
+                                  }
+                                >
+                                  {st.last.status !== "pass"
+                                    ? labels[st.last.status]
+                                    : st.last.ms < 1000
+                                      ? `${st.last.ms} ms`
+                                      : `${(st.last.ms / 1000).toFixed(2)} s`}
+                                  <ArrowUpRight size={13} />
+                                </span>
+                                <time
+                                  dateTime={new Date(
+                                    st.last.at * 1000,
+                                  ).toISOString()}
+                                >
+                                  {lastCheckTime(st.last)}
+                                </time>
+                                {st.last.status !== "pass" && (
+                                  <span className="check-ms">
+                                    {st.last.ms} ms
+                                  </span>
+                                )}
                               </button>
                             ) : (
                               "—"
@@ -2533,6 +2734,10 @@ function App() {
                     )}
                     {historyVersion === "2" && (
                       <button
+                        data-tip={tr(
+                          "仅暂停此列表的自动更新，不会暂停定时检测或计费。",
+                          "Only freezes this list. Scheduled checks and billing continue.",
+                        )}
                         aria-pressed={pausedHistory}
                         onClick={() => pauseHistory(!pausedHistory)}
                       >
@@ -2596,7 +2801,18 @@ function App() {
                       <Matrix rows={combined} show={show} />
                     </Suspense>
                   ) : (
-                    <Records rows={combined} show={show} />
+                    <Records
+                      rows={combined}
+                      show={show}
+                      clear={
+                        verdict || (page === 3 && focus)
+                          ? () => {
+                              setVerdict("");
+                              if (page === 3) setFocus("");
+                            }
+                          : undefined
+                      }
+                    />
                   )}
                   {history?.more && (
                     <button
@@ -2829,12 +3045,22 @@ async function start() {
       new URLSearchParams(location.search).get("board") === "preview";
     if (access?.board === true || preview) {
       const { default: Board } = await import("./Board");
-      root.render(<Board preview={preview} />);
+      root.render(
+        <>
+          <Tooltips />
+          <Board preview={preview} />
+        </>,
+      );
       return;
     }
     if (access?.readOnly !== false)
       throw new Error(tr("访问模式无效", "Invalid access mode"));
-    root.render(<App />);
+    root.render(
+      <>
+        <Tooltips />
+        <App />
+      </>,
+    );
   } catch (error) {
     root.render(
       <div className="login">

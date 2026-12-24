@@ -120,16 +120,17 @@ docker run -d --name candywatch --restart unless-stopped \
   -v candywatch-data:/data ghcr.io/starlight0798/candywatch:v1.0.3 \
   -db /data/candywatch.db -listen 127.0.0.1:8080 \
   -public-listen 127.0.0.1:8082</code></pre>
+        <p data-zh="公开看板只展示已分享的线路。悬停或聚焦时间轴色块查看摘要，点按查看详情。">The board lists only shared routes. Hover over or focus a timeline cell for a summary, or select it for details.</p>
         <h3 data-zh="预览与发布">Preview and publish</h3>
         <ol lang="en">
-          <li>Under <b>Settings → Public sharing</b>, select routes, assign aliases and choose fields. Review provider names, models and prices separately: aliases and hidden sections leave selected fields visible.</li>
-          <li>Reorder sections and choose Open, Password or Secret link. Use a separate password. For a secret link, copy <code>#share=…</code> when saving and append it to the public URL. Anyone with that link can view the board. Rotate it if exposed.</li>
+          <li>Under <b>Settings → Public sharing</b>, select routes, assign aliases and choose fields. Review provider names, models and prices separately: aliases do not hide selected fields.</li>
+          <li>Choose whether to show timelines, then select Open, Password or Secret link. Use a separate password. For a secret link, copy <code>#share=…</code> when saving and append it to the public URL. Anyone with that link can view the board. Rotate it if exposed.</li>
           <li>Save, preview the visitor view, then enable the board and save again. Select new monitors explicitly. Recheck the list after changing a model, group or endpoint.</li>
           <li>Proxy HTTPS <code>/</code> to <code>http://127.0.0.1:8082</code>, set <code>X-Forwarded-Proto: https</code>, rate-limit requests and disable proxy caching. For remote admin access, protect <code>/admin/</code> with separate proxy authentication. Strip that prefix and the proxy’s Authorization header before forwarding to <code>http://127.0.0.1:8080/</code>. Rewrite the cookie path from <code>/api/</code> to <code>/admin/api/</code>.</li>
         </ol>
         <ol lang="zh">
-          <li>进入<b>设置 → 公开分享</b>，勾选线路、填写别名、选择字段。逐项核对供应商、模型和单价；使用别名或隐藏板块后，已选字段仍会公开。</li>
-          <li>调整板块顺序，选择公开、密码或私密链接。密码请独立设置。私密链接模式下，保存时立即复制 <code>#share=…</code> 并接在公开网址后。持有链接即可查看，泄露时请重新生成。</li>
+          <li>进入<b>设置 → 公开分享</b>，勾选线路、填写别名、选择字段。逐项核对供应商、模型和单价；使用别名后，已选字段仍会公开。</li>
+          <li>确认是否显示时间轴，再选择公开、密码或私密链接。密码请独立设置。私密链接模式下，保存时立即复制 <code>#share=…</code> 并接在公开网址后。持有链接即可查看，泄露时请重新生成。</li>
           <li>保存并预览访客视图，确认后启用看板并再次保存。新监控需手动勾选，换模型、分组或上游地址后请复核分享列表。</li>
           <li>将 HTTPS 根路径 <code>/</code> 代理至 <code>http://127.0.0.1:8082</code>，设置 <code>X-Forwarded-Proto: https</code>，启用限速并关闭代理缓存。如需远程管理，给 <code>/admin/</code> 加独立代理认证，转发到 <code>http://127.0.0.1:8080/</code> 前去掉该路径前缀和代理认证的 Authorization 头。将 Cookie 路径从 <code>/api/</code> 改写为 <code>/admin/api/</code>。</li>
         </ol>

@@ -172,6 +172,12 @@ button.primary:enabled:hover {
   box-shadow: 0 4px 14px #19191418;
 }
 
+#cw-hint {
+  white-space: pre-line;
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
 /* Brand and workspace */
 .brand,
 .brand-row {
@@ -627,8 +633,8 @@ article .line > div:first-child {
   display: grid;
   align-items: center;
   grid-template-columns:
-    minmax(0, 1.5fr) minmax(127px, 0.7fr) minmax(182px, 1.2fr)
-    minmax(82px, 0.48fr) 140px;
+    minmax(0, 1.3fr) minmax(127px, 0.66fr) minmax(182px, 1.5fr)
+    minmax(85px, 0.46fr) 140px;
   gap: clamp(12px, 2cqw, 32px);
   font-size: 13px;
 }
@@ -771,9 +777,46 @@ article .line > div:first-child {
   font-weight: 520;
   letter-spacing: -0.015em;
 }
+button[data-explain] {
+  padding: 3px 0;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: help;
+}
+button[data-explain]:is(:hover, :focus-visible, [aria-describedby]) {
+  background: var(--hover);
+  box-shadow: 0 0 0 3px var(--hover);
+}
+button.rate {
+  display: block;
+  text-align: left;
+  justify-self: start;
+  font-variant-numeric: tabular-nums;
+}
 .latency .link {
+  display: grid;
+  justify-content: start;
+  gap: 1px;
   color: var(--text);
   font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.latency .link > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.latency time,
+.check-ms {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.latency time {
+  order: 1;
+}
+.monitors article:not(.dragging):hover {
+  background: color-mix(in srgb, var(--hover) 40%, transparent);
 }
 .rate small,
 .latency small {
@@ -893,6 +936,7 @@ th {
   background: var(--bg);
   font-size: 12px;
 }
+.record:focus-within,
 .record:hover {
   cursor: pointer;
   background: var(--bg);
@@ -939,6 +983,125 @@ button.clip {
   overflow: auto;
   box-shadow: 0 24px 80px #10142530;
   overscroll-behavior: contain;
+}
+.check-list {
+  container-type: inline-size;
+}
+.record-caption {
+  display: none;
+}
+.check-list .record-error {
+  color: var(--bad, var(--muted));
+}
+.check-list .record td {
+  font-variant-numeric: tabular-nums;
+}
+.check-list .record-monitor {
+  font-weight: 550;
+}
+.check-heading h2 {
+  flex: 1;
+  min-width: 0;
+}
+.detail .run-identity {
+  margin-block: 10px;
+  line-height: 1.8;
+}
+.run-identity strong {
+  color: var(--text);
+}
+.detail .link-result {
+  font-size: 12px;
+}
+.link-result code {
+  display: block;
+  user-select: all;
+}
+.detail {
+  overflow-wrap: anywhere;
+}
+.check-reason {
+  font-size: 13px;
+  padding: 10px 12px;
+  line-height: 1.65;
+  background: var(--bg);
+  border-left: 3px solid var(--control);
+  margin-bottom: 12px;
+  border-radius: 5px;
+}
+@container (max-width: 760px) {
+  .check-list table,
+  .check-list tbody {
+    display: block;
+  }
+  .check-list thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .check-list .record {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "monitor result" "at duration" "answer open";
+    align-items: center;
+    gap: 5px 10px;
+    border-top: 1px solid var(--line);
+    padding: 11px 2px;
+  }
+  .check-list .record td {
+    border: none;
+    padding: 0;
+    min-width: 0;
+    max-width: none;
+  }
+  .check-list .record-usage {
+    display: none;
+  }
+  .record .record-at {
+    grid-area: at;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: normal;
+  }
+  .record .record-monitor {
+    grid-area: monitor;
+    font-size: 14px;
+  }
+  .record .record-verdict {
+    grid-area: result;
+    text-align: right;
+  }
+  .record .record-error {
+    display: none;
+  }
+  .record .record-time {
+    grid-area: duration;
+    text-align: right;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .record .record-time small {
+    display: none;
+  }
+  .record .record-response {
+    grid-area: answer;
+  }
+  .record .record-caption {
+    display: inline;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .record .record-open {
+    grid-area: open;
+    text-align: right;
+  }
+  .record-open button {
+    color: var(--accent);
+    font-size: 12px;
+    min-height: 32px;
+  }
 }
 .detail::backdrop {
   background: #12131755;
@@ -1194,6 +1357,19 @@ pre {
   }
   .latency svg {
     display: none;
+  }
+}
+@container (max-width: 365px) {
+  .monitors .route-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .route-grid .actions {
+    grid-row: 4;
+    grid-column: 1/-1;
+    justify-content: space-between;
+  }
+  .focused .route-grid .actions {
+    grid-row: 3;
   }
 }
 @media (max-width: 700px) {
