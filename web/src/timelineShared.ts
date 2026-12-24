@@ -40,20 +40,28 @@ export function statusTone(status: Verdict | "ok"): Verdict {
 }
 
 export const deltaLabel = t("上下文差值", "Context delta");
+// Stable across routes and refreshes. In particular, separate the ~3.47k,
+// ~3.55k, ~5k, ~7.6k and ~10.8k plateaus rather than saturating at 1k.
+const bands = [
+  [-1, "negative", "< 0"],
+  [0, "zero", "0"],
+  [256, "small", "1–256"],
+  [1024, "medium", "257–1,024"],
+  [3500, "high", "1,025–3,500"],
+  [4500, "large", "3,501–4,500"],
+  [6000, "larger", "4,501–6,000"],
+  [9000, "huge", "6,001–9,000"],
+  [16000, "veryHigh", "9,001–16,000"],
+  [Infinity, "extreme", "> 16,000"],
+] as const;
 export const deltaLegend = {
-  nonpositive: "≤ 0",
-  small: "+1–99",
-  medium: "+100–999",
-  large: "≥ +1,000",
+  ...Object.fromEntries(bands.map(([, tone, label]) => [tone, label])),
   missing: t("无差值", "No delta"),
   empty: t("无检测", "No checks"),
 };
-export function deltaTone(delta?: number): keyof typeof deltaLegend {
-  if (delta === undefined) return "missing";
-  if (delta <= 0) return "nonpositive";
-  if (delta < 100) return "small";
-  if (delta < 1000) return "medium";
-  return "large";
+export function deltaTone(delta?: number) {
+  if (delta == null) return "missing";
+  return bands.find(([limit]) => delta <= limit)![1];
 }
 
 export type StatusCounts = Record<Verdict, number>;

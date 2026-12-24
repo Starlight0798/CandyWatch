@@ -11,7 +11,6 @@ import { createPortal } from "react-dom";
 import {
   ArrowUpRight,
   ChartNoAxesColumn,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   X,
@@ -21,16 +20,25 @@ import { t, english } from "./i18n";
 import type { Run } from "./types";
 import type { Overhead } from "./overhead";
 import {
+  PulseControls,
+  PulseLegend,
+  PulseFill,
+  PulseSummary,
+  deltaComparison,
+  readMode,
+  readView,
+  readBuckets,
+  savePreference,
+  type View,
+} from "./PulseTools";
+import {
   aggregate,
-  bucketLabels,
-  bucketTitle,
   type BucketCount,
   counts,
   deltaLabel,
   deltaLegend,
   deltaTone,
   labels,
-  legend,
   periods,
   total,
   valid,
@@ -50,6 +58,9 @@ type Sample = Pick<
   | "http"
   | "ttftMs"
   | "reasoning"
+  | "output"
+  | "cny"
+  | "upperCny"
   | "text"
 > & { answer: number; overhead?: Overhead };
 type Group = StatusCounts & {
@@ -136,12 +147,12 @@ export function useTimeline(
   to: number,
   version: string,
 ) {
-  const [list, setList] = useState<Mode>("24");
-  const [single, setSingle] = useState<Mode>("100");
+  const [list, setList] = useState(() => readMode("list"));
+  const [single, setSingle] = useState(() => readMode("single"));
   const mode = monitor ? single : list;
-  const [buckets, setBuckets] = useState<BucketCount>("24");
+  const [buckets, setBuckets] = useState(() => readBuckets("list"));
   const range = mode in periods ? `${mode}&buckets=${buckets}` : mode;
-  const [context, setContext] = useState(false);
+  const [view, setView] = useState(() => readView("list"));
   const [retry, refresh] = useState(0);
   const [result, setResult] = useState<{
     key: string;
@@ -191,10 +202,19 @@ export function useTimeline(
   return {
     mode,
     buckets,
-    setBuckets,
-    context,
-    setContext,
-    setMode: monitor ? setSingle : setList,
+    view,
+    setBuckets(value: BucketCount) {
+      setBuckets(value);
+      savePreference("list", "buckets", value);
+    },
+    setView(value: View) {
+      setView(value);
+      savePreference("list", "view", value);
+    },
+    setMode(value: Mode) {
+      (monitor ? setSingle : setList)(value);
+      savePreference(monitor ? "single" : "list", "mode", value);
+    },
     open,
     retry: () => refresh((n) => n + 1),
     result: result?.key === key ? result : undefined,
@@ -208,17 +228,8 @@ export function TimelineTools({
   timeline: TimelineState;
   to: number;
 }) {
-  const {
-    mode,
-    setMode,
-    buckets,
-    setBuckets,
-    context,
-    setContext,
-    result,
-    retry,
-  } = timeline;
-  const lastOnly = t("每格取时段最后一次检测", "Last check in each interval");
+  const { mode, setMode, buckets, setBuckets, view, setView, result, retry } =
+    timeline;
   const tip =
     t(
       `截至全局结束时间 ${stamp(to)}，独立回看，按时间从左到右排列。`,
@@ -226,12 +237,10 @@ export function TimelineTools({
     ) +
     (mode in counts
       ? t("每格一次检测。", "Each cell represents one check.")
-      : context
-        ? lastOnly
-        : t(
-            `等分为 ${buckets} 格，混合时突出最常见的异常，颜色越深异常占比越高。`,
-            `The range is split into ${buckets} equal intervals. Each cell highlights the most common failure type. Darker colors indicate a higher failure rate.`,
-          ));
+      : t(
+          `等分为 ${buckets} 格，检测结果突出最常见的异常，差值取最后一次检测。`,
+          `Split into ${buckets} intervals. Checks highlight the most common failure; delta uses the last check.`,
+        ));
   return (
     <div className="pulse-toolbar">
       <div className="pulse-controls">
@@ -239,71 +248,16 @@ export function TimelineTools({
           <ChartNoAxesColumn size={15} />
           {t("近期检测", "Recent checks")}
         </strong>
-        <label>
-          <select
-            aria-label={t("近期检测显示范围", "Range for recent checks")}
-            data-tip={tip}
-            value={mode}
-            onChange={(e) => setMode(e.target.value as Mode)}
-          >
-            <optgroup label={t("按检测次数", "By check count")}>
-              {Object.entries(counts).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label={t("按时间聚合", "By time")}>
-              {Object.entries(periods).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-          <ChevronDown size={13} />
-        </label>
-        {mode in periods && (
-          <label>
-            <select
-              aria-label={bucketTitle}
-              data-tip={tip}
-              value={buckets}
-              onChange={(e) => setBuckets(e.target.value as BucketCount)}
-            >
-              {Object.entries(bucketLabels).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={13} />
-          </label>
-        )}
-        <label>
-          <select
-            aria-label={t("时间线指标", "Timeline metric")}
-            value={context ? "context" : "status"}
-            onChange={(e) => setContext(e.target.value === "context")}
-          >
-            <option value="status">{t("检测结果", "Check result")}</option>
-            <option value="context">{deltaLabel}</option>
-          </select>
-          <ChevronDown size={13} />
-        </label>
+        <PulseControls
+          mode={mode}
+          buckets={buckets}
+          view={view}
+          onMode={setMode}
+          onBuckets={setBuckets}
+          onView={setView}
+        />
       </div>
-      <div className="pulse-legend">
-        {context && (
-          <span>{t("输入 − 基线 (Token)", "Input − baseline (tokens)")}</span>
-        )}
-        {Object.entries(context ? deltaLegend : legend).map(([k, v]) => (
-          <span key={k}>
-            <i data-tone={k} />
-            {v}
-          </span>
-        ))}
-        {context && !(mode in counts) && <span>{lastOnly}</span>}
-      </div>
+      <PulseLegend view={view} grouped={mode in periods} />
       {result?.error && (
         <div role="alert">
           {t("近期检测加载失败：", "Could not load recent checks: ")}
@@ -393,7 +347,7 @@ export function Timeline({
   timeline: TimelineState;
   id: string;
 }) {
-  const { mode, context, result, open } = timeline;
+  const { mode, view, result, open } = timeline;
   const [hover, setHover] = useState<Hover>();
   const [cursor, setCursor] = useState<number>();
   const close = useCallback(() => setHover(undefined), []);
@@ -409,12 +363,21 @@ export function Timeline({
           sample: group.latest,
           ...aggregate(group),
         }));
-    return items.map((cell) => ({ ...cell, description: describe(cell) }));
+    return items.map((cell, i) => ({
+      ...cell,
+      description: describe(cell),
+      comparison: countMode
+        ? deltaComparison(
+            cell.sample?.overhead?.delta,
+            items[i - 1]?.sample?.overhead?.delta,
+          )
+        : "",
+    }));
   }, [line, countMode]);
   useEffect(() => {
     setHover(undefined);
     setCursor(undefined);
-  }, [id, mode, timeline.buckets, context]);
+  }, [id, mode, timeline.buckets, view]);
   if (!line)
     return (
       <div className="pulse-load">
@@ -470,7 +433,11 @@ export function Timeline({
     void open(sample.id);
   }
   return (
-    <div className="pulse-line" data-mode={countMode ? mode : timeline.buckets}>
+    <div
+      className="pulse-line"
+      data-view={view}
+      data-mode={countMode ? mode : timeline.buckets}
+    >
       <div
         className="pulse-cells"
         role="group"
@@ -480,7 +447,9 @@ export function Timeline({
         )}
       >
         {Array.from({ length: padding }, (_, i) => (
-          <i key={`blank${i}`} className="pulse-fill" data-tone="empty" />
+          <span key={`blank${i}`} aria-hidden="true">
+            <PulseFill view={view} tone="empty" />
+          </span>
         ))}
         {cells.map((cell, i) => {
           const { sample, group, tone } = cell;
@@ -493,8 +462,8 @@ export function Timeline({
               }
               aria-label={
                 cell.description +
-                (context && sample
-                  ? ` · ${group ? t("最后一次", "Last check") + " · " : ""}${deltaLabel}: ${sample.overhead ? signed.format(sample.overhead.delta) : deltaLegend.missing}`
+                (sample
+                  ? ` · ${group ? t("最后一次", "Last check") + " · " : ""}${deltaLabel}: ${sample.overhead ? signed.format(sample.overhead.delta) : deltaLegend.missing} ${cell.comparison}`
                   : "") +
                 (sample
                   ? group
@@ -504,9 +473,6 @@ export function Timeline({
                       )
                     : t("，查看详情", ". View check details")
                   : "")
-              }
-              data-tone={
-                context && sample ? deltaTone(sample.overhead?.delta) : tone
               }
               data-active={active === cell}
               onPointerEnter={(e) => {
@@ -538,9 +504,11 @@ export function Timeline({
                 else peek(e.currentTarget, i, "pinned");
               }}
             >
-              <i
-                className="pulse-fill"
-                style={{ opacity: context ? undefined : cell.strength }}
+              <PulseFill
+                view={view}
+                tone={tone}
+                strength={cell.strength}
+                delta={sample?.overhead?.delta}
               />
             </button>
           );
@@ -558,11 +526,20 @@ export function Timeline({
         <b>{caption}</b>
         <span>{axis(end)}</span>
       </div>
+      {countMode && (
+        <PulseSummary
+          view={view}
+          samples={samples.map((s) => ({
+            pass: s.status === "pass",
+            delta: s.overhead?.delta,
+          }))}
+        />
+      )}
       {hover && active && (
         <Preview
           hover={hover}
           cell={active}
-          context={context}
+          comparison={active.comparison}
           close={close}
           previous={activeIndex > 0 ? () => step(-1) : undefined}
           next={activeIndex < cells.length - 1 ? () => step(1) : undefined}
@@ -614,7 +591,7 @@ function positionPreview(box: HTMLElement, node: HTMLElement, pinned: boolean) {
 function Preview({
   hover,
   cell,
-  context,
+  comparison,
   close,
   previous,
   next,
@@ -622,7 +599,7 @@ function Preview({
 }: {
   hover: Hover;
   cell: Cell;
-  context: boolean;
+  comparison: string;
   close: () => void;
   previous?: () => void;
   next?: () => void;
@@ -716,7 +693,7 @@ function Preview({
                 hourCycle: "h23",
               })}
         </small>
-        {context && s && <Delta sample={s} grouped={!!g} />}
+        {s && <Delta sample={s} grouped={!!g} comparison={comparison} />}
         {g && !!total(g) && (
           <>
             <dl className="pulse-rates">
@@ -760,8 +737,19 @@ function Preview({
             <dd>{s.ttftMs === undefined ? "—" : elapsed(s.ttftMs)}</dd>
             <dt>{t("HTTP 状态", "HTTP status")}</dt>
             <dd data-fault={s.http >= 400}>{s.http || "—"}</dd>
-            <dt>{t("推理 Token", "Reasoning tokens")}</dt>
-            <dd>{s.reasoning?.toLocaleString(locale) ?? "—"}</dd>
+            <dt>{t("输出 / 其中推理", "Output / incl. reasoning")}</dt>
+            <dd>
+              {s.output?.toLocaleString(locale) ?? "—"} /{" "}
+              {s.reasoning?.toLocaleString(locale) ?? "—"}
+            </dd>
+            <dt>{t("本次费用", "Check cost")}</dt>
+            <dd>
+              {s.cny != null
+                ? cost.format(s.cny)
+                : s.upperCny != null
+                  ? `≤ ${cost.format(s.upperCny)}`
+                  : "—"}
+            </dd>
             <dt>{t("标准答案", "Expected answer")}</dt>
             <dd>{s.answer}</dd>
             <dt>{t("模型回答", "Model response")}</dt>
@@ -823,7 +811,20 @@ function Preview({
   );
 }
 
-function Delta({ sample, grouped }: { sample: Sample; grouped: boolean }) {
+const cost = new Intl.NumberFormat(locale, {
+  style: "currency",
+  currency: "CNY",
+  maximumSignificantDigits: 7,
+});
+function Delta({
+  sample,
+  grouped,
+  comparison,
+}: {
+  sample: Sample;
+  grouped: boolean;
+  comparison: string;
+}) {
   const { overhead } = sample;
   return (
     <dl className="pulse-delta">
@@ -840,6 +841,9 @@ function Delta({ sample, grouped }: { sample: Sample; grouped: boolean }) {
       </dd>
       {overhead && (
         <>
+          {comparison && (
+            <small className="pulse-comparison">{comparison}</small>
+          )}
           <dt>{t("输入 / 基线", "Input / Baseline")}</dt>
           <dd>
             {(overhead.base + overhead.delta).toLocaleString(locale)} /{" "}

@@ -72,8 +72,11 @@ func boardText(v string, n int) bool {
 	return strings.TrimSpace(v) == v && utf8.RuneCountInString(v) <= n && strings.IndexFunc(v, unicode.IsControl) < 0
 }
 func (b BoardOptions) validateContext() error {
-	if b.ContextHeatmap && (!b.Timeline || !b.Tokens) || b.ContextPatterns && !b.Tokens {
-		return errors.New("上下文分布需公开 Token 用量，热力图还需开启时间轴 / Context patterns require token sharing; the heatmap also requires the timeline")
+	if b.ContextHeatmap && !b.Timeline {
+		return errors.New("逐次输入差值需开启时间轴 / Per-check input deltas require the timeline")
+	}
+	if b.ContextPatterns && !b.Tokens {
+		return errors.New("上下文模式分布需公开 Token 用量 / Context patterns require sharing token usage")
 	}
 	if b.ContextCost && (!b.Price || !b.Multiplier) {
 		return errors.New("费用差额需公开价格和倍率 / Cost impact requires sharing prices and multipliers")

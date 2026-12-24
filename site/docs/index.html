@@ -120,7 +120,7 @@ docker run -d --name candywatch --restart unless-stopped \
   -v candywatch-data:/data ghcr.io/starlight0798/candywatch:v1.0.3 \
   -db /data/candywatch.db -listen 127.0.0.1:8080 \
   -public-listen 127.0.0.1:8082</code></pre>
-        <p data-zh="公开看板只展示已分享的线路。悬停或聚焦时间轴色块查看摘要，点按查看详情。">The board lists only shared routes. Hover over or focus a timeline cell for a summary, or select it for details.</p>
+        <p data-zh="公开看板只展示已分享的线路，时间轴默认显示最近 100 次检测。开启「逐次输入差值」后，上层是检测结果，下层是同一次检测的上下文差值。即使不公开 Token 用量，访客也可能据此推测输入量。">The board lists only shared routes and shows the last 100 checks by default. Enable per-check input deltas to align each result with its context delta underneath. Visitors may infer input counts from deltas even when token usage is hidden.</p>
         <h3 data-zh="预览与发布">Preview and publish</h3>
         <ol lang="en">
           <li>Under <b>Settings → Public sharing</b>, select routes, assign aliases and choose fields. Review provider names, models and prices separately: aliases do not hide selected fields.</li>

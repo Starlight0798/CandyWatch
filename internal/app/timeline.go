@@ -44,6 +44,9 @@ type timelineSample struct {
 	HTTP      int       `json:"http"`
 	TTFTMS    *int64    `json:"ttftMs,omitempty"`
 	Reasoning *int      `json:"reasoning"`
+	Output    *int      `json:"output"`
+	CNY       *float64  `json:"cny,omitempty"`
+	UpperCNY  *float64  `json:"upperCny,omitempty"`
 	Answer    int       `json:"answer"`
 	Text      string    `json:"text"`
 	Overhead  *Overhead `json:"overhead,omitempty"`
@@ -152,7 +155,8 @@ func (s *Store) timeline(ctx context.Context, monitors []Monitor, to int64, quer
 }
 
 const timelineFields = `r.id,r.at,r.round,r.data->>'status',r.data->>'ms',r.data->>'http',
- r.data->>'ttftMs',r.data->>'reasoning',q.question->>'answer',substr(r.data->>'text',1,40),r.data->'overhead'`
+ r.data->>'ttftMs',r.data->>'reasoning',r.data->>'output',r.data->>'cny',r.data->>'upperCny',
+ q.question->>'answer',substr(r.data->>'text',1,40),r.data->'overhead'`
 
 const timelineRecent = `SELECT ` + timelineFields + `
  FROM current_runs r LEFT JOIN rounds q ON q.id=r.round
@@ -200,7 +204,7 @@ func (line *timelineLine) load(ctx context.Context, db *sql.DB, monitor string, 
 		if query.limit == 0 {
 			fields = []any{&slot, &b.Pass, &b.Wrong, &b.Format, &b.Error, &b.Incomplete, &b.Timeout}
 		}
-		fields = append(fields, &sample.ID, &sample.At, &sample.Round, &sample.Status, &sample.MS, &sample.HTTP, &sample.TTFTMS, &sample.Reasoning, &sample.Answer, &sample.Text, &raw)
+		fields = append(fields, &sample.ID, &sample.At, &sample.Round, &sample.Status, &sample.MS, &sample.HTTP, &sample.TTFTMS, &sample.Reasoning, &sample.Output, &sample.CNY, &sample.UpperCNY, &sample.Answer, &sample.Text, &raw)
 		if err := rows.Scan(fields...); err != nil {
 			return err
 		}

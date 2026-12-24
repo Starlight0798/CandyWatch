@@ -203,6 +203,37 @@ func TestTimelineProjectionAndRun(t *testing.T) {
 	}
 }
 
+func TestTimelineDeltaAndCost(t *testing.T) {
+	s, mux := timelineFixture(t, ":memory:")
+	for i, delta := range []int{-1, 0, 5062} {
+		r := insertTimelineRun(t, s, "fast", int64(4000+i), probe.Result{Status: "pass", Output: new(i)})
+		r.Overhead = &Overhead{Delta: delta, Base: 100, Source: "o200k_base"}
+		if i == 1 {
+			r.CNY = new(0.0)
+		} else if i == 2 {
+			r.UpperCNY = new(0.15)
+		}
+		if _, err := s.Exec(`UPDATE runs SET data=? WHERE id=?`, encoded(r), r.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(mode string) timelineLine {
+		return timelineLines(t, timelineGET(t, mux, "/api/timeline?mode="+mode+"&to=4010&monitor=fast", 200))["fast"]
+	}
+	checks := get("100").Samples
+	for i, want := range []int{-1, 0, 5062} {
+		if checks[i].Overhead == nil || checks[i].Overhead.Delta != want || checks[i].Output == nil || *checks[i].Output != i {
+			t.Fatalf("wrong check: %+v", checks[i])
+		}
+	}
+	if checks[0].CNY != nil || checks[1].CNY == nil || *checks[1].CNY != 0 || checks[2].CNY != nil || checks[2].UpperCNY == nil || *checks[2].UpperCNY != 0.15 {
+		t.Fatalf("unknown, zero or bounded cost lost: %+v", checks)
+	}
+	if latest := get("1h").Buckets[23].Latest; !reflect.DeepEqual(latest, &checks[2]) {
+		t.Fatalf("aggregate did not use last check: %+v", latest)
+	}
+}
+
 func TestTimelineInvalidParameters(t *testing.T) {
 	_, mux := timelineFixture(t, ":memory:")
 	for _, q := range []string{

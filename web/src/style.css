@@ -633,9 +633,9 @@ article .line > div:first-child {
   display: grid;
   align-items: center;
   grid-template-columns:
-    minmax(0, 1.3fr) minmax(127px, 0.66fr) minmax(182px, 1.5fr)
-    minmax(85px, 0.46fr) 140px;
-  gap: clamp(12px, 2cqw, 32px);
+    minmax(0, 1fr) minmax(127px, 0.58fr) minmax(182px, 2fr)
+    minmax(85px, 0.4fr) 140px;
+  gap: clamp(12px, 1.3cqw, 20px);
   font-size: 13px;
 }
 .route-head {
@@ -1284,6 +1284,24 @@ pre {
   }
   .foot button {
     padding-inline: 7px;
+  }
+}
+@container (min-width:1280px) {
+  .monitors:not(.focused) .route-grid {
+    grid-template-columns: minmax(0, 1fr) 132px minmax(0, 2.6fr) 90px 140px;
+  }
+}
+@container (740px < width < 920px) {
+  .monitors:not(.focused) .route-grid {
+    grid-template-columns: 1fr 132px 90px 140px;
+    gap: 10px 20px;
+  }
+  .route-head span:nth-child(3) {
+    display: none;
+  }
+  .route-grid :is(.pulse-line, .pulse-load) {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
 }
 @container (max-width:740px) {

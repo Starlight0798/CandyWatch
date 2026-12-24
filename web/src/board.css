@@ -36,17 +36,16 @@
 .bd-refresh [aria-checked="true"] i { background: var(--solid); justify-content: flex-end; }
 .bd-panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
 .bd-heading { padding: 12px var(--pad); flex-wrap: wrap; gap: 8px; }
-.bd-list select { height: 31px; padding: 3px 7px; font-size: 12px; text-overflow: ellipsis; }
+.bd-filters select { max-width: 220px; height: 31px; padding: 3px 7px; font-size: 12px; text-overflow: ellipsis; }
 .bd-filters { min-width: 0; }
-.bd-filters select { max-width: 220px; }
 .bd-tools { padding: 0 var(--pad) 12px; gap: 8px 20px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .bd-ranges { gap: 2px; }
 .bd-ranges span { margin-right: 6px; }
 .bd-ranges button { background: none; border: none; font-size: 12px; padding: 6px 10px; white-space: nowrap; }
 .bd-ranges button:hover { color: var(--text); background: var(--hover); }
 .bd-ranges [aria-pressed="true"] { color: var(--accent); background: var(--tint); font-weight: 600; }
-.bd-controls { flex-wrap: wrap; color: var(--text); }
-.bd-controls > span { color: var(--muted); }
+.bd-controls { min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0; flex-wrap: wrap; color: var(--text); }
+.bd-legend { width: 100%; min-width: 0; }
 .bd-tools .pulse-legend { gap: 4px 12px; }
 
 /* Keep the timeline in the flexible column, even when all metrics are public. */
@@ -165,9 +164,8 @@ body:has(.bd-drawer[open]) { overflow: hidden; }
   .bd-tools { gap: 6px; }
   .bd-ranges, .bd-controls { width: 100%; }
   .bd-ranges button { padding-inline: 4px; flex: 1; }
-  .bd-controls { gap: 4px; }
-  .bd-controls select { flex: 1 1 auto; }
-  .bd-controls > span { display: none; }
+  .bd-controls { gap: 6px; }
+  .bd-controls .pulse-choices select { text-overflow: ellipsis; }
   .bd-tools .pulse-legend { font-size: 11px; gap: 3px 9px; }
   .bd-extra { padding-left: 0; gap: 4px 10px; }
 }

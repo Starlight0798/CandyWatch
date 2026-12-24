@@ -23,9 +23,9 @@ const costs = {
 };
 const contextOptions = {
   contextHeatmap: {
-    label: t("上下文热力图", "Context heatmap"),
-    requires: ["timeline", "tokens"],
-    hint: t("逐次公开输入与基线的 Token 差值。需开启时间轴和 Token 用量。", "Shares each input token difference from baseline. Requires timeline and token usage."),
+    label: t("逐次输入差值（热力图）", "Per-check input deltas (heatmap)"),
+    requires: ["timeline"],
+    hint: t("仅需开启时间轴。公开每次检测的输入 Token 数与估算基线之差，不公开基线。", "Requires only the timeline. Shares each check’s input token count minus the estimated baseline, not the baseline itself."),
   },
   contextPatterns: {
     label: t("上下文模式分布", "Context pattern distribution"),
@@ -166,7 +166,7 @@ function RouteDisplay({ draft, change }: {
           ? { timeline: true } : { timeline: false, details: false })} />
         <span>
           <strong>{t("显示线路时间轴", "Show route timelines")}</strong>
-          <small>{t("公开每次检测的时间、结果和耗时。关闭时也会关闭详情和上下文热力图。", "Share each check’s time, result and latency. Turning this off also disables details and the context heatmap.")}</small>
+          <small>{t("公开每次检测的时间、结果和耗时。关闭时也会关闭详情和逐次输入差值。", "Share each check’s time, result and latency. Turning this off also disables details and per-check input deltas.")}</small>
         </span>
       </label>
       <label className="bs-check bs-note">
@@ -431,7 +431,16 @@ function BoardForm({ initial, config, reload }: {
                   <label className="bs-check bs-note" key={key}>
                     <input type="checkbox" checked={draft[key]} disabled={!requires.every((flag) => draft[flag])}
                       onChange={(e) => change({ [key]: e.target.checked })} />
-                    <span><strong>{label}</strong><small>{hint}</small></span>
+                    <span>
+                      <strong>{label}</strong>
+                      <small>{hint}</small>
+                      {key === "contextHeatmap" && (
+                        <small className="bs-warning">{t(
+                          "即使不公开 Token 用量，访客也可能通过差值推测输入 Token 数。",
+                          "Even with token usage hidden, visitors may infer input token counts from the deltas.",
+                        )}</small>
+                      )}
+                    </span>
                   </label>
                 );
               })}

@@ -29,10 +29,16 @@ func TestBoardLegacySettings(t *testing.T) {
 	s, _ := timelineFixture(t, ":memory:")
 	a := &App{store: s, cfg: Config{Monitors: []Monitor{{ID: "a"}, {ID: "b"}, {ID: "private"}}}}
 	for _, tc := range []struct {
-		flag         string
-		wantTimeline bool
-	}{{`"timeline":false,`, false}, {`"timeline":true,`, true}, {"", false}} {
-		legacy := `{` + tc.flag + `"enabled":true,"mode":"password","Digest":[1],"title":"Legacy","days":7,
+		flags                     string
+		timeline, tokens, heatmap bool
+	}{
+		{`"timeline":false,`, false, false, false},
+		{`"timeline":true,`, true, false, false},
+		{`"timeline":true,"tokens":true,`, true, true, false},
+		{`"timeline":true,"tokens":true,"contextHeatmap":true,`, true, true, true},
+		{"", false, false, false},
+	} {
+		legacy := `{` + tc.flags + `"enabled":true,"mode":"password","Digest":[1],"title":"Legacy","days":7,
 			"order":["ranking","summary","method","events","routes"],"minSamples":10,
 			"ranking":true,"summary":true,"method":true,"events":true,"filters":false,
 			"price":true,"multiplier":true,"contextCost":true,"endToEnd":true,
@@ -46,14 +52,112 @@ func TestBoardLegacySettings(t *testing.T) {
 		}
 		b := a.board.settings
 		want := BoardOptions{
-			Enabled: true, Mode: "password", Title: "Legacy", Days: 7, Timeline: tc.wantTimeline,
+			Enabled: true, Mode: "password", Title: "Legacy", Days: 7, Timeline: tc.timeline,
+			Tokens: tc.tokens, ContextHeatmap: tc.heatmap,
 			Price: true, Multiplier: true, ContextCost: true, EndToEnd: true,
 			Routes: []BoardRoute{{ID: "b", Alias: "B"}, {ID: "a", Alias: "A"}},
 		}
 		if got := b.orderedOptions(); !reflect.DeepEqual(got, want) || b.Digest != [32]byte{1} {
-			t.Fatalf("legacy sharing settings changed for %q: %+v", tc.flag, got)
+			t.Fatalf("legacy sharing settings changed for %q: %+v", tc.flags, got)
 		}
 		checkBoardFields(t, encoded(b))
+	}
+}
+
+func TestBoardContextSharing(t *testing.T) {
+	s, _ := timelineFixture(t, ":memory:")
+	a := &App{store: s, cfg: Config{
+		Providers:   []Provider{{ID: "private-provider"}},
+		Connections: []Connection{{ID: "private-group", Provider: "private-provider", Protocol: "responses"}},
+		Monitors:    []Monitor{{ID: "private-monitor", Connection: "private-group", Model: "private-model"}},
+	}}
+	r := insertTimelineRun(t, s, "private-monitor", time.Now().Unix()-60, probe.Result{
+		Status: "pass", Input: new(123), Output: new(8), Text: "private answer", Error: "private error",
+	})
+	r.GroupID, r.Protocol, r.Model = "private-group", "responses", "private-model"
+	r.Baseline = new(145.0)
+	r.Overhead = &Overhead{Base: 130, Source: "private source", Delta: -7, ExtraCNY: new(0.01)}
+	if _, err := s.Exec(`UPDATE runs SET data=? WHERE id=?`, encoded(r), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.loadBoard(); err != nil {
+		t.Fatal(err)
+	}
+	if a.board.settings.ContextHeatmap {
+		t.Fatal("new board shares deltas by default")
+	}
+	public := a.publicBoard(http.NotFoundHandler())
+	for _, tc := range []struct {
+		name string
+		opt  BoardOptions
+		code int
+	}{
+		{"both", BoardOptions{Timeline: true, Tokens: true, ContextHeatmap: true}, 200},
+		{"delta only", BoardOptions{Timeline: true, ContextHeatmap: true}, 200},
+		{"no timeline", BoardOptions{Tokens: true, ContextHeatmap: true}, 400},
+		{"patterns without usage", BoardOptions{Timeline: true, ContextHeatmap: true, ContextPatterns: true}, 400},
+		{"cost without price", BoardOptions{ContextCost: true, Multiplier: true}, 400},
+		{"cost without multiplier", BoardOptions{ContextCost: true, Price: true}, 400},
+		{"patterns without delta", BoardOptions{Timeline: true, Tokens: true, ContextPatterns: true}, 200},
+		{"neither", BoardOptions{Timeline: true}, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opt := tc.opt
+			opt.Enabled, opt.Mode, opt.Title, opt.Days = true, "open", "Board", 1
+			opt.Routes = []BoardRoute{{ID: r.Monitor}}
+			body := encoded(struct {
+				BoardOptions
+				Revision string `json:"revision"`
+			}{opt, a.board.revision})
+			w := httptest.NewRecorder()
+			a.boardSettings(w, httptest.NewRequest("PUT", boardBase+"/settings", strings.NewReader(body)))
+			if w.Code != tc.code {
+				t.Fatalf("settings: %d %s", w.Code, w.Body)
+			}
+			if tc.code != 200 {
+				return
+			}
+			if err := a.loadBoard(); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(a.board.settings.BoardOptions, opt) {
+				t.Fatalf("sharing changed on reload: %+v", a.board.settings.BoardOptions)
+			}
+			req := httptest.NewRequest("GET", boardBase+"/data?hours=1&timeline=24&revision="+a.board.revision, nil)
+			req.Header.Set("X-CandyWatch", "1")
+			w = httptest.NewRecorder()
+			public.ServeHTTP(w, req)
+			var data struct {
+				ContextHeatmap bool `json:"contextHeatmap"`
+				Routes         []struct {
+					Points, TimelinePoints []map[string]any
+					ContextPatterns        *boardPatterns
+				}
+			}
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &data) != nil || len(data.Routes) != 1 {
+				t.Fatalf("data: %d %s", w.Code, w.Body)
+			}
+			for _, forbidden := range []string{"private", `"id"`, `"baseline"`, `"base"`, `"source"`, `"overhead"`, `"contextCost"`, `"extraCny"`} {
+				if strings.Contains(w.Body.String(), forbidden) {
+					t.Fatalf("unexpected %s in %s", forbidden, w.Body)
+				}
+			}
+			line := data.Routes[0]
+			if data.ContextHeatmap != opt.ContextHeatmap || (line.ContextPatterns != nil) != opt.ContextPatterns {
+				t.Fatalf("wrong context permissions: %s", w.Body)
+			}
+			point := map[string]any{"at": float64(r.At), "slot": 1.0, "status": "ok", "ms": float64(r.MS)}
+			if opt.ContextHeatmap {
+				point["contextDelta"] = -7.0
+			}
+			if opt.Tokens {
+				point["input"], point["output"] = 123.0, 8.0
+			}
+			want := []map[string]any{point}
+			if !reflect.DeepEqual(line.Points, want) || !reflect.DeepEqual(line.TimelinePoints, want) {
+				t.Fatalf("expected only %v in both windows: %s", point, w.Body)
+			}
+		})
 	}
 }
 

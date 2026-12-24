@@ -31,7 +31,7 @@ Candies can be distinguished by shape during the draw, but their flavors are rev
 
 ## Comparing routes by round
 
-In the simulated data below, both `orion-pro` routes return responses. At the right edge of the timelines, Direct answers correctly while Relay gives several consecutive wrong answers. Select a block to inspect the puzzle, expected answer and reply.
+Compare the `Aurora-4` routes in the simulated data below. On Nova, several wrong answers coincide with a change in context delta. Hover to see both values for a single check or select a cell for details.
 
 [![Public board with a check timeline, accuracy and availability for each shared route](site/assets/board-en.webp)](site/assets/board-en.webp)
 
@@ -100,7 +100,7 @@ Review the request count and estimated cost before starting. **Diagnostics incur
 
 ### Input tokens and context overhead
 
-**Context overhead** is reported input tokens minus an estimated baseline. Check the delta on admin cards, in check details and channel diagnostics, or switch the timeline to a blue heatmap. In **Context analysis**, select 1h, 24h, 7d or 30d and filter by provider, model or protocol to see trends, patterns, same-round comparisons and cost impact.
+**Context overhead** is reported input tokens minus an estimated baseline. The admin timeline aligns check results and context deltas by default. View either track on its own, or inspect deltas in check details and channel diagnostics. In **Context analysis**, select 1h, 24h, 7d or 30d and filter by provider, model or protocol to see trends, patterns, same-round comparisons and cost impact.
 
 - For OpenAI Chat and Responses, CandyWatch counts puzzle tokens locally with `o200k_base` (GPT-4o, GPT-4.1, GPT-5, GPT-6, o1, o3, o4) or `cl100k_base` (GPT-3.5, GPT-4), plus an estimated 7 framing tokens.
 - For unsupported models, use the lowest reported input for the same model and protocol in the same round (at least two samples, including this check). With no peer, use the median of the monitor’s last 20 matching checks (at least five), matching on group, model, protocol, transport and reasoning effort. Missing input or baseline means the delta is unknown.
@@ -112,7 +112,7 @@ At startup, CandyWatch recomputes history locally from retained Candy V2 puzzles
 
 The public page lists only shared routes, with one timeline per row. Hover for a summary or select a cell for details. Filter by model or provider. Route metrics and timelines have independent ranges within the sharing limit.
 
-- Each route defaults to its last 24 checks, with 24 / 48 / 100 available. Time aggregation offers 1h / 6h / 24h / 7d / 30d within the sharing limit, with 24 aligned intervals by default. Switch to 48 or 100 intervals for finer detail. Real gaps stay gray.
+- Each route starts with its last 100 checks. Your browser remembers your selection of 24 / 48 / 100. Sharing context deltas enables both tracks without requiring token usage disclosure, though visitors may infer input counts from deltas. Time aggregation offers 1h / 6h / 24h / 7d / 30d within the sharing limit, with 24 aligned intervals by default. Switch to 48 or 100 intervals for finer detail. Real gaps stay gray.
 - Status colors match the admin console. Green means correct, red incorrect, orange format error or incomplete response, purple request failure and yellow timeout. Details and counts preserve timeout, incomplete response and other statuses separately.
 - In the admin console, drag a monitor handle with a mouse or touch, or focus it and use the arrow keys or Home / End. Manual order is saved on the server, and the public board follows it for shared routes only. Temporary issue, name or latency sorts leave the saved order unchanged.
 - Reordering is saved independently of monitor settings and keeps diagnostics and check schedules running. New routes are appended and removed routes leave the saved order.

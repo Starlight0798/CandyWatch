@@ -24,21 +24,29 @@ import {
 } from "lucide-react";
 import { changeLanguage, english, t } from "./i18n";
 import {
-  bucketLabels,
-  bucketTitle,
   type BucketCount,
   counts,
   periods,
   type Mode,
-  legend,
   labels as timelineLabels,
   deltaLabel,
   deltaLegend,
-  deltaTone,
   statusTone,
   aggregate,
   type StatusCounts,
 } from "./timelineShared";
+import {
+  type View,
+  readMode,
+  readBuckets,
+  readView,
+  savePreference,
+  PulseControls,
+  PulseLegend,
+  PulseFill,
+  PulseSummary,
+  deltaComparison,
+} from "./PulseTools";
 import "./timelineShared.css";
 import candyMark from "./candy.svg";
 import "./style.css";
@@ -103,12 +111,14 @@ type Data = {
   routes: Route[];
 };
 type Detail = { question: string; expected: string; answer: string };
-type View =
+type PageView =
   | { state: "loading" | "disabled" | "error" }
   | { state: "login"; rejected: boolean }
   | { state: "ready"; config: Config; data: Data };
 type TimelineSettings = { mode: Mode; buckets: BucketCount };
-const initialTimeline: TimelineSettings = { mode: "24", buckets: "24" };
+function initialTimeline(): TimelineSettings {
+  return { mode: readMode("board"), buckets: readBuckets("board") };
+}
 type Selection = { index: number; at: number; slot: number };
 const checkKey = (p: Point) => `${p.at}:${p.slot}`;
 
@@ -193,7 +203,7 @@ async function request(
   return res;
 }
 
-function failure(error: unknown, rejected = false): View {
+function failure(error: unknown, rejected = false): PageView {
   if (error instanceof Response) {
     if (error.status === 401) return { state: "login", rejected };
     if (error.status === 404) return { state: "disabled" };
@@ -208,11 +218,11 @@ export default function Board({ preview }: { preview: boolean }) {
 
 function PublicPage({ base, preview }: { base: string; preview: boolean }) {
   const [dark, setDark] = useState(localStorage.theme === "dark");
-  const [view, setView] = useState<View>({ state: "loading" });
+  const [view, setView] = useState<PageView>({ state: "loading" });
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState(true);
-  const requestedTimeline = useRef(initialTimeline);
   const [settings, setSettings] = useState(initialTimeline);
+  const requestedTimeline = useRef(settings);
   const active = useRef<AbortController | null>(null);
   const hours = view.state === "ready" ? view.data.hours : day;
   const themeLabel = dark
@@ -250,7 +260,7 @@ function PublicPage({ base, preview }: { base: string; preview: boolean }) {
             const allowedMode: Mode =
               mode in periods &&
               periodHours[mode as keyof typeof periods] > config.days * day
-                ? "24"
+                ? "100"
                 : mode;
             const query = new URLSearchParams({
               hours: String(selected),
@@ -264,8 +274,7 @@ function PublicPage({ base, preview }: { base: string; preview: boolean }) {
               await request(`${base}/data?${query}`, signal)
             ).json();
             if (!signal.aborted) {
-              requestedTimeline.current = { mode: allowedMode, buckets };
-              setSettings(requestedTimeline.current);
+              setSettings({ mode: allowedMode, buckets });
               setView({ state: "ready", config, data });
             }
             return;
@@ -563,9 +572,10 @@ function Dashboard({
   const [model, setModel] = useState("");
   const [provider, setProvider] = useState("");
   const [selection, select] = useState<Selection | null>(null);
-  const [showContext, setShowContext] = useState(false);
+  const [preferredView, setPreferredView] = useState(() => readView("board"));
   const { mode, buckets } = settings;
-  const context = !!data.contextHeatmap && showContext;
+  const allowContext = !!data.contextHeatmap;
+  const view = allowContext ? preferredView : "status";
   const rows = useMemo(
     () => timelineRows(data, config.timeline ? settings : null),
     [data, config.timeline, settings],
@@ -673,83 +683,37 @@ function Dashboard({
               ))}
           </div>
           {config.timeline && (
-            <div className="bd-controls">
-              <span>{t("时间轴", "Timeline")}</span>
-              <select
-                data-testid="board-timeline-mode"
-                aria-label={t("近期检测显示范围", "Range for recent checks")}
-                value={mode}
+            <>
+              <fieldset
+                className="bd-controls pulse-controls"
                 disabled={busy}
-                onChange={(e) =>
-                  setSettings({ mode: e.target.value as Mode, buckets })
-                }
+                aria-label={labels.timeline}
               >
-                <optgroup label={t("按检测次数", "By check count")}>
-                  {Object.entries(counts).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label={t("按时间聚合", "By time")}>
-                  {Object.entries(periods)
-                    .filter(
-                      ([key]) =>
-                        periodHours[key as keyof typeof periods] <=
-                        config.days * day,
-                    )
-                    .map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                </optgroup>
-              </select>
-              {mode in periods && (
-                <select
-                  aria-label={bucketTitle}
-                  value={buckets}
-                  disabled={busy}
-                  onChange={(e) =>
-                    setSettings({
-                      mode,
-                      buckets: e.target.value as BucketCount,
-                    })
-                  }
-                >
-                  {Object.entries(bucketLabels).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {data.contextHeatmap && (
-                <select
-                  data-testid="board-timeline-metric"
-                  aria-label={t("时间轴指标", "Timeline metric")}
-                  value={context ? "context" : "status"}
-                  onChange={(e) => setShowContext(e.target.value === "context")}
-                >
-                  <option value="status">
-                    {t("检测结果", "Check result")}
-                  </option>
-                  <option value="context">{deltaLabel}</option>
-                </select>
-              )}
-            </div>
-          )}
-          {config.timeline && (
-            <div className="pulse-legend" data-testid="board-timeline-legend">
-              {Object.entries(context ? deltaLegend : legend).map(
-                ([tone, label]) => (
-                  <span key={tone}>
-                    <i data-tone={tone} />
-                    {label}
-                  </span>
-                ),
-              )}
-            </div>
+                <PulseControls
+                  mode={mode}
+                  buckets={buckets}
+                  view={view}
+                  allowContext={allowContext}
+                  maxDays={config.days}
+                  onMode={(next) => {
+                    if (next === mode) return;
+                    savePreference("board", "mode", next);
+                    setSettings({ mode: next, buckets });
+                  }}
+                  onBuckets={(next) => {
+                    savePreference("board", "buckets", next);
+                    setSettings({ mode, buckets: next });
+                  }}
+                  onView={(next) => {
+                    savePreference("board", "view", next);
+                    setPreferredView(next);
+                  }}
+                />
+              </fieldset>
+              <div className="bd-legend" data-testid="board-timeline-legend">
+                <PulseLegend view={view} grouped={mode in periods} />
+              </div>
+            </>
           )}
         </div>
         <div className="bd-grid bd-columns" aria-hidden="true">
@@ -779,7 +743,8 @@ function Dashboard({
             config={config}
             updated={data.updated}
             mode={mode}
-            context={context}
+            view={view}
+            allowContext={allowContext}
             select={select}
           />
         ))}
@@ -787,6 +752,7 @@ function Dashboard({
       {config.timeline && selection && rows[selection.index] && (
         <Drawer
           bins={rows[selection.index].bins}
+          grouped={mode in periods}
           base={base}
           data={data}
           config={config}
@@ -803,7 +769,8 @@ type TimelineProps = {
   row: Row;
   updated: number;
   mode: Mode;
-  context: boolean;
+  view: View;
+  allowContext: boolean;
   select: (selection: Selection) => void;
 };
 
@@ -960,7 +927,22 @@ function breakdown(totals: StatusCounts) {
     .join(" · ");
 }
 
-function Timeline({ row, updated, mode, select, context }: TimelineProps) {
+function compareBin(bins: Point[][], i: number) {
+  return deltaComparison(
+    bins[i]?.[0]?.contextDelta,
+    bins[i - 1]?.[0]?.contextDelta,
+  );
+}
+
+function Timeline({
+  row,
+  updated,
+  mode,
+  select,
+  view,
+  allowContext,
+}: TimelineProps) {
+  const [cursor, setCursor] = useState<number | null>(null);
   const [active, setActive] = useState<{
     index: number;
     anchor: HTMLButtonElement;
@@ -969,6 +951,7 @@ function Timeline({ row, updated, mode, select, context }: TimelineProps) {
   const totalsByBin = useMemo(() => bins.map(statusCounts), [bins]);
   const duration = durationSeconds(mode);
   const last = bins.map((bin) => bin.length > 0).lastIndexOf(true);
+  const tabStop = cursor !== null && bins[cursor]?.length ? cursor : last;
   const n = bins.reduce((sum, bin) => sum + bin.length, 0);
   const start = duration
     ? updated - duration
@@ -985,7 +968,7 @@ function Timeline({ row, updated, mode, select, context }: TimelineProps) {
     ? t(`${number(n)} 次`, n === 1 ? "1 check" : `${number(n)} checks`)
     : `${n}/${mode}`;
   return (
-    <div className="pulse-line" data-mode={bins.length}>
+    <div className="pulse-line" data-mode={bins.length} data-view={view}>
       <div
         className="pulse-cells pulse-track"
         data-testid="board-timeline"
@@ -1012,20 +995,14 @@ function Timeline({ row, updated, mode, select, context }: TimelineProps) {
           const point = bin.at(-1);
           if (!point)
             return (
-              <i
-                key={i}
-                className="pulse-fill"
-                data-tone="empty"
-                data-testid="board-timeline-gap"
-              />
+              <span key={i} aria-hidden="true" data-testid="board-timeline-gap">
+                <PulseFill view={view} tone="empty" />
+              </span>
             );
           const totals = totalsByBin[i];
           const result = aggregate(totals);
-          const tone = context
-            ? deltaTone(point.contextDelta)
-            : duration
-              ? result.tone
-              : statusTone(point.status);
+          const tone = duration ? result.tone : statusTone(point.status);
+          const value = allowContext ? point.contextDelta : undefined;
           const from = updated - duration + (i * duration) / bins.length;
           const interval = duration
             ? `${stamp(from)} – ${stamp(from + duration / bins.length)}`
@@ -1041,29 +1018,39 @@ function Timeline({ row, updated, mode, select, context }: TimelineProps) {
           ]
             .filter(Boolean)
             .join(" · ");
-          const delta = context
-            ? `${deltaLabel} ${point.contextDelta === undefined ? deltaLegend.missing : signed(point.contextDelta)}`
+          const delta = allowContext
+            ? `${deltaLabel} ${value === undefined ? deltaLegend.missing : signed(value)}`
             : "";
-          const info = [interval, distribution, time, check, tokens, delta]
+          const comparison =
+            allowContext && !duration ? compareBin(bins, i) : "";
+          const info = [
+            interval,
+            distribution,
+            time,
+            check,
+            tokens,
+            delta,
+            comparison,
+          ]
             .filter(Boolean)
             .join(" · ");
           return (
             <button
               key={i}
-              data-tone={tone}
               data-active={active?.index === i}
               data-testid="board-timeline-cell"
               data-at={point.at}
               data-slot={point.slot}
               aria-label={info}
               aria-haspopup="dialog"
-              tabIndex={i === last ? 0 : -1}
+              tabIndex={i === tabStop ? 0 : -1}
               onPointerEnter={(e) => {
                 if (e.pointerType === "mouse")
                   setActive({ index: i, anchor: e.currentTarget });
               }}
               onPointerLeave={() => setActive(null)}
               onFocus={(e) => {
+                setCursor(i);
                 if (e.currentTarget.matches(":focus-visible"))
                   setActive({ index: i, anchor: e.currentTarget });
               }}
@@ -1073,9 +1060,11 @@ function Timeline({ row, updated, mode, select, context }: TimelineProps) {
                 select({ index, at: point.at, slot: point.slot });
               }}
             >
-              <i
-                className="pulse-fill"
-                style={{ opacity: context ? undefined : result.strength }}
+              <PulseFill
+                view={view}
+                tone={tone}
+                strength={result.strength}
+                delta={value}
               />
               {active?.index === i && (
                 <CheckTip anchor={active.anchor}>
@@ -1088,6 +1077,7 @@ function Timeline({ row, updated, mode, select, context }: TimelineProps) {
                   </header>
                   {tokens && <small>{tokens}</small>}
                   {delta && <b>{delta}</b>}
+                  {comparison && <small>{comparison}</small>}
                 </CheckTip>
               )}
             </button>
@@ -1099,6 +1089,15 @@ function Timeline({ row, updated, mode, select, context }: TimelineProps) {
         <b>{caption}</b>
         <span>{end === undefined ? "—" : axis.format(end * 1000)}</span>
       </div>
+      {!duration && (
+        <PulseSummary
+          samples={bins.flat().map((p) => ({
+            pass: p.status === "ok",
+            delta: allowContext ? p.contextDelta : undefined,
+          }))}
+          view={view}
+        />
+      )}
     </div>
   );
 }
@@ -1181,6 +1180,7 @@ type DrawerProps = Pick<
   "data" | "config" | "base" | "detailError"
 > & {
   bins: Point[][];
+  grouped: boolean;
   selection: Selection;
   select: (selection: Selection | null) => void;
 };
@@ -1188,6 +1188,7 @@ type DrawerProps = Pick<
 function Drawer({
   base,
   bins,
+  grouped,
   config,
   data,
   selection,
@@ -1201,7 +1202,12 @@ function Drawer({
   const sameCheck = (p: Point) => p.at === at && p.slot === slot;
   const position = points.findIndex(sameCheck);
   const point = points[position];
-  const interval = bins.find((bin) => bin.some(sameCheck));
+  const binIndex = bins.findIndex((bin) => bin.some(sameCheck));
+  const interval = bins[binIndex];
+  const comparison =
+    data.contextHeatmap && !grouped && binIndex > 0
+      ? compareBin(bins, binIndex)
+      : "";
   const intervalPoints = interval === undefined && point ? [point] : interval;
   const comparisons = data.routes.flatMap((other, i) => {
     const match =
@@ -1308,6 +1314,7 @@ function Drawer({
                       ? "—"
                       : signed(point.contextDelta)}
                   </b>
+                  {comparison && <small>{comparison}</small>}
                 </span>
               )}
             </div>
