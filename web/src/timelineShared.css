@@ -1,9 +1,56 @@
 .pulse-key {
-  display: grid;
+  display: flex;
+  align-items: center;
   flex: 1 0 100%;
+  flex-wrap: wrap;
+  position: relative;
   min-width: 0;
-  gap: 5px;
+  gap: 4px 14px;
+  color: var(--muted);
   font-size: 11.5px;
+}
+.pulse-brief {
+  min-width: 0;
+}
+.pulse-legend .pulse-swatches {
+  gap: 1px;
+}
+.pulse-legend .pulse-swatches i {
+  width: 6px;
+  border-radius: 1px;
+}
+.pulse-help > button {
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+  padding: 4px;
+  color: var(--accent);
+  gap: 4px;
+}
+.pulse-legend-panel {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  z-index: 5;
+  width: min(100%, 620px);
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--control);
+  box-shadow: 0 6px 24px #10193621;
+  border-radius: 10px;
+  display: grid;
+  gap: 12px;
+}
+.pulse-legend-panel b {
+  width: 100%;
+}
+@media (max-width: 759px) {
+  .pulse-choices.pulse-layout {
+    display: none;
+  }
+  .pulse-help > button {
+    min-height: 32px;
+  }
 }
 .pulse-legend b {
   font-weight: 550;
@@ -62,8 +109,13 @@ button.pulse-summary[data-explain] {
   line-height: 1.45;
   color: var(--muted);
   gap: 2px 12px;
-  margin-top: 3px;
+  margin: 0;
+  min-width: 0;
   font-variant-numeric: tabular-nums;
+}
+.pulse-summary .pulse-streak {
+  color: var(--bad);
+  font-weight: 550;
 }
 .pulse-summary span {
   white-space: nowrap;

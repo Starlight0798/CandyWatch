@@ -120,7 +120,12 @@ docker run -d --name candywatch --restart unless-stopped \
   -v candywatch-data:/data ghcr.io/starlight0798/candywatch:v1.1.0 \
   -db /data/candywatch.db -listen 127.0.0.1:8080 \
   -public-listen 127.0.0.1:8082</code></pre>
-        <p data-zh="公开看板只展示已分享的线路，时间轴默认显示最近 100 次检测。开启「逐次输入差值」后，上层是检测结果，下层是同一次检测的上下文差值。即使不公开 Token 用量，访客也可能据此推测输入量。">The board lists only shared routes and shows the last 100 checks by default. Enable per-check input deltas to align each result with its context delta underneath. Visitors may infer input counts from deltas even when token usage is hidden.</p>
+        <p data-zh="公开看板只展示已分享的线路，时间轴默认显示每条线路最近 100 次检测。未开启「逐次输入差值」时只显示检测结果。开启后，即使不公开 Token 用量，访客也可能根据差值推测输入量。">The board lists only shared routes and shows the last 100 checks per route by default. The timeline shows only results unless you enable per-check input deltas. Visitors may infer input counts from deltas even when token usage is hidden.</p>
+        <h3 data-zh="查看分区时间轴">Reading the timeline</h3>
+        <p data-zh="公开差值后，默认选中「全部」，智商检测在上，上下文差值在下。可单独查看任一分区，宽屏还可切换为左右分区。查看 100 次时，左右各显示同一批 100 次检测，每区 2 行、每行 50 格。浏览器记住布局偏好，手机始终上下排列。">When deltas are shared, the default All view stacks Checks above Context delta. You can show either panel alone or place them side by side on wide screens. For the last 100 checks, each side shows the same 100 checks in two rows of 50. Your browser remembers the layout, but phones always stack the panels.</p>
+        <p data-zh="悬停色块，两个分区同步高亮同一次检测或同一时段。点按任一分区的对应色块可查看同一份详情。展开图例可查看检测结果和差值色阶。">Hover over a cell to highlight the same check or interval in both panels. Select either matching cell to open the same details. Expand the legend to see the result colors and delta scale.</p>
+        <p data-zh="按次数查看时，各分区只汇总当前窗口内的检测。「连续答错」从最后一次检测往前数，遇到非答错结果或窗口起点即停止。差值分区显示最新差值；最后两次检测都有差值时，还显示最新差值较上次的变化量。">By count, each panel summarizes only the visible checks. The wrong-answer streak counts backward from the last check and stops at the first other result or the start of the window. The delta panel shows the latest delta and, if both of the last two checks have deltas, the change from the previous one.</p>
+        <p data-zh="按时间聚合时，各线路按相同时段对齐。每格汇总该时段的检测结果，差值和详情取该时段最后一次检测。">By time, all routes use the same intervals. Each cell summarizes results for its interval. The delta and details come from the last check in that interval.</p>
         <h3 data-zh="预览与发布">Preview and publish</h3>
         <ol lang="en">
           <li>Under <b>Settings → Public sharing</b>, select routes, assign aliases and choose fields. Review provider names, models and prices separately: aliases do not hide selected fields.</li>

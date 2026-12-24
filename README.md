@@ -12,11 +12,11 @@
 
 **CandyWatch** 是自托管的 LLM API 监控工具。每轮给各条待测线路发同一道随机糖果题，在本地判分，帮你比较同一模型在不同供应商的答题表现、延迟和费用。
 
-[![公开看板：最近 100 次检测，答题结果与上下文差值上下对齐](site/assets/board-zh.webp)](site/assets/board-zh.webp)
+[![公开看板：最近 100 次检测的答题结果与上下文差值分区展示](site/assets/board-zh.webp)](site/assets/board-zh.webp)
 
-<p align="center"><em>模拟数据 · 看「Nova · 标准」最右侧：上层连续答错，下层上下文差值同时增大。</em></p>
+<p align="center"><em>模拟数据 · 时间轴默认上下分区，宽屏可切换为<a href="site/assets/board-side-zh.webp">左右分区</a>，手机始终上下显示。</em></p>
 
-- **看最近 100 次**：每列对应一次检测。悬停对照答题结果与[上下文差值](docs/GUIDE.zh-CN.md#上下文开销)，点击查看详情。
+- **看最近 100 次**：悬停色块，同步高亮同一次检测的答题结果与[上下文差值](docs/GUIDE.zh-CN.md#上下文开销)。点击任一分区的色块查看同一份详情。
 - **排查线路**：用[渠道诊断](docs/GUIDE.zh-CN.md#渠道诊断)对比协议、流式开关和推理强度。诊断会额外调用模型，单独计费。
 - **接收提醒**：通过钉钉、Telegram、Bark 或 Webhook 接收异常和恢复通知。
 
@@ -55,7 +55,7 @@ sh init.sh && docker compose up -d --build
 
 用 `-public-listen` 单独开启看板端口，在「公开分享」选择线路和字段，预览后再开放访问。支持公开、密码和私密链接。**新增线路默认不公开。** [配置教程 →](docs/GUIDE.zh-CN.md#公开看板)
 
-<p align="center"><a href="site/assets/editor-zh.webp"><img src="site/assets/editor-zh.webp" width="74%" alt="看板编辑器：选择线路、访问权限和公开字段"></a> <a href="site/assets/board-mobile.webp"><img src="site/assets/board-mobile.webp" width="24%" alt="手机上的双层时间轴"></a></p>
+<p align="center"><a href="site/assets/editor-zh.webp"><img src="site/assets/editor-zh.webp" width="74%" alt="看板编辑器：选择线路、访问权限和公开字段"></a> <a href="site/assets/board-mobile.webp"><img src="site/assets/board-mobile.webp" width="24%" alt="手机上的上下分区时间轴"></a></p>
 
 可单独分享上下文差值，不公开原始 Token 用量。注意：访客仍可能根据差值推测输入量。
 

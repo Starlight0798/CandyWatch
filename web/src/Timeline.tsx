@@ -23,8 +23,10 @@ import {
   PulseControls,
   PulseLegend,
   PulseFill,
-  PulseSummary,
+  PulsePanels,
+  usePulseLayout,
   deltaComparison,
+  pairedBounds,
   readMode,
   readView,
   readBuckets,
@@ -152,6 +154,7 @@ export function useTimeline(
   const mode = monitor ? single : list;
   const [buckets, setBuckets] = useState(() => readBuckets("list"));
   const range = mode in periods ? `${mode}&buckets=${buckets}` : mode;
+  const layout = usePulseLayout("list");
   const [view, setView] = useState(() => readView("list"));
   const [retry, refresh] = useState(0);
   const [result, setResult] = useState<{
@@ -203,6 +206,7 @@ export function useTimeline(
     mode,
     buckets,
     view,
+    ...layout,
     setBuckets(value: BucketCount) {
       setBuckets(value);
       savePreference("list", "buckets", value);
@@ -255,6 +259,8 @@ export function TimelineTools({
           onMode={setMode}
           onBuckets={setBuckets}
           onView={setView}
+          layout={timeline.layout}
+          onLayout={timeline.onLayout}
         />
       </div>
       <PulseLegend view={view} grouped={mode in periods} />
@@ -377,7 +383,7 @@ export function Timeline({
   useEffect(() => {
     setHover(undefined);
     setCursor(undefined);
-  }, [id, mode, timeline.buckets, view]);
+  }, [id, mode, timeline.buckets, view, timeline.layout]);
   if (!line)
     return (
       <div className="pulse-load">
@@ -438,82 +444,100 @@ export function Timeline({
       data-view={view}
       data-mode={countMode ? mode : timeline.buckets}
     >
-      <div
-        className="pulse-cells"
-        role="group"
-        aria-label={t(
-          `近期检测，由旧到新，${caption}，方向键切换，Home 和 End 跳至首尾，回车查看详情`,
-          `Recent checks, oldest to newest, ${caption}. Use arrow keys to navigate, Home or End to jump, Enter for details.`,
-        )}
+      <PulsePanels
+        view={view}
+        layout={timeline.layout}
+        samples={
+          countMode
+            ? samples.map((s) => ({
+                status: s.status,
+                delta: s.overhead?.delta,
+              }))
+            : undefined
+        }
       >
-        {Array.from({ length: padding }, (_, i) => (
-          <span key={`blank${i}`} aria-hidden="true">
-            <PulseFill view={view} tone="empty" />
-          </span>
-        ))}
-        {cells.map((cell, i) => {
-          const { sample, group, tone } = cell;
-          return (
-            <button
-              type="button"
-              key={cellKey(cell, i)}
-              tabIndex={
-                i === (focusIndex < 0 ? cells.length - 1 : focusIndex) ? 0 : -1
-              }
-              aria-label={
-                cell.description +
-                (sample
-                  ? ` · ${group ? t("最后一次", "Last check") + " · " : ""}${deltaLabel}: ${sample.overhead ? signed.format(sample.overhead.delta) : deltaLegend.missing} ${cell.comparison}`
-                  : "") +
-                (sample
-                  ? group
-                    ? t(
-                        "，查看时段最后一次详情",
-                        ". View details of the last check in this interval",
-                      )
-                    : t("，查看详情", ". View check details")
-                  : "")
-              }
-              data-active={active === cell}
-              onPointerEnter={(e) => {
-                if (e.pointerType === "mouse")
-                  peek(e.currentTarget, i, "mouse");
-              }}
-              onPointerLeave={() =>
-                setHover((h) => (h?.source === "mouse" ? undefined : h))
-              }
-              onFocus={(e) => {
-                setCursor(cellKey(cell, i));
-                if (e.currentTarget.matches(":focus-visible"))
-                  peek(e.currentTarget, i, "keyboard");
-              }}
-              onBlur={() =>
-                setHover((h) => (h?.source === "keyboard" ? undefined : h))
-              }
-              onKeyDown={navigate}
-              onClick={(e) => {
-                const touch =
-                  e.detail !== 0 &&
-                  (("pointerType" in e.nativeEvent &&
-                    ["touch", "pen"].includes(
-                      String(e.nativeEvent.pointerType),
-                    )) ||
-                    window.matchMedia("(hover: none)").matches);
-                if (sample && !touch) inspect(sample);
-                else if (active === cell && hover?.source === "pinned") close();
-                else peek(e.currentTarget, i, "pinned");
-              }}
-            >
-              <PulseFill
-                view={view}
-                tone={tone}
-                strength={cell.strength}
-                delta={sample?.overhead?.delta}
-              />
-            </button>
-          );
-        })}
-      </div>
+        {(track) => (
+          <div
+            className="pulse-cells"
+            role="group"
+            aria-label={t(
+              `近期检测，由旧到新，${caption}，方向键切换，Home 和 End 跳至首尾，回车查看详情`,
+              `Recent checks, oldest to newest, ${caption}. Use arrow keys to navigate, Home or End to jump, Enter for details.`,
+            )}
+          >
+            {Array.from({ length: padding }, (_, i) => (
+              <span key={`blank${i}`} aria-hidden="true">
+                <PulseFill view={track} tone="empty" />
+              </span>
+            ))}
+            {cells.map((cell, i) => {
+              const { sample, group, tone } = cell;
+              return (
+                <button
+                  type="button"
+                  key={cellKey(cell, i)}
+                  tabIndex={
+                    i === (focusIndex < 0 ? cells.length - 1 : focusIndex)
+                      ? 0
+                      : -1
+                  }
+                  aria-label={
+                    cell.description +
+                    (sample
+                      ? ` · ${group ? t("最后一次", "Last check") + " · " : ""}${deltaLabel}: ${sample.overhead ? signed.format(sample.overhead.delta) : deltaLegend.missing} ${cell.comparison}`
+                      : "") +
+                    (sample
+                      ? group
+                        ? t(
+                            "，查看时段最后一次详情",
+                            ". View details of the last check in this interval",
+                          )
+                        : t("，查看详情", ". View check details")
+                      : "")
+                  }
+                  data-active={active === cell}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === "mouse")
+                      peek(e.currentTarget, i, "mouse");
+                  }}
+                  onPointerLeave={() =>
+                    setHover((h) => (h?.source === "mouse" ? undefined : h))
+                  }
+                  onFocus={(e) => {
+                    setCursor(cellKey(cell, i));
+                    if (e.currentTarget.matches(":focus-visible"))
+                      peek(e.currentTarget, i, "keyboard");
+                  }}
+                  onBlur={() =>
+                    setHover((h) => (h?.source === "keyboard" ? undefined : h))
+                  }
+                  onKeyDown={navigate}
+                  onClick={(e) => {
+                    const touch =
+                      e.detail !== 0 &&
+                      (("pointerType" in e.nativeEvent &&
+                        ["touch", "pen"].includes(
+                          String(e.nativeEvent.pointerType),
+                        )) ||
+                        window.matchMedia("(hover: none)").matches);
+                    if (sample && !touch) inspect(sample);
+                    else if (active === cell && hover?.source === "pinned")
+                      close();
+                    else peek(e.currentTarget, i, "pinned");
+                  }}
+                >
+                  <PulseFill
+                    view={track}
+                    tone={tone}
+                    strength={cell.strength}
+                    delta={sample?.overhead?.delta}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </PulsePanels>
       <div
         className="pulse-axis"
         data-tip={
@@ -526,15 +550,6 @@ export function Timeline({
         <b>{caption}</b>
         <span>{axis(end)}</span>
       </div>
-      {countMode && (
-        <PulseSummary
-          view={view}
-          samples={samples.map((s) => ({
-            pass: s.status === "pass",
-            delta: s.overhead?.delta,
-          }))}
-        />
-      )}
       {hover && active && (
         <Preview
           hover={hover}
@@ -562,20 +577,21 @@ function positionPreview(box: HTMLElement, node: HTMLElement, pinned: boolean) {
   box.style.maxHeight = `${height}px`;
 
   const rect = node.getBoundingClientRect();
-  const above = rect.top - gap - top;
-  const below = top + height - rect.bottom - gap;
   const w = box.offsetWidth;
   const h = box.offsetHeight;
+  const bounds = pairedBounds(node, h, top + gap, top + height - gap);
+  const above = bounds.top - gap - top;
+  const below = top + height - bounds.bottom - gap;
   let x = rect.left + (rect.width - w) / 2;
-  let y = rect.top - gap - h;
+  let y = bounds.top - gap - h;
   if (pinned) {
     // Keep the step controls still as adjacent summaries change height.
     if (width < 2 * w) x = left + (width - w) / 2;
     const room = Math.min(height, Math.max(above, below));
     if (room >= 200) box.style.maxHeight = `${room}px`;
-    y = (above >= below ? rect.top - gap : top + height) - box.offsetHeight;
+    y = (above >= below ? bounds.top - gap : top + height) - box.offsetHeight;
   } else if (above < h) {
-    if (below >= h) y = rect.bottom + gap;
+    if (below >= h) y = bounds.bottom + gap;
     else if (Math.max(rect.left - left, left + width - rect.right) >= w + gap) {
       // Short window: keep the highlighted cell visible beside the summary.
       x = rect.left - left >= w + gap ? rect.left - gap - w : rect.right + gap;

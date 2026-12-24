@@ -44,8 +44,12 @@ import {
   PulseControls,
   PulseLegend,
   PulseFill,
-  PulseSummary,
+  PulsePanels,
+  usePulseLayout,
+  type Track,
+  type Layout,
   deltaComparison,
+  pairedBounds,
 } from "./PulseTools";
 import "./timelineShared.css";
 import candyMark from "./candy.svg";
@@ -572,6 +576,7 @@ function Dashboard({
   const [model, setModel] = useState("");
   const [provider, setProvider] = useState("");
   const [selection, select] = useState<Selection | null>(null);
+  const { layout, onLayout } = usePulseLayout("board");
   const [preferredView, setPreferredView] = useState(() => readView("board"));
   const { mode, buckets } = settings;
   const allowContext = !!data.contextHeatmap;
@@ -631,6 +636,7 @@ function Dashboard({
       <section
         className="bd-panel bd-list"
         data-timeline={config.timeline}
+        data-split={config.timeline && view === "both"}
         data-e2e={config.endToEnd}
         aria-label={t("监控线路", "Monitored routes")}
       >
@@ -693,6 +699,8 @@ function Dashboard({
                   mode={mode}
                   buckets={buckets}
                   view={view}
+                  layout={layout}
+                  onLayout={onLayout}
                   allowContext={allowContext}
                   maxDays={config.days}
                   onMode={(next) => {
@@ -743,6 +751,7 @@ function Dashboard({
             config={config}
             updated={data.updated}
             mode={mode}
+            layout={layout}
             view={view}
             allowContext={allowContext}
             select={select}
@@ -770,6 +779,7 @@ type TimelineProps = {
   updated: number;
   mode: Mode;
   view: View;
+  layout: Layout;
   allowContext: boolean;
   select: (selection: Selection) => void;
 };
@@ -828,7 +838,12 @@ function RouteRow({ config, ...timeline }: TimelineProps & { config: Config }) {
         <ChevronDown size={14} />
         <Identity route={route} />
       </button>
-      {config.timeline && <Timeline {...timeline} />}
+      {config.timeline && (
+        <Timeline
+          key={`${timeline.mode}-${timeline.view}-${timeline.layout}-${timeline.row.bins.length}`}
+          {...timeline}
+        />
+      )}
       <button
         type="button"
         className="bd-metrics"
@@ -940,16 +955,75 @@ function Timeline({
   mode,
   select,
   view,
+  layout,
   allowContext,
 }: TimelineProps) {
   const [cursor, setCursor] = useState<number | null>(null);
   const [active, setActive] = useState<{
     index: number;
+    track: Track;
     anchor: HTMLButtonElement;
   } | null>(null);
   const { bins, route, index } = row;
-  const totalsByBin = useMemo(() => bins.map(statusCounts), [bins]);
   const duration = durationSeconds(mode);
+  // Both panels use the same descriptions. Don't format the whole timeline on every hover.
+  const cells = useMemo(
+    () =>
+      bins.map((bin, i) => {
+        const point = bin.at(-1);
+        if (!point) return null;
+        const totals = statusCounts(bin);
+        const { tone, strength } = duration
+          ? aggregate(totals)
+          : { tone: statusTone(point.status), strength: undefined };
+        const value = allowContext ? point.contextDelta : undefined;
+        const from = updated - duration + (i * duration) / bins.length;
+        const interval = duration
+          ? `${stamp(from)} – ${stamp(from + duration / bins.length)}`
+          : "";
+        const check = `${states[point.status]} · ${latency(point.ms)}`;
+        const time = `${duration ? t("最后检测", "Last check") + " · " : ""}${stamp(point.at)}`;
+        const distribution = duration ? breakdown(totals) : "";
+        const tokens = [
+          point.input !== undefined &&
+            `${t("输入", "Input")} ${number(point.input)}`,
+          point.output !== undefined &&
+            `${t("输出", "Output")} ${number(point.output)}`,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const delta = allowContext
+          ? `${deltaLabel} ${value === undefined ? deltaLegend.missing : signed(value)}`
+          : "";
+        const comparison = allowContext && !duration ? compareBin(bins, i) : "";
+        const info = [
+          interval,
+          distribution,
+          time,
+          check,
+          tokens,
+          delta,
+          comparison,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return {
+          point,
+          tone,
+          strength,
+          value,
+          interval,
+          check,
+          time,
+          distribution,
+          tokens,
+          delta,
+          comparison,
+          info,
+        };
+      }),
+    [bins, duration, allowContext, updated],
+  );
   const last = bins.map((bin) => bin.length > 0).lastIndexOf(true);
   const tabStop = cursor !== null && bins[cursor]?.length ? cursor : last;
   const n = bins.reduce((sum, bin) => sum + bin.length, 0);
@@ -969,135 +1043,125 @@ function Timeline({
     : `${n}/${mode}`;
   return (
     <div className="pulse-line" data-mode={bins.length} data-view={view}>
-      <div
-        className="pulse-cells pulse-track"
-        data-testid="board-timeline"
-        data-route-index={index}
-        role="group"
-        aria-label={`${route.name} · ${caption} · ${t("由旧到新，左右键切换", "Oldest to newest. Use arrow keys to navigate.")}`}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setActive(null);
-          if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
-            return;
-          e.preventDefault();
-          const items = Array.from(e.currentTarget.querySelectorAll("button"));
-          const position = items.indexOf(e.target as HTMLButtonElement);
-          const next =
-            e.key === "Home"
-              ? 0
-              : e.key === "End"
-                ? items.length - 1
-                : position + (e.key === "ArrowLeft" ? -1 : 1);
-          items[next]?.focus();
-        }}
+      <PulsePanels
+        view={view}
+        layout={layout}
+        samples={
+          !duration
+            ? bins.flat().map((p) => ({
+                status: statusTone(p.status),
+                delta: allowContext ? p.contextDelta : undefined,
+              }))
+            : undefined
+        }
       >
-        {bins.map((bin, i) => {
-          const point = bin.at(-1);
-          if (!point)
-            return (
-              <span key={i} aria-hidden="true" data-testid="board-timeline-gap">
-                <PulseFill view={view} tone="empty" />
-              </span>
-            );
-          const totals = totalsByBin[i];
-          const result = aggregate(totals);
-          const tone = duration ? result.tone : statusTone(point.status);
-          const value = allowContext ? point.contextDelta : undefined;
-          const from = updated - duration + (i * duration) / bins.length;
-          const interval = duration
-            ? `${stamp(from)} – ${stamp(from + duration / bins.length)}`
-            : "";
-          const check = `${states[point.status]} · ${latency(point.ms)}`;
-          const time = `${duration ? t("最后检测", "Last check") + " · " : ""}${stamp(point.at)}`;
-          const distribution = duration ? breakdown(totals) : "";
-          const tokens = [
-            point.input !== undefined &&
-              `${t("输入", "Input")} ${number(point.input)}`,
-            point.output !== undefined &&
-              `${t("输出", "Output")} ${number(point.output)}`,
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          const delta = allowContext
-            ? `${deltaLabel} ${value === undefined ? deltaLegend.missing : signed(value)}`
-            : "";
-          const comparison =
-            allowContext && !duration ? compareBin(bins, i) : "";
-          const info = [
-            interval,
-            distribution,
-            time,
-            check,
-            tokens,
-            delta,
-            comparison,
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <button
-              key={i}
-              data-active={active?.index === i}
-              data-testid="board-timeline-cell"
-              data-at={point.at}
-              data-slot={point.slot}
-              aria-label={info}
-              aria-haspopup="dialog"
-              tabIndex={i === tabStop ? 0 : -1}
-              onPointerEnter={(e) => {
-                if (e.pointerType === "mouse")
-                  setActive({ index: i, anchor: e.currentTarget });
-              }}
-              onPointerLeave={() => setActive(null)}
-              onFocus={(e) => {
-                setCursor(i);
-                if (e.currentTarget.matches(":focus-visible"))
-                  setActive({ index: i, anchor: e.currentTarget });
-              }}
-              onBlur={() => setActive(null)}
-              onClick={() => {
-                setActive(null);
-                select({ index, at: point.at, slot: point.slot });
-              }}
-            >
-              <PulseFill
-                view={view}
-                tone={tone}
-                strength={result.strength}
-                delta={value}
-              />
-              {active?.index === i && (
-                <CheckTip anchor={active.anchor}>
-                  {interval && <small>{interval}</small>}
-                  {distribution && <b>{distribution}</b>}
-                  <small>{time}</small>
-                  <header>
-                    <i data-tone={statusTone(point.status)} />
-                    <b>{check}</b>
-                  </header>
-                  {tokens && <small>{tokens}</small>}
-                  {delta && <b>{delta}</b>}
-                  {comparison && <small>{comparison}</small>}
-                </CheckTip>
-              )}
-            </button>
-          );
-        })}
-      </div>
+        {(track) => (
+          <div
+            className="pulse-cells pulse-track"
+            data-testid="board-timeline"
+            data-route-index={index}
+            role="group"
+            aria-label={`${route.name} · ${caption} · ${t("由旧到新，左右键切换", "Oldest to newest. Use arrow keys to navigate.")}`}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setActive(null);
+              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
+                return;
+              e.preventDefault();
+              const items = Array.from(
+                e.currentTarget.querySelectorAll("button"),
+              );
+              const position = items.indexOf(e.target as HTMLButtonElement);
+              const next =
+                e.key === "Home"
+                  ? 0
+                  : e.key === "End"
+                    ? items.length - 1
+                    : position + (e.key === "ArrowLeft" ? -1 : 1);
+              items[next]?.focus();
+            }}
+          >
+            {cells.map((cell, i) => {
+              if (!cell)
+                return (
+                  <span
+                    key={i}
+                    aria-hidden="true"
+                    data-testid="board-timeline-gap"
+                  >
+                    <PulseFill view={track} tone="empty" />
+                  </span>
+                );
+              const {
+                point,
+                tone,
+                strength,
+                value,
+                interval,
+                check,
+                time,
+                distribution,
+                tokens,
+                delta,
+                comparison,
+                info,
+              } = cell;
+              return (
+                <button
+                  key={i}
+                  data-active={active?.index === i}
+                  data-testid="board-timeline-cell"
+                  data-at={point.at}
+                  data-slot={point.slot}
+                  aria-label={info}
+                  aria-haspopup="dialog"
+                  tabIndex={i === tabStop ? 0 : -1}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === "mouse")
+                      setActive({ index: i, track, anchor: e.currentTarget });
+                  }}
+                  onPointerLeave={() => setActive(null)}
+                  onFocus={(e) => {
+                    setCursor(i);
+                    if (e.currentTarget.matches(":focus-visible"))
+                      setActive({ index: i, track, anchor: e.currentTarget });
+                  }}
+                  onBlur={() => setActive(null)}
+                  onClick={() => {
+                    setActive(null);
+                    select({ index, at: point.at, slot: point.slot });
+                  }}
+                >
+                  <PulseFill
+                    view={track}
+                    tone={tone}
+                    strength={strength}
+                    delta={value}
+                  />
+                  {active?.index === i && active.track === track && (
+                    <CheckTip anchor={active.anchor}>
+                      {interval && <small>{interval}</small>}
+                      {distribution && <b>{distribution}</b>}
+                      <small>{time}</small>
+                      <header>
+                        <i data-tone={statusTone(point.status)} />
+                        <b>{check}</b>
+                      </header>
+                      {tokens && <small>{tokens}</small>}
+                      {delta && <b>{delta}</b>}
+                      {comparison && <small>{comparison}</small>}
+                    </CheckTip>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </PulsePanels>
       <div className="pulse-axis">
         <span>{start === undefined ? "—" : axis.format(start * 1000)}</span>
         <b>{caption}</b>
         <span>{end === undefined ? "—" : axis.format(end * 1000)}</span>
       </div>
-      {!duration && (
-        <PulseSummary
-          samples={bins.flat().map((p) => ({
-            pass: p.status === "ok",
-            delta: allowContext ? p.contextDelta : undefined,
-          }))}
-          view={view}
-        />
-      )}
     </div>
   );
 }
@@ -1117,9 +1181,15 @@ function CheckTip({
       tip.style.visibility =
         box.bottom < 0 || box.top > innerHeight ? "hidden" : "visible";
       const left = box.left + (box.width - tip.offsetWidth) / 2;
-      const above = box.top - tip.offsetHeight - 8;
+      const bounds = pairedBounds(
+        anchor,
+        tip.offsetHeight,
+        16,
+        innerHeight - 16,
+      );
+      const above = bounds.top - tip.offsetHeight - 8;
       tip.style.left = `${Math.max(8, Math.min(left, innerWidth - tip.offsetWidth - 8))}px`;
-      const top = above >= 8 ? above : box.bottom + 8;
+      const top = above >= 8 ? above : bounds.bottom + 8;
       tip.style.top = `${Math.max(8, Math.min(top, innerHeight - tip.offsetHeight - 8))}px`;
     };
     position();

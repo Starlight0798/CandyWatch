@@ -1291,6 +1291,19 @@ pre {
     grid-template-columns: minmax(0, 1fr) 132px minmax(0, 2.6fr) 90px 140px;
   }
 }
+@container (width > 740px) {
+  .monitors[data-split="true"] .route-grid {
+    grid-template-columns: minmax(0, 1fr) 150px 98px 140px;
+    gap: 10px 20px;
+  }
+  .monitors[data-split="true"] .route-head span:nth-child(3) {
+    display: none;
+  }
+  .monitors[data-split="true"] .route-grid :is(.pulse-line, .pulse-load) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
 @container (740px < width < 920px) {
   .monitors:not(.focused) .route-grid {
     grid-template-columns: 1fr 132px 90px 140px;

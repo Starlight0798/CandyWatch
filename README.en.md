@@ -12,11 +12,11 @@
 
 **CandyWatch** is a self-hosted LLM API monitor. Each round sends the same randomized candy puzzle in Chinese to every route due for a check. It grades replies locally so you can compare accuracy, latency and cost for the same model across providers.
 
-[![Public board: paired answers and context deltas for the last 100 checks](site/assets/board-en.webp)](site/assets/board-en.webp)
+[![Public board: separate panels for results and context deltas from the last 100 checks](site/assets/board-en.webp)](site/assets/board-en.webp)
 
-<p align="center"><em>Simulated data · At the right edge of Nova · Standard, a run of wrong answers lines up with a jump in input token delta.</em></p>
+<p align="center"><em>Simulated data · Timeline panels stack by default and always stack on phones. On wide screens, you can place them <a href="site/assets/board-side-en.webp">side by side</a>.</em></p>
 
-- **Review the last 100 checks.** Hover over a column to see the answer status and [context delta](https://starlight0798.github.io/CandyWatch/docs/?lang=en#context) for the same request. Click for details.
+- **Review the last 100 checks.** Hover over a cell to highlight the result and [context delta](https://starlight0798.github.io/CandyWatch/docs/?lang=en#context) for the same check. Click either cell to open the same details.
 - **Troubleshoot a route.** Channel diagnostics compare protocols, streaming modes and reasoning effort. These additional model calls are billed separately.
 - **Get alerts.** Send incident and recovery notifications via DingTalk, Telegram, Bark or a webhook.
 
@@ -55,7 +55,7 @@ Supports OpenAI Chat Completions, Responses, Anthropic Messages and Gemini, all 
 
 Set a separate listener with `-public-listen`. In **Public sharing**, select routes and fields, then preview the board before enabling open access, a password or a private link. **New routes stay private by default.** [Setup guide →](https://starlight0798.github.io/CandyWatch/docs/?lang=en#board)
 
-<p align="center"><a href="site/assets/editor-en.webp"><img src="site/assets/editor-en.webp" width="74%" alt="Board editor: routes, access controls and shared fields"></a> <a href="site/assets/board-mobile-en.webp"><img src="site/assets/board-mobile-en.webp" width="24%" alt="Paired timelines on mobile"></a></p>
+<p align="center"><a href="site/assets/editor-en.webp"><img src="site/assets/editor-en.webp" width="74%" alt="Board editor: routes, access controls and shared fields"></a> <a href="site/assets/board-mobile-en.webp"><img src="site/assets/board-mobile-en.webp" width="24%" alt="Stacked timeline panels on mobile"></a></p>
 
 You can share context deltas without publishing raw token usage. Visitors may still infer input counts from the deltas.
 

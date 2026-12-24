@@ -1902,6 +1902,7 @@ function App() {
             {(page === 0 || page === 1) && (
               <>
                 <section
+                  data-split={!current && timeline.view === "both"}
                   className={`panel monitors${current ? " focused" : ""}`}
                 >
                   {!focus && (

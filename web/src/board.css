@@ -48,7 +48,13 @@
 .bd-legend { width: 100%; min-width: 0; }
 .bd-tools .pulse-legend { gap: 4px 12px; }
 
-/* Keep the timeline in the flexible column, even when all metrics are public. */
+/* Give both timelines the full row; keep one-track boards compact. */
+@media (min-width: 961px) {
+  .bd-list[data-split="true"] .bd-grid { grid-template-columns: minmax(0, 1fr) minmax(var(--metrics), 34%) 100px; }
+  .bd-list[data-split="true"] .bd-columns > span:nth-child(2) { display: none; }
+  .bd-list[data-split="true"] .pulse-line { grid-column: 1 / -1; grid-row: 2; }
+  .bd-list[data-split="true"] .bd-name .bd-identity { display: flex; align-items: baseline; gap: 12px; }
+}
 .bd-list { --metrics: 252px; --metric-grid: 1fr 1fr 1.25fr; }
 .bd-list[data-e2e="true"] { --metrics: 310px; --metric-grid: 1fr 1fr .8fr 1.25fr; }
 .bd-grid {

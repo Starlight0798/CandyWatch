@@ -5,7 +5,7 @@ if (chinese) document.documentElement.lang = 'zh';
 document.addEventListener('DOMContentLoaded', () => {
   if (chinese) {
     document.querySelectorAll('[data-zh]').forEach(node => node.textContent = node.dataset.zh);
-    for (const attribute of ['alt', 'placeholder', 'srcset', 'src', 'href']) {
+    for (const attribute of ['alt', 'placeholder', 'srcset', 'src', 'href', 'height']) {
       const key = `data-zh-${attribute}`;
       document.querySelectorAll(`[${key}]`).forEach(node => node.setAttribute(attribute, node.getAttribute(key)));
     }
