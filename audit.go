@@ -59,6 +59,10 @@ func facts(c Config, m Monitor) map[string]any {
 	s := c.provider(g.Provider)
 	p := g.probe(m)
 	f := map[string]any{"监控": m.Name, "分组": s.Name + " / " + g.Name, "模型": m.Model, "协议": p.Protocol, "流式": p.Stream, "推理强度": m.Effort, "输出限制": m.MaxTokens, "间隔 (秒)": m.Interval, "超时 (秒)": m.Timeout, "启用监控": m.Enabled, "启用分组": g.Enabled, "启用供应商": s.Enabled, "倍率": g.Multiplier, "充值人民币": s.Paid, "到账额度": s.Credits, "价格引用": m.PriceID, "退避": m.BackoffFactor, "次数上限": m.RunLimit, "预算": m.DailyBudget, "预算单位": m.BudgetUnit, "输入阈值": m.InputThreshold, "同轮阈值": m.PeerRatio, "漂移阈值": m.DriftRatio, "连续 / 窗口 / 失败 / 恢复": []int{m.Consecutive, m.Window, m.Failures, m.Recovery}}
+	f["分时时段"] = ""
+	if v := m.Schedule; v != nil {
+		f["分时时段"] = fmt.Sprintf("%s–%s / %ds", v.Start, v.End, v.Interval)
+	}
 	if price := c.pricing(m, g, s); price != nil {
 		f["输入 / 缓存 / 输出单价"] = []any{price.Input, price.Cached, price.Output}
 	}

@@ -63,6 +63,7 @@ type boardLine struct {
 	Total          int          `json:"total"`
 	Valid          int          `json:"valid"`
 	Correct        int          `json:"correct"`
+	EndToEnd       *float64     `json:"endToEnd,omitempty"`
 	AvgMS          *float64     `json:"avgMs"`
 
 	ContextPatterns *boardPatterns    `json:"contextPatterns,omitempty"`
@@ -371,6 +372,9 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, window boardW
 		if l.Total > 0 {
 			avg := float64(sum.ms) / float64(l.Total)
 			l.AvgMS = &avg
+			if opt.EndToEnd {
+				l.EndToEnd = new(float64(l.Correct) / float64(l.Total))
+			}
 		}
 	}
 	slices.Reverse(events)

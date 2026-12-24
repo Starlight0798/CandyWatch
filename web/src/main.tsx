@@ -12,7 +12,12 @@ import { createRoot } from "react-dom/client";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { t as tr, english, changeLanguage } from "./i18n";
 import Share from "./Share";
+import { QuickSetup } from "./QuickSetup";
 import { Setup } from "./Setup";
+import { Attention } from "./Attention";
+import { useNavigation } from "./useNavigation";
+import { scheduleLabel } from "./schedule";
+import { useCheckHistory, verdicts } from "./useCheckHistory";
 import {
   Activity,
   Route,
@@ -445,16 +450,29 @@ function Detail({
   r,
   close,
   analyze,
+  rows,
+  show,
 }: {
   r: Run;
   close: () => void;
   analyze: () => void;
+  rows?: Run[];
+  show: (r: Run) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current!.showModal();
   }, []);
   const q = r.question;
+  let newer: Run | undefined, older: Run | undefined;
+  for (const row of rows ?? []) {
+    if (row.status === "pass" || row.id === r.id) continue;
+    if (row.id > r.id) newer = row;
+    else {
+      older = row;
+      break;
+    }
+  }
   return (
     <dialog
       className="detail"
@@ -476,6 +494,17 @@ function Detail({
           <X size={17} />
         </button>
       </div>
+      {rows && (older || newer) && (
+        <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+          <small>{tr("已加载记录内", "In loaded checks")}</small>
+          <button disabled={!newer} onClick={() => newer && show(newer)}>
+            {tr("较新异常", "Newer failure")}
+          </button>
+          <button disabled={!older} onClick={() => older && show(older)}>
+            {tr("较早异常", "Older failure")}
+          </button>
+        </div>
+      )}
       <p>
         {r.name} · {date(r.at)}
       </p>
@@ -801,9 +830,13 @@ function StatusFilter({
         ? tr(`排除${excluded[0]}`, `Except ${statusLabels[excluded[0]]}`)
         : selected.length === 1
           ? statusLabels[selected[0]]
-          : selected.length === attentionStatuses.length && selected.every(needsAttention)
+          : selected.length === attentionStatuses.length &&
+              selected.every(needsAttention)
             ? attention
-            : tr(`已选 ${selected.length} 种状态`, `${selected.length} statuses selected`);
+            : tr(
+                `已选 ${selected.length} 种状态`,
+                `${selected.length} statuses selected`,
+              );
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -816,7 +849,12 @@ function StatusFilter({
         {label}
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content className="dropdown-menu status-menu" align="end" sideOffset={5} collisionPadding={8}>
+        <Menu.Content
+          className="dropdown-menu status-menu"
+          align="end"
+          sideOffset={5}
+          collisionPadding={8}
+        >
           <div className="presets">
             <Menu.Item onSelect={() => onChange(allStatuses)}>
               {tr("全选", "Select all")}
@@ -831,10 +869,18 @@ function StatusFilter({
                 checked={selected.includes(s)}
                 onSelect={(e) => e.preventDefault()}
                 onCheckedChange={(checked) =>
-                  onChange(checked ? [...selected, s] : selected.filter((v) => v !== s))
+                  onChange(
+                    checked
+                      ? [...selected, s]
+                      : selected.filter((v) => v !== s),
+                  )
                 }
               >
-                {selected.includes(s) ? <SquareCheck size={15} /> : <Square size={15} />}
+                {selected.includes(s) ? (
+                  <SquareCheck size={15} />
+                ) : (
+                  <Square size={15} />
+                )}
                 {statusLabels[s]}
               </Menu.CheckboxItem>
               <Menu.Item
@@ -901,15 +947,10 @@ function App() {
     [error, setError] = useState(""),
     [note, setNote] = useState(""),
     [reload, retry] = useState(0),
-    [historyError, setHistoryError] = useState(""),
-    [historyVersion, setHistoryVersion] = useState("2"),
+    [pausedHistory, pauseHistory] = useState(false),
     [statsError, setStatsError] = useState(""),
-    [page, setPage] = useState(0),
-    [initialTab, setInitialTab] = useState("overview"),
-    [focus, setFocus] = useState(""),
     [diagnosis, diagnose] = useState<string>(),
     [contextView, analyze] = useState<{ monitor?: string }>(),
-    [selected, show] = useState<Run>(),
     [form, edit] = useState<{
       kind: Kind;
       id?: string;
@@ -919,15 +960,51 @@ function App() {
       config: Config;
     }>(),
     [buckets, stats] = useState<Bucket[]>(),
-    [history, records] = useState<Page>(),
-    [filter, search] = useState(""),
     [collapsed, collapse] = useState(localStorage.sidebar === "compact"),
-    [health, setHealth] = useState(allStatuses),
-    [order, setOrder] = useState("priority"),
     [draggingId, setDraggingId] = useState<string>(),
     [dragOverId, setDragOverId] = useState<string>(),
     [dark, theme] = useState(localStorage.theme === "dark"),
     [busy, setBusy] = useState(false);
+  const latest = snap?.recent[0]?.id;
+  const range = useWindow(
+    `${latest}:${snap?.config.revision}:${snap?.events[0]?.at}`,
+    reload,
+  );
+  const {
+    page,
+    focus,
+    setFocus,
+    initialTab,
+    setInitialTab,
+    health,
+    setHealth,
+    filter,
+    search,
+    order,
+    setOrder,
+    historyVersion,
+    setHistoryVersion,
+    verdict,
+    setVerdict,
+    model,
+    setModel,
+    selected,
+    show,
+    go,
+    backToList,
+  } = useNavigation(
+    allStatuses,
+    detailTabs,
+    snap?.manualOrder,
+    range,
+    (id) => api<Run>(`run/${id}`),
+    (message) => toast.error(message),
+    () => {
+      edit(undefined);
+      diagnose(undefined);
+      analyze(undefined);
+    },
+  );
   useTooltips();
   const [workspace, animate] = useAnimate<HTMLElement>();
   useEffect(() => {
@@ -958,23 +1035,6 @@ function App() {
       const s = await api<Snapshot>("snapshot");
       if (ticket === seq.current) {
         setSnap({ ...s, manualMonitors: resolveManualMonitors(s) });
-        const link = new URLSearchParams(location.search);
-        if (link.has("monitor")) {
-          const id = link.get("monitor");
-          if (id && s.config.monitors.some((m) => m.id === id)) {
-            setInitialTab(
-              link.get("tab") === "history" ? "history" : "overview",
-            );
-            go(1, id);
-          } else
-            toast.error(
-              tr(
-                "链接指向的监控不存在或已删除",
-                "The linked monitor does not exist or has been deleted",
-              ),
-            );
-          window.history.replaceState(null, "", location.pathname);
-        }
         setLogin(false);
         setError("");
       }
@@ -986,24 +1046,15 @@ function App() {
     }
   }
   useEffect(() => {
-    if (snap?.manualOrder !== undefined)
-      setOrder(snap.manualOrder ? "manual" : "priority");
-  }, [snap?.manualOrder]);
-  useEffect(() => {
     const expired = () => {
       seq.current++;
       syncing.current = false;
       setError("");
       setNote("");
       toast.dismiss();
-      search("");
-      setHealth(allStatuses);
-      setPage(0);
-      setFocus("");
       stats(undefined);
       setSnap(undefined);
       edit(undefined);
-      show(undefined);
       diagnose(undefined);
       analyze(undefined);
       setLogin(true);
@@ -1021,11 +1072,6 @@ function App() {
       clearInterval(timer);
     };
   }, [login]);
-  const latest = snap?.recent[0]?.id;
-  const range = useWindow(
-    `${latest}:${snap?.config.revision}:${snap?.events[0]?.at}`,
-    reload,
-  );
   const { from, to } = range.bounds;
   const query = `from=${from}&to=${to}`;
   const [audit, setAudit] = useState<AuditData>();
@@ -1107,22 +1153,19 @@ function App() {
       alive = false;
     };
   }, [latest, page, snap?.config.revision, reload, query, range.selection]);
-  useEffect(() => {
-    records(undefined);
-    setHistoryError("");
-    if (!snap || ![0, 1, 3, 4].includes(page)) return;
-    let alive = true;
-    api<Page>(`history?version=${historyVersion}&monitor=${focus}&${query}`)
-      .then((v) => {
-        if (alive) records(v);
-      })
-      .catch((e) => {
-        if (alive) setHistoryError(String(e));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [page, focus, historyVersion, reload, range.selection, !!snap]);
+  const historyPath = `history?version=${historyVersion}&monitor=${encodeURIComponent(focus)}&status=${verdict}`;
+  const historyKey =
+    snap && (page === 0 || (page === 1 && focus) || page === 3 || page === 4)
+      ? `${page}:${historyPath}:${JSON.stringify(range.selection)}:${range.selection.kind === "yesterday" || range.selection.kind === "today" ? from : ""}:${reload}`
+      : "";
+  useEffect(() => pauseHistory(false), [historyKey]);
+  const { history, historyError, pending, older } = useCheckHistory(
+    (url) => api<Page>(url),
+    historyKey,
+    `${historyPath}&${query}`,
+    snap?.recent ?? [],
+    pausedHistory,
+  );
   async function act(fn: () => Promise<unknown>, success = "") {
     setBusy(true);
     setNote("");
@@ -1140,14 +1183,6 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }
-  function go(i: number, id = "") {
-    setPage(i);
-    setFocus(id);
-    setHistoryVersion("2");
-    search("");
-    setHealth(allStatuses);
-    window.scrollTo(0, 0);
   }
   async function save(c: Config) {
     await api("config", "PUT", c);
@@ -1351,23 +1386,7 @@ function App() {
       t.calls +=
         b.pass + b.wrong + b.format + b.error + b.timeout + b.incomplete;
     }
-  const combined = history
-    ? Array.from(
-        new Map(
-          [
-            ...history.rows.filter(
-              (r) =>
-                String(r.question.version) === historyVersion &&
-                r.at >= from &&
-                r.at < to,
-            ),
-            ...recent.filter(
-              (r) => historyVersion === "2" && (!focus || r.monitor === focus),
-            ),
-          ].map((r) => [r.id, r]),
-        ).values(),
-      ).sort((a, b) => b.id - a.id)
-    : [];
+  const combined = history?.rows.filter((r) => r.at >= from && r.at < to) ?? [];
   return (
     <CurrencyContext.Provider value={currency}>
       <Toaster
@@ -1507,7 +1526,8 @@ function App() {
         <Tabs.Root
           asChild
           key={current ? current.id : page}
-          defaultValue={current ? initialTab : "overview"}
+          value={current ? initialTab : "overview"}
+          onValueChange={setInitialTab}
         >
           <main ref={workspace}>
             <header>
@@ -1517,7 +1537,7 @@ function App() {
                     className="back"
                     data-tip={tr("返回监控项列表", "Back to monitor list")}
                     aria-label={tr("返回监控项列表", "Back to monitor list")}
-                    onClick={() => go(1)}
+                    onClick={backToList}
                   >
                     <ArrowLeft size={14} />
                     {tr("监控项", "Monitors")} / {paths.get(current.connection)}
@@ -1556,6 +1576,7 @@ function App() {
                           )}
                           onClick={() => {
                             go(1);
+                            search("");
                             setHealth(attentionStatuses);
                           }}
                         >
@@ -1683,6 +1704,22 @@ function App() {
               ) : (
                 <Loading />
               ))}
+            {page === 0 && lines.length > 0 && (
+              <Attention
+                snapshot={snap}
+                busy={busy}
+                show={show}
+                openMonitor={(id) => go(1, id)}
+                history={(id) => go(3, id, { status: "abnormal" })}
+                compare={(model) => go(8, "", { model })}
+                run={(id) =>
+                  void act(
+                    () => api("run/" + id, "POST"),
+                    tr("已提交单次检测", "One-time check submitted"),
+                  )
+                }
+              />
+            )}
             {page === 0 && buckets && lines.length > 0 && (
               <Suspense fallback={<Loading />}>
                 <Overview span={span} buckets={buckets} config={c} />
@@ -1693,6 +1730,18 @@ function App() {
                 <section
                   className={`panel monitors${current ? " focused" : ""}`}
                 >
+                  {!focus && (
+                    <QuickSetup
+                      snapshot={snap}
+                      save={save}
+                      run={(id) => api(`run/${id}`, "POST")}
+                      go={go}
+                      openAdvanced={() => open("providers")}
+                    />
+                  )}
+                  {!focus && c.providers.length > 0 && !lines.length && (
+                    <Setup config={c} open={open} />
+                  )}
                   {!focus && lines.length > 0 && (
                     <div className="line section-head">
                       <h2>
@@ -1773,7 +1822,7 @@ function App() {
                       <span>{tr("操作", "Actions")}</span>
                     </div>
                   )}
-                  {!filtered.length && (
+                  {!filtered.length && (focus || lines.length > 0) && (
                     <div className="empty">
                       <img src={candyMark} alt="" width="58" height="58" />
                       {focus ? (
@@ -1810,9 +1859,7 @@ function App() {
                             {tr("清除筛选", "Clear filters")}
                           </button>
                         </>
-                      ) : (
-                        <Setup config={c} open={open} />
-                      )}
+                      ) : null}
                     </div>
                   )}
                   {filtered.map(({ m, s }) => {
@@ -1960,7 +2007,7 @@ function App() {
                               {statusLabels[s]}
                             </b>
                             <p
-                              data-tip={`${paths.get(m.connection)} · ${m.model} ${m.effort} · ${m.protocol === "" ? conn.protocol : m.protocol} · ${mode} · ${tr("每", "every")} ${m.interval}s`}
+                              data-tip={`${paths.get(m.connection)} · ${m.model} ${m.effort} · ${m.protocol === "" ? conn.protocol : m.protocol} · ${mode} · ${scheduleLabel(m)}`}
                             >
                               {!current && (
                                 <span>{paths.get(m.connection)}</span>
@@ -1977,7 +2024,7 @@ function App() {
                                   {m.protocol === ""
                                     ? conn.protocol
                                     : m.protocol}{" "}
-                                  · {mode} · {tr("每", "every")} {m.interval}s
+                                  · {mode} · {scheduleLabel(m)}
                                 </span>
                               )}
                             </p>
@@ -1997,7 +2044,7 @@ function App() {
                             className="rate"
                             data-tip={
                               t
-                                ? `${tr(`所选时段可用率：有效 ${t.total} / 全部 ${t.calls}；严格通过率：通过 ${t.pass} / 有效 ${t.total}；数学正确率：`, `Availability for this period: ${t.total} valid / ${t.calls} total; strict pass rate: ${t.pass} passed / ${t.total} valid; math accuracy: `)}${t.numeric ? ((100 * t.pass) / t.numeric).toFixed(1) + "%" : "—"}${tr("；格式遵循率：", "; format compliance: ")}${t.total ? ((100 * t.numeric) / t.total).toFixed(1) + "%" : "—"}`
+                                ? `${tr(`所选时段可用率：有效 ${t.total} / 全部 ${t.calls}；严格通过率：通过 ${t.pass} / 有效 ${t.total}；端到端答对率：${t.calls ? ((100 * t.pass) / t.calls).toFixed(1) + "%" : "—"}；数学正确率：`, `Availability for this period: ${t.total} valid / ${t.calls} total; strict pass rate: ${t.pass} passed / ${t.total} valid; end-to-end accuracy: ${t.calls ? ((100 * t.pass) / t.calls).toFixed(1) + "%" : "—"}; math accuracy: `)}${t.numeric ? ((100 * t.pass) / t.numeric).toFixed(1) + "%" : "—"}${tr("；格式遵循率：", "; format compliance: ")}${t.total ? ((100 * t.numeric) / t.total).toFixed(1) + "%" : "—"}`
                                 : tr("暂无有效判定", "No valid results yet")
                             }
                           >
@@ -2235,8 +2282,12 @@ function App() {
                             )}
                             {st.slowed && m.backoffFactor != null && (
                               <span className="format">
-                                {tr("自动降频 · 每", "Auto backoff · every")}{" "}
-                                {m.interval * m.backoffFactor}s
+                                {m.schedule
+                                  ? tr(
+                                      `自动降频 · 每 ${m.backoffFactor} 个时点检测一次`,
+                                      `Auto backoff · every ${m.backoffFactor} slots`,
+                                    )
+                                  : `${tr("自动降频 · 每", "Auto backoff · every")} ${m.interval * m.backoffFactor}s`}
                               </span>
                             )}
                           </div>
@@ -2338,6 +2389,8 @@ function App() {
                 }
               >
                 <Compare
+                  model={model || undefined}
+                  onModelChange={setModel}
                   span={span}
                   key={reload}
                   config={c}
@@ -2375,6 +2428,7 @@ function App() {
                               `持续提醒 ${x.remindAfter} / ${x.remindEvery} 分钟`,
                               `Remind after ${x.remindAfter} min, then every ${x.remindEvery} min`,
                             ),
+                          x.aggregate && tr("聚合同类故障", "Grouped alerts"),
                           x.budgetWarning && tr("预算 80%", "80% of budget"),
                           x.budgetExhausted &&
                             tr("预算耗尽", "Budget exhausted"),
@@ -2461,6 +2515,34 @@ function App() {
                         {tr("Candy V1 · 历史", "Candy V1 · Legacy")}
                       </option>
                     </select>
+                    {page !== 4 && (
+                      <select
+                        aria-label={tr("检测结果", "Check result")}
+                        value={verdict}
+                        onChange={(e) => setVerdict(e.target.value)}
+                      >
+                        <option value="">
+                          {tr("全部结果", "All results")}
+                        </option>
+                        {Object.entries(verdicts).map(([v, label]) => (
+                          <option key={v} value={v}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {historyVersion === "2" && (
+                      <button
+                        aria-pressed={pausedHistory}
+                        onClick={() => pauseHistory(!pausedHistory)}
+                      >
+                        {pending
+                          ? tr("有新检测 · 恢复更新", "New checks · Resume")
+                          : pausedHistory
+                            ? tr("恢复更新", "Resume updates")
+                            : tr("暂停更新", "Pause updates")}
+                      </button>
+                    )}
                     {page === 3 && (
                       <select
                         aria-label={tr(
@@ -2523,21 +2605,7 @@ function App() {
                         "Load older checks matching the current filters",
                       )}
                       disabled={busy}
-                      onClick={() =>
-                        act(async () => {
-                          const p = await api<Page>(
-                            `history?version=${historyVersion}&monitor=${focus}&${query}&before=${history.rows.at(-1)!.id}`,
-                          );
-                          records((prev) =>
-                            prev === history
-                              ? {
-                                  rows: [...history.rows, ...p.rows],
-                                  more: p.more,
-                                }
-                              : prev,
-                          );
-                        })
-                      }
+                      onClick={() => act(older)}
                     >
                       {tr("加载更早记录", "Load older records")}
                     </button>
@@ -2651,6 +2719,12 @@ function App() {
         {selected && (
           <Detail
             r={selected}
+            rows={
+              page === 3 || (current && initialTab === "history")
+                ? combined
+                : undefined
+            }
+            show={show}
             close={() => show(undefined)}
             analyze={() => {
               show(undefined);

@@ -1,0 +1,140 @@
+.attention {
+  container-type: inline-size;
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.attention-head,
+.attention li,
+.attention-title,
+.attention-latest,
+.attention-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.attention-head,
+.attention li {
+  justify-content: space-between;
+  padding: 10px 16px;
+}
+.attention-head {
+  padding-block: 6px;
+}
+.attention-head button,
+.attention-latest button {
+  border: 0;
+  padding: 5px 4px;
+  margin-inline: -4px;
+  color: var(--accent);
+}
+.attention-head h2 button {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.attention-head [aria-expanded="false"] svg:last-child {
+  transform: rotate(-90deg);
+}
+.attention ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(46vh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.attention li {
+  border-top: 1px solid var(--line);
+  gap: 14px;
+}
+.attention-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.attention-title b {
+  flex: 0 0 auto;
+  max-width: 65%;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-size: 12px;
+}
+.attention-title strong,
+.attention-title small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.attention-title strong {
+  min-width: 70px;
+  max-width: 50%;
+}
+.attention small,
+.attention-latest,
+.attention-latest button,
+.attention-actions button {
+  font-size: 12px;
+}
+.attention-latest,
+.attention-latest button {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  row-gap: 2px;
+}
+.attention-latest button {
+  margin-bottom: -5px;
+}
+.attention-latest span {
+  color: var(--muted);
+}
+.attention-actions {
+  flex: none;
+  gap: 6px;
+}
+.attention-actions button {
+  padding: 5px 9px;
+}
+.attention-actions button:first-child {
+  color: var(--accent);
+}
+@container (max-width: 920px) {
+  .attention li {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .attention-actions {
+    flex-wrap: wrap;
+  }
+}
+@container (max-width: 500px) {
+  .attention-head,
+  .attention li {
+    padding-inline: 12px;
+  }
+  .attention-title {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .attention-title b {
+    max-width: 100%;
+  }
+  .attention-title strong {
+    min-width: 0;
+    flex: 1 1 80px;
+    max-width: 100%;
+  }
+  .attention-title small {
+    width: 100%;
+  }
+  .attention-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .attention-actions button {
+    min-height: 34px;
+  }
+}

@@ -18,6 +18,7 @@ import {
   Calculator,
   CalendarDays,
   ChartColumn,
+  CircleCheck,
   Coins,
   Grid3x3,
   Layers,
@@ -26,6 +27,7 @@ import {
   Timer,
 } from "lucide-react";
 import { t, english } from "./i18n";
+import { endToEndLabel, endToEndPercent, endToEndTip } from "./endToEnd";
 import { useCurrency } from "./pricing";
 import { summarizeCost } from "./Cost";
 import type { Bucket, Config, Currency, Run, TimeSpan } from "./types";
@@ -128,6 +130,7 @@ function summarize(rows: Bucket[], currency: Currency) {
     compliant,
     availability: n ? (100 * judged) / n : null,
     accuracy: judged ? (100 * pass) / judged : null,
+    endToEnd: endToEndPercent(pass, n),
     math: compliant ? (100 * pass) / compliant : null,
     adherence: judged ? (100 * compliant) / judged : null,
     cachedCount,
@@ -306,6 +309,7 @@ const labels = {
   cost: t("预估费用", "Estimated cost"),
   availability: t("可用率", "Availability"),
   accuracy: t("严格通过率", "Strict pass rate"),
+  endToEnd: endToEndLabel,
   math: t("数学正确率", "Math accuracy"),
   adherence: t("格式遵循率", "Format compliance"),
   latency: t("平均延迟", "Avg. latency"),
@@ -342,7 +346,13 @@ function streamDetail(stats: Stats, key: StreamKey) {
         : `${t("混合模式 · 流式", "Mixed mode · Streaming")} ${number(streamCount)} / ${number(n)}`;
   return `${number(samples)} ${t("个样本", samples === 1 ? "sample" : "samples")} · ${mode}`;
 }
-const rateKeys = ["availability", "accuracy", "math", "adherence"] as const;
+const rateKeys = [
+  "availability",
+  "accuracy",
+  "endToEnd",
+  "math",
+  "adherence",
+] as const;
 type RateKey = (typeof rateKeys)[number];
 const trends = [
   ...rateKeys,
@@ -362,6 +372,8 @@ function rateDetail(key: RateKey, stats: Stats) {
       return `${valid} / ${t("全部", "Total")} ${number(n)}`;
     case "accuracy":
       return `${passed} / ${valid}`;
+    case "endToEnd":
+      return `${passed} / ${t("全部", "Total")} ${number(n)}`;
     case "math":
       return `${passed} / ${formatted}`;
     case "adherence":
@@ -384,6 +396,7 @@ const tips = {
     "通过 ÷ 有效回答，数值正确且格式合规才通过",
     "Passes ÷ valid responses. Both the number and the format must be correct",
   ),
+  endToEnd: endToEndTip,
   math: t(
     "通过 ÷ 格式合规回答，仅评估能判定数值正误的回答",
     "Passes ÷ format-compliant responses. Only answers with verifiable numbers are scored",
@@ -703,6 +716,7 @@ function Trend({
 const metrics = {
   availability: Activity,
   accuracy: Target,
+  endToEnd: CircleCheck,
   math: Calculator,
   adherence: ListChecks,
   latency: Timer,

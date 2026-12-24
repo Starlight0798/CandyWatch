@@ -100,12 +100,14 @@ func (a *App) reportRuns(monitors []Monitor, start, end int64, command string) (
 	var total reportStats
 	stats := make(map[string]*reportStats, len(monitors))
 	groups := make(map[string]routeGroup)
+	schedules := make(map[string]*Schedule)
 	interval := make(map[string]int64)
 	next := make(map[string]int64)
 	ids := make([]string, 0, len(monitors))
 	for _, m := range monitors {
 		stats[m.ID] = &reportStats{}
 		ids = append(ids, m.ID)
+		schedules[m.ID] = m.Schedule
 		interval[m.ID], next[m.ID] = int64(m.Interval), end
 		if compare {
 			groups[m.ID] = a.cfg.routeGroup(m)
@@ -171,8 +173,12 @@ func (a *App) reportRuns(monitors []Monitor, start, end int64, command string) (
 		default:
 			return nil, reportStats{}, fmt.Errorf("检测记录状态无效：%s @ %d", id, at)
 		}
-		seconds := min(interval[id], next[id]-at)
-		if interval[id] <= 0 {
+		step := interval[id]
+		if s := schedules[id]; s != nil && s.contains(time.Unix(at, 0).Format("15:04")) {
+			step = int64(s.Interval)
+		}
+		seconds := min(step, next[id]-at)
+		if step <= 0 {
 			seconds = -1
 		}
 		next[id] = at

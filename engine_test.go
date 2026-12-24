@@ -262,6 +262,9 @@ func TestAppLifecycle(t *testing.T) {
 		Rows []Run
 		More bool
 	}
+	for _, invalid := range []string{"after=0", "after=-1", "after=20&before=20", "status=nonsense"} {
+		call("GET", "history?"+invalid, nil, 400, nil)
+	}
 	call("GET", fmt.Sprintf("history?monitor=alpha&before=%d", last.ID), nil, 200, &history)
 	if history.More || !reflect.DeepEqual(history.Rows, []Run{*a.Last}) {
 		t.Fatalf("unexpected filtered history: %+v", history)

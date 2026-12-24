@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"reflect"
 	"time"
 
 	"github.com/Starlight0798/CandyWatch/internal/candy"
@@ -171,6 +172,21 @@ type activeDiagnostic struct {
 func (a *App) stopDiagnostics(reason string) {
 	for _, task := range a.diagnostics {
 		task.cancel(errors.New(reason))
+	}
+}
+
+// A diagnostic uses a snapshot of the route, timeout and effective pricing.
+// Edits to unrelated monitors or notifications don't invalidate that work.
+func (a *App) stopChangedDiagnostics(c Config) {
+	for id, task := range a.diagnostics {
+		old, m := a.cfg.monitor(id), c.monitor(id)
+		prior, conn := a.cfg.connection(old.Connection), c.connection(m.Connection)
+		before, site := a.cfg.provider(prior.Provider), c.provider(conn.Provider)
+		if m.ID == "" || !conn.Enabled || !site.Enabled || m.Connection != old.Connection || conn.Provider != prior.Provider ||
+			m.Timeout != old.Timeout || !reflect.DeepEqual(conn.probe(m), prior.probe(old)) ||
+			!reflect.DeepEqual(c.pricing(m, conn, site), a.cfg.pricing(old, prior, before)) {
+			task.cancel(errors.New("changed"))
+		}
 	}
 }
 

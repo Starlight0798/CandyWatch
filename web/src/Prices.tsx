@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { t, english } from "./i18n";
+import { newId } from "./newId";
 import { matchPrice } from "./pricing";
 import type { Config, Monitor, Price } from "./types";
 import "./editor.css";
@@ -37,19 +38,6 @@ const rateTip = (label: string) =>
     `USD per million ${label.toLowerCase()} tokens`,
   );
 
-function newId() {
-  if (crypto.randomUUID) return crypto.randomUUID();
-  // HTTP 上可能只有 getRandomValues 可用，按 UUID v4 设置版本与变体位。
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  return Array.from(
-    bytes,
-    (b, i) =>
-      ([4, 6, 8, 10].includes(i) ? "-" : "") + b.toString(16).padStart(2, "0"),
-  ).join("");
-}
-
 function PriceEditor({
   config,
   save,
@@ -57,8 +45,10 @@ function PriceEditor({
   monitors,
   vendors,
   showReferences,
+  stale,
   close,
 }: Props & {
+  stale: boolean;
   price: Price | undefined;
   monitors: Monitor[];
   vendors: string[];
@@ -80,7 +70,7 @@ function PriceEditor({
   }, [showReferences]);
 
   async function persist(prices: Price[]) {
-    if (busy) return;
+    if (busy || stale) return;
     setBusy(true);
     setError("");
     try {
@@ -373,7 +363,16 @@ function PriceEditor({
             )}
           </fieldset>
         </div>
-        {error && (
+        {stale && (
+          <div className="ce-error" role="alert">
+            <CircleAlert size={17} />
+            {t(
+              "配置已在其他地方更新。草稿已保留，请复制需要的修改，关闭后重新打开最新配置。",
+              "Settings changed elsewhere. Copy your draft changes, then close and reopen to load the latest settings.",
+            )}
+          </div>
+        )}
+        {error && !stale && (
           <div className="ce-error" role="alert">
             <CircleAlert size={17} />
             {error}
@@ -393,7 +392,7 @@ function PriceEditor({
                       )
                     : t("删除模型价格", "Delete model price")
                 }
-                disabled={busy || explicit.length > 0}
+                disabled={busy || stale || explicit.length > 0}
                 onClick={remove}
               >
                 <Trash2 size={16} />
@@ -412,7 +411,7 @@ function PriceEditor({
             <button
               className="ce-save"
               type="submit"
-              disabled={busy}
+              disabled={busy || stale}
               data-tip={t("保存模型价格", "Save model price")}
             >
               <Check size={17} />
@@ -429,6 +428,7 @@ export function Prices({ config, save }: Props) {
   const [query, setQuery] = useState("");
   const [vendor, setVendor] = useState("");
   const [editing, setEditing] = useState<{
+    config: Config;
     id?: string;
     showReferences?: boolean;
   } | null>(null);
@@ -455,7 +455,7 @@ export function Prices({ config, save }: Props) {
       references.set(id, list);
     }
   }
-  const selected = prices.find((p) => p.id === editing?.id);
+  const selected = editing?.config.prices.find((p) => p.id === editing.id);
   function clearFilters() {
     setQuery("");
     setVendor("");
@@ -468,7 +468,10 @@ export function Prices({ config, save }: Props) {
           <input
             type="search"
             aria-label={t("搜索价格", "Search prices")}
-            placeholder={t("搜索模型、别名或厂商", "Search model, alias, or vendor")}
+            placeholder={t(
+              "搜索模型、别名或厂商",
+              "Search model, alias, or vendor",
+            )}
             data-tip={t(
               "按模型、别名或厂商搜索",
               "Search by model, alias, or vendor",
@@ -490,7 +493,7 @@ export function Prices({ config, save }: Props) {
         </select>
         <button
           className="primary"
-          onClick={() => setEditing({})}
+          onClick={() => setEditing({ config })}
           data-tip={t(
             "添加模型及其美元单价",
             "Add a model and its rates in USD",
@@ -582,7 +585,7 @@ export function Prices({ config, save }: Props) {
               {visible.map((p) => {
                 const linked = references.get(p.id) ?? [];
                 const fixed = linked.filter((m) => m.priceId).length;
-                const edit = () => setEditing({ id: p.id });
+                const edit = () => setEditing({ config, id: p.id });
                 const editLabel = t(
                   `编辑「${p.model}」的价格`,
                   `Edit price for “${p.model}”`,
@@ -627,7 +630,11 @@ export function Prices({ config, save }: Props) {
                       {linked.length ? (
                         <button
                           onClick={() =>
-                            setEditing({ id: p.id, showReferences: true })
+                            setEditing({
+                              config,
+                              id: p.id,
+                              showReferences: true,
+                            })
                           }
                           data-tip={linked
                             .map((m) => {
@@ -679,7 +686,8 @@ export function Prices({ config, save }: Props) {
       </div>
       {editing && (editing.id === undefined || selected) && (
         <PriceEditor
-          config={config}
+          config={editing.config}
+          stale={editing.config.revision !== config.revision}
           price={selected}
           vendors={vendors}
           showReferences={editing.showReferences}

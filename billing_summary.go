@@ -11,14 +11,15 @@ import (
 )
 
 type billingRow struct {
-	ID         string  `json:"id"`
-	Name       string  `json:"name"`
-	Provider   string  `json:"provider"`
-	Group      string  `json:"group"`
-	Model      string  `json:"model"`
-	Multiplier float64 `json:"multiplier"`
-	Interval   int     `json:"interval"`
-	Enabled    bool    `json:"enabled"`
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	Provider   string    `json:"provider"`
+	Group      string    `json:"group"`
+	Model      string    `json:"model"`
+	Multiplier float64   `json:"multiplier"`
+	Interval   int       `json:"interval"`
+	Schedule   *Schedule `json:"schedule,omitempty"`
+	Enabled    bool      `json:"enabled"`
 	billingTotals
 }
 
@@ -80,7 +81,7 @@ func (a *App) billingSummary(w http.ResponseWriter, r *http.Request) {
 		p := a.cfg.provider(g.Provider)
 		rows[i] = billingRow{
 			ID: m.ID, Name: m.Name, Provider: p.Name, Group: g.Name, Model: m.Model,
-			Multiplier: g.Multiplier, Interval: m.Interval, Enabled: m.Enabled && g.Enabled && p.Enabled,
+			Multiplier: g.Multiplier, Interval: m.Interval, Schedule: m.Schedule, Enabled: m.Enabled && g.Enabled && p.Enabled,
 		}
 	}
 	a.Unlock()

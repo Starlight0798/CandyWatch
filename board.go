@@ -61,6 +61,7 @@ type BoardOptions struct {
 	Tokens       bool         `json:"tokens"`
 	Multiplier   bool         `json:"multiplier"`
 	Price        bool         `json:"price"`
+	EndToEnd     bool         `json:"endToEnd"`
 	Routes       []BoardRoute `json:"routes"`
 
 	ContextHeatmap  bool `json:"contextHeatmap"`
@@ -412,6 +413,7 @@ func (a *App) boardAPI(cfg Config, b BoardOptions, revision string) http.Handler
 				"mode": b.Mode, "days": b.Days, "revision": revision, "order": b.Order,
 				"summary": b.Summary, "method": b.Method, "filters": b.Filters,
 				"timeline": b.Timeline, "details": b.Details, "ranking": b.Ranking, "events": b.Events,
+				"endToEnd": b.EndToEnd,
 			}, nil)
 			return
 		}

@@ -19,6 +19,7 @@ import type {
   State,
 } from "./types";
 import { t, english } from "./i18n";
+import { scheduleLabel } from "./schedule";
 import "./providers.css";
 
 type Kind = "providers" | "connections" | "monitors";
@@ -717,7 +718,7 @@ export function Providers({ snapshot, buckets, open, save, go, busy }: Props) {
                                     : `${t("推理", "Reasoning effort:")} ${m.effort}`}
                                 </span>
                                 <span>
-                                  {t("每", "Every")} {m.interval}s
+                                  {scheduleLabel(m)}
                                 </span>
                                 {s.last && (
                                   <span>

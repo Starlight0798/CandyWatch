@@ -187,6 +187,11 @@ func TestStreamMetadataWithoutEndEvent(t *testing.T) {
 func TestStreamInterimUsage(t *testing.T) {
 	const start = `{"type":"message_start","message":{"usage":{"input_tokens":7,"output_tokens":1}}}`
 	for _, tc := range []struct{ name, protocol, body, status string }{
+		{"chat error", "chat", data(chatText) + data(`{"error":{"code":"server_error"},"usage":{"prompt_tokens":7,"completion_tokens":3,"completion_tokens_details":{"reasoning_tokens":2}}}`), "error"},
+		{"responses failed", "responses", data(respText) + data(`{"type":"response.failed","response":{"status":"failed","usage":{"input_tokens":7,"output_tokens":3,"output_tokens_details":{"reasoning_tokens":2}}}}`), "error"},
+		{"responses inconsistent finish", "responses", data(`{"type":"response.completed","response":{"status":"in_progress","usage":{"input_tokens":7,"output_tokens":3}}}`), "error"},
+		{"anthropic malformed delta", "anthropic", data(`{"type":"message_delta","delta":1,"usage":{"input_tokens":7,"output_tokens":3,"output_tokens_details":{"thinking_tokens":2}}}`), "error"},
+		{"gemini error", "gemini", data(`{"error":{"code":429},"usageMetadata":{"promptTokenCount":7,"candidatesTokenCount":3,"thoughtsTokenCount":2}}`), "error"},
 		{"anthropic interrupted", "anthropic", data(start) + data(claudeText), "incomplete"},
 		{"anthropic missing final usage", "anthropic", data(start) + data(claudeText) + data(claudeStop) + data(`{"type":"message_stop"}`), "ok"},
 		{"gemini interrupted", "gemini", data(`{"usageMetadata":{"promptTokenCount":7,"candidatesTokenCount":1}}`) + data(geminiText), "incomplete"},
@@ -201,7 +206,7 @@ func TestStreamInterimUsage(t *testing.T) {
 			}))
 			defer s.Close()
 			got := probe.Run(t.Context(), s.Client(), streamConfig(tc.protocol, s.URL), "hello")
-			if got.Status != tc.status || got.Input == nil || *got.Input != 7 || got.Output != nil {
+			if got.Status != tc.status || got.Input == nil || *got.Input != 7 || got.Output != nil || got.Reasoning != nil {
 				t.Fatalf("expected input only, got %+v", got)
 			}
 		})

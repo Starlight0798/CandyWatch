@@ -48,6 +48,7 @@ type Channel struct {
 	Secret          *string `json:"secret,omitempty"`
 	Bot             bool    `json:"bot,omitempty"`
 	ReportTime      string  `json:"reportTime,omitempty"`
+	Aggregate       bool    `json:"aggregate,omitempty"`
 	Startup         bool    `json:"startup,omitempty"`
 	SiteURL         string  `json:"siteURL,omitempty"`
 	RemindAfter     int     `json:"remindAfter,omitempty"`
@@ -87,6 +88,7 @@ type Monitor struct {
 	PriceID        string   `json:"priceId,omitempty"`
 	InputThreshold *int     `json:"inputThreshold"`
 
+	Schedule      *Schedule            `json:"schedule,omitempty"`
 	ContextNotify *ContextNotifyConfig `json:"contextNotify,omitempty"`
 }
 type Config struct {
@@ -310,6 +312,9 @@ func (c *Config) prepare(old Config) error {
 		}
 		if m.Interval < 10 || m.Interval > 86400 || m.Timeout < 1 || m.Timeout > 300 || m.Timeout > m.Interval {
 			return errors.New("间隔须为 10–86400 秒，超时须为 1–300 秒且不超过间隔")
+		}
+		if err := m.Schedule.validate(m.Timeout); err != nil {
+			return fmt.Errorf("%s: %w", m.Name, err)
 		}
 		if m.Consecutive < 1 || m.Consecutive > 100 || m.Window < 1 || m.Window > 100 || m.Failures < 1 || m.Failures > m.Window || m.Recovery < 1 || m.Recovery > 100 {
 			return errors.New("告警或恢复阈值无效")

@@ -216,8 +216,19 @@ func (s *Store) transaction(fn func(*sql.Tx) error) error {
 	}
 	return tx.Commit()
 }
+
+// Missing LastRunID is a legacy state; zero explicitly clears the pointer
+// without deleting history when the probe target changes.
+type persistedProgress struct {
+	Progress
+	LastRunID *int64 `json:"lastRunId"`
+}
+
 func saveState(tx *sql.Tx, id string, st *State) error {
-	p := st.Progress
+	p := persistedProgress{Progress: st.Progress, LastRunID: new(int64)}
+	if st.Last != nil {
+		*p.LastRunID = st.Last.ID
+	}
 	// A config save during a probe must also preserve the interrupted-call guard.
 	if st.Running && !st.Queued {
 		p.Unknown = true
@@ -232,6 +243,10 @@ func (s *Store) historyWindow(monitor string, before int64, limit int, span peri
 	return s.versionHistory(monitor, before, limit, span, candy.Version)
 }
 func (s *Store) versionHistory(monitor string, before int64, limit int, span period, version int) ([]Run, error) {
+	return s.historyPage(monitor, before, 0, limit, span, version, "")
+}
+
+func (s *Store) historyPage(monitor string, before, after int64, limit int, span period, version int, status string) ([]Run, error) {
 	query := `SELECT r.id,r.data,q.question FROM runs r JOIN rounds q ON q.id=r.round WHERE q.question->>'version'=?`
 	args := []any{version}
 	if span.To != 0 {
@@ -245,6 +260,16 @@ func (s *Store) versionHistory(monitor string, before int64, limit int, span per
 	if before > 0 {
 		query += ` AND r.id<?`
 		args = append(args, before)
+	}
+	if after > 0 {
+		query += ` AND r.id>?`
+		args = append(args, after)
+	}
+	if status == "abnormal" {
+		query += ` AND r.data->>'status'<>'pass'`
+	} else if status != "" {
+		query += ` AND r.data->>'status'=?`
+		args = append(args, status)
 	}
 	rows, err := s.Query(query+` ORDER BY r.id DESC LIMIT ?`, append(args, limit)...)
 	if err != nil {

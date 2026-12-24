@@ -52,6 +52,7 @@ export interface Channel {
   secret?: string;
   bot?: boolean;
   reportTime?: string;
+  aggregate?: boolean;
   startup?: boolean;
   siteURL?: string;
   remindAfter?: number;
@@ -72,6 +73,7 @@ export interface Monitor {
   effort: "" | "low" | "medium" | "high";
   maxTokens: number;
   interval: number;
+  schedule?: { start: string; end: string; interval: number };
   timeout: number;
   enabled: boolean;
   consecutive: number;
@@ -168,6 +170,7 @@ export interface State {
   driftHigh: boolean;
   slowed: boolean;
   baselineSamples: number;
+  incidents?: Record<string, { Since: number; Reason: string; Until?: number }>;
   used: number;
   spent: number;
   spentCny: number;

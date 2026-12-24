@@ -32,6 +32,8 @@ import type {
   Price,
   Provider,
 } from "./types";
+import { newId } from "./newId";
+import { scheduleSeconds, dailyRequests, secondsPerDay } from "./schedule";
 import { matchPrice } from "./pricing";
 import { t, english } from "./i18n";
 import "./editor.css";
@@ -73,19 +75,6 @@ const destinations = {
   telegram: "Telegram",
   webhook: "Webhook",
 };
-
-function newId() {
-  if (crypto.randomUUID) return crypto.randomUUID();
-  // HTTP 上可能只有 getRandomValues 可用，按 UUID v4 设置版本与变体位。
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  return Array.from(
-    bytes,
-    (b, i) =>
-      ([4, 6, 8, 10].includes(i) ? "-" : "") + b.toString(16).padStart(2, "0"),
-  ).join("");
-}
 
 function upsert<T extends { id: string }>(
   items: T[],
@@ -682,6 +671,7 @@ function updatedConfig(
       ...(bot && { bot }),
       ...(siteURL && { siteURL }),
       ...(reportTime && { reportTime }),
+      ...(data.has("aggregate") && { aggregate: true }),
       ...(data.has("startup") && { startup: true }),
       ...(data.has("reminders") && {
         remindAfter: positiveInt(
@@ -798,6 +788,39 @@ function updatedConfig(
   };
   const interval = number("interval"),
     timeout = number("timeout");
+  const schedule = data.has("schedule")
+    ? {
+        start: text("scheduleStart"),
+        end: text("scheduleEnd"),
+        interval: number("scheduleInterval"),
+      }
+    : undefined;
+  if (schedule) {
+    if (!scheduleSeconds(schedule))
+      throw new FieldError(
+        "scheduleEnd",
+        t(
+          "请填写不同的起止时间（HH:mm）。",
+          "Enter different start and end times (HH:mm).",
+        ),
+      );
+    if (schedule.interval < 10 || schedule.interval > secondsPerDay)
+      throw new FieldError(
+        "scheduleInterval",
+        t(
+          "分时间隔须为 10–86400 秒。",
+          "The scheduled interval must be 10–86400 seconds.",
+        ),
+      );
+    if (timeout > schedule.interval)
+      throw new FieldError(
+        "timeout",
+        t(
+          "超时时间不能超过分时间隔。",
+          "The timeout cannot exceed the scheduled interval.",
+        ),
+      );
+  }
   const window = number("window"),
     failures = number("failures");
   if (timeout > interval)
@@ -929,6 +952,7 @@ function updatedConfig(
     enabled,
     maxTokens: number("maxTokens"),
     interval,
+    ...(schedule && { schedule }),
     timeout,
     window,
     failures,
@@ -1585,12 +1609,14 @@ function SettingSwitch({
   label,
   hint,
   initial,
+  onToggle,
   children,
 }: {
   name: string;
   label: string;
   hint: string;
   initial?: boolean;
+  onToggle?: (enabled: boolean) => void;
   children?: ReactNode;
 }) {
   const [on, setOn] = useState(initial === true);
@@ -1613,7 +1639,10 @@ function SettingSwitch({
           name={name}
           aria-label={label}
           checked={on}
-          onChange={(e) => setOn(e.target.checked)}
+          onChange={(e) => {
+            setOn(e.target.checked);
+            onToggle?.(e.target.checked);
+          }}
         />
       </label>
       {children && (
@@ -1692,6 +1721,15 @@ function NotificationFields({ item }: { item?: Channel }) {
             />
           </Field>
         </SettingSwitch>
+        <SettingSwitch
+          name="aggregate"
+          label={t("聚合同类故障", "Group similar alerts")}
+          hint={t(
+            "短暂等待，将同一供应商下多条线路的同类故障合并发送。",
+            "Briefly hold similar alerts from different routes of one provider and send them together.",
+          )}
+          initial={!!item?.aggregate}
+        />
         <SettingSwitch
           name="startup"
           label={t("启动通知", "Startup notification")}
@@ -1962,7 +2000,6 @@ function ChannelFields({ item }: { item?: Channel }) {
   );
 }
 
-const secondsPerDay = 86_400;
 const tokensPerPriceUnit = 1_000_000;
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -2090,6 +2127,7 @@ function CostEstimate({
   monitor,
   buckets,
   interval,
+  schedule,
   plan,
   protocol,
 }: Pick<Props, "buckets" | "config"> & {
@@ -2098,6 +2136,7 @@ function CostEstimate({
   item?: Monitor;
   monitor?: string;
   interval: number | null;
+  schedule: Monitor["schedule"];
   plan: ReturnType<typeof monitorPlan>;
   protocol: Monitor["protocol"];
 }) {
@@ -2182,7 +2221,7 @@ function CostEstimate({
               : null,
           { CNY: 0, USD: 0 },
         );
-  const requestsPerDay = interval === null ? null : secondsPerDay / interval;
+  const requestsPerDay = dailyRequests(interval, schedule);
   const overBudget = costs.filter(
     (cost) =>
       cost &&
@@ -2470,8 +2509,8 @@ function CostEstimate({
         )}
         <small>
           {t(
-            "按正常间隔预估，已计入分组倍率和供应商充值比例，不考虑退避、每日预算和运行次数上限。",
-            "Estimates use the regular interval, group multiplier and provider top-up rate. They exclude backoff, daily budgets and run limits.",
+            "按各时段的时长与间隔预估，已计入分组倍率和供应商充值比例，不考虑退避、每日预算和运行次数上限。",
+            "Estimates use each period’s duration and interval, the group multiplier and provider top-up rate. They exclude backoff, daily budgets and run limits.",
           )}
         </small>
       </AdvancedSection>
@@ -2484,9 +2523,9 @@ function CostEstimate({
               : t("计划请求量", "Planned requests")}
           </strong>
           <span>
-            {interval === null
+            {requestsPerDay === null
               ? "—"
-              : tokens.format((count * secondsPerDay) / interval)}{" "}
+              : tokens.format(count * requestsPerDay)}{" "}
             {t("次 / 天", "requests/day")}
           </span>
         </div>
@@ -2602,6 +2641,7 @@ function CostEstimate({
                 protocol,
                 stream,
                 interval,
+                schedule,
                 mode,
                 mode === "manual" ? priceId : null,
                 prices.map((p) => p && [p.input, p.output, p.cached]),
@@ -2649,6 +2689,14 @@ function MonitorFields({
   const [interval, setIntervalSeconds] = useState<number | null>(
     initialInterval,
   );
+  const [scheduled, setScheduled] = useState(!!item?.schedule);
+  const [schedule, setSchedule] = useState(
+    item?.schedule ?? {
+      start: "22:00",
+      end: "08:00",
+      interval: Math.min(initialInterval * 2, secondsPerDay),
+    },
+  );
   const [suggestion, setSuggestion] = useState("");
   const editing = item !== undefined && copyId === undefined;
   const available = config.connections.filter((c) =>
@@ -2659,6 +2707,9 @@ function MonitorFields({
     : available.find((c) => c.id === parentId)?.id;
   const [ids, setIds] = useState(initialGroup ? [initialGroup] : []);
   const [batch, setBatch] = useState(initialBatch === true);
+  const firstSingle = !item && !batch && config.monitors.length === 0;
+  const [limit, setLimit] = useState<string>();
+  const runLimit = limit ?? item?.runLimit ?? (firstSingle ? 1 : "");
   const [model, setModel] = useState(item?.model ?? "");
   const [protocol, setProtocol] = useState<Monitor["protocol"]>(
     item?.protocol ?? "",
@@ -3070,17 +3121,30 @@ function MonitorFields({
         </div>
       )}
       <h3>{t("高级设置", "Advanced settings")}</h3>
+      {firstSingle && Number(runLimit) === 1 && (
+        <small className="ce-warning">
+          {t(
+            "首条监控默认只运行 1 次，避免持续扣费。如需持续检测，请在「探测与运行」中清空运行次数上限。",
+            "Your first monitor defaults to one run to avoid recurring charges. For continuous checks, clear the run limit under Probes and runs.",
+          )}
+        </small>
+      )}
       <div className="ce-sections">
         <AdvancedSection
           icon={Timer}
           title={t("探测与运行", "Probes and runs")}
           hint={
-            interval === null
-              ? t("间隔 · 超时 · 次数", "Interval · Timeout · Runs")
-              : t(
-                  `每 ${interval} 秒探测一次`,
-                  `Probe every ${interval} seconds`,
+            scheduled
+              ? t(
+                  `分时检测 · ${schedule.start}–${schedule.end}`,
+                  `Daily schedule · ${schedule.start}–${schedule.end}`,
                 )
+              : interval === null
+                ? t("间隔 · 超时 · 次数", "Interval · Timeout · Runs")
+                : t(
+                    `每 ${interval} 秒探测一次`,
+                    `Probe every ${interval} seconds`,
+                  )
           }
         >
           <div className="ce-grid">
@@ -3125,6 +3189,63 @@ function MonitorFields({
               />
             </Field>
           </div>
+          <SettingSwitch
+            name="schedule"
+            label={t("分时检测", "Daily schedule")}
+            hint={t(
+              "按服务端本地时间，含开始、不含结束。结束早于开始表示跨午夜，其余时间使用监控间隔。",
+              "Server local time, start inclusive and end exclusive. An earlier end crosses midnight. The regular interval applies outside this period.",
+            )}
+            initial={scheduled}
+            onToggle={setScheduled}
+          >
+            <div className="ce-grid ce-trio">
+              <Field label={t("开始时间", "Start time")}>
+                <input
+                  required
+                  type="time"
+                  name="scheduleStart"
+                  defaultValue={schedule.start}
+                  onChange={(e) =>
+                    setSchedule({ ...schedule, start: e.target.value })
+                  }
+                />
+              </Field>
+              <Field label={t("结束时间", "End time")}>
+                <input
+                  required
+                  type="time"
+                  name="scheduleEnd"
+                  defaultValue={schedule.end}
+                  onChange={(e) =>
+                    setSchedule({ ...schedule, end: e.target.value })
+                  }
+                />
+              </Field>
+              <Field
+                label={t("分时间隔（秒）", "Scheduled interval (s)")}
+                hint={t(
+                  "10–86400 秒，不小于超时时间",
+                  "10–86400 seconds, at least the timeout",
+                )}
+              >
+                <input
+                  required
+                  type="number"
+                  name="scheduleInterval"
+                  min={10}
+                  max={secondsPerDay}
+                  defaultValue={schedule.interval}
+                  onChange={(e) =>
+                    setSchedule({
+                      ...schedule,
+                      interval: previewValue(e.currentTarget) ?? 0,
+                    })
+                  }
+                />
+              </Field>
+            </div>
+          </SettingSwitch>
           <Field
             label={t("运行次数上限", "Run limit")}
             hint={t(
@@ -3140,7 +3261,8 @@ function MonitorFields({
                 "Limit the total number of runs for this monitor",
               )}
               min={1}
-              defaultValue={item?.runLimit ?? ""}
+              value={runLimit}
+              onChange={(e) => setLimit(e.target.value)}
               placeholder={t("留空不限次数", "Leave blank for unlimited runs")}
             />
           </Field>
@@ -3377,6 +3499,7 @@ function MonitorFields({
           protocol={protocol}
           buckets={buckets}
           interval={interval}
+          schedule={scheduled ? schedule : undefined}
           item={item}
           config={config}
           models={models}

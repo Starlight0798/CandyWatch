@@ -417,8 +417,8 @@ function Comparison({
                 if (
                   window.confirm(
                     t(
-                      `确认更改「${monitor.name}」的协议、流式与推理强度？保存后会中止其他正在运行的诊断。`,
-                      `Change protocol, streaming and reasoning effort for “${monitor.name}”? Saving stops other active diagnostics.`,
+                      `确认更改「${monitor.name}」的协议、流式与推理强度？`,
+                      `Change protocol, streaming and reasoning effort for “${monitor.name}”?`,
                     ) +
                       `\n${job.model}\n${label(job.baseline)} → ${label(best.variant)}`,
                   )

@@ -65,6 +65,7 @@ type Config = {
   details: boolean;
   ranking: boolean;
   events: boolean;
+  endToEnd: boolean;
   revision: string;
 };
 type Point = {
@@ -86,6 +87,7 @@ type Route = Counts & {
   status:
     "paused" | "unknown" | "normal" | "wrong" | "quality" | "down" | "drift";
   avgMs: number | null;
+  endToEnd?: number;
   multiplier?: number;
   price?: { input: number; output: number };
   contextPatterns?: { samples: number; pattern: keyof typeof patternLabels };
@@ -143,9 +145,11 @@ const latency = (ms: number | null) => (ms === null ? "—" : `${number(ms)} ms`
 const percent = (ratio: number | null) =>
   ratio === null ? "—" : `${number(100 * ratio)}%`;
 const accuracy = (r: Counts) => (r.valid ? r.correct / r.valid : null);
+const endToEnd = (r: Counts) => (r.total ? r.correct / r.total : null);
 const availability = (r: Counts) => (r.total ? r.valid / r.total : null);
 const labels = {
   accuracy: t("正确率", "Accuracy"),
+  endToEnd: t("端到端答对率", "End-to-end accuracy"),
   availability: t("可用率", "Availability"),
   speed: t("平均耗时", "Avg latency"),
   route: t("线路", "Route"),
@@ -614,7 +618,15 @@ function Trend({ values }: { values: (number | null)[] }) {
   );
 }
 
-function Summary({ rows, timeline }: { rows: Row[]; timeline: boolean }) {
+function Summary({
+  rows,
+  timeline,
+  showEndToEnd,
+}: {
+  rows: Row[];
+  timeline: boolean;
+  showEndToEnd: boolean;
+}) {
   const totals = { total: 0, correct: 0, valid: 0 };
   const history = Array.from(
     { length: rows.length ? rows[0].bins.length : 0 },
@@ -735,6 +747,21 @@ function Summary({ rows, timeline }: { rows: Row[]; timeline: boolean }) {
           </div>
           {timeline && <Trend values={history.map(availability)} />}
         </div>
+        {showEndToEnd && (
+          <div data-tone="endToEnd">
+            <div>
+              <span>
+                <Check />
+                {labels.endToEnd}
+              </span>
+              <strong>{percent(endToEnd(totals))}</strong>
+              <small>
+                {number(totals.correct)} / {number(totals.total)}
+              </small>
+            </div>
+            {timeline && <Trend values={history.map(endToEnd)} />}
+          </div>
+        )}
         <div data-tone="checks">
           <div>
             <span>
@@ -1068,6 +1095,7 @@ function Dashboard({
                   key={section}
                   rows={visible}
                   timeline={config.timeline}
+                  showEndToEnd={config.endToEnd}
                 />
               )
             );
@@ -1077,6 +1105,7 @@ function Dashboard({
                 key={section}
                 visible={visible.map(({ index }) => recentRows[index])}
                 timeline={config.timeline}
+                showEndToEnd={config.endToEnd}
                 heatmap={data.contextHeatmap}
                 start={timelineStart}
                 updated={data.updated}
@@ -1090,7 +1119,12 @@ function Dashboard({
           case "ranking":
             return (
               config.ranking && (
-                <Ranking key={section} rows={visible} min={data.minSamples} />
+                <Ranking
+                  key={section}
+                  rows={visible}
+                  min={data.minSamples}
+                  showEndToEnd={config.endToEnd}
+                />
               )
             );
           case "events":
@@ -1126,6 +1160,7 @@ function Dashboard({
 function Routes({
   visible,
   timeline,
+  showEndToEnd,
   heatmap,
   start,
   updated,
@@ -1141,6 +1176,7 @@ function Routes({
   busy: boolean;
   visible: Row[];
   timeline: boolean;
+  showEndToEnd: boolean;
   heatmap?: boolean;
   start: number;
   updated: number;
@@ -1254,6 +1290,12 @@ function Routes({
                   {labels.availability}
                   <b>{percent(availability(r))}</b>
                 </span>
+                {showEndToEnd && (
+                  <span>
+                    {labels.endToEnd}
+                    <b>{percent(r.endToEnd ?? null)}</b>
+                  </span>
+                )}
                 <span>
                   {labels.speed}
                   <b>{latency(r.avgMs)}</b>
@@ -1371,11 +1413,26 @@ function CostImpact({ cost }: { cost: NonNullable<Route["contextCost"]> }) {
   );
 }
 
-const metrics = { accuracy, availability, speed: (r: Route) => r.avgMs };
+const metrics = {
+  accuracy,
+  availability,
+  endToEnd: (r: Route) => r.endToEnd ?? null,
+  speed: (r: Route) => r.avgMs,
+};
 type Metric = keyof typeof metrics;
-const columns = Object.keys(metrics) as Metric[];
 
-function Ranking({ rows, min }: { rows: Row[]; min: number }) {
+function Ranking({
+  rows,
+  min,
+  showEndToEnd,
+}: {
+  rows: Row[];
+  min: number;
+  showEndToEnd: boolean;
+}) {
+  const columns = (Object.keys(metrics) as Metric[]).filter(
+    (key) => key !== "endToEnd" || showEndToEnd,
+  );
   const [sort, setSort] = useState<{ key: Metric; asc: boolean }>({
     key: "accuracy",
     asc: false,
@@ -1570,6 +1627,14 @@ function Method({ config }: { config: Config }) {
           "Availability = valid checks / all checks. Accuracy = correct / valid checks. Wrong answers and format errors are valid but not correct. Failed requests count toward the total. Lower average latency is faster. A dash means no measurement.",
         )}
       </p>
+      {config.endToEnd && (
+        <p>
+          {t(
+            "端到端答对率 = 数值和格式均正确的请求数 / 全部请求数。错误、超时和不完整响应均计入分母。无请求时显示 —。",
+            "End-to-end accuracy = strict passes / all requests. Both the answer and format must be correct. Errors, timeouts and incomplete responses count toward the total. A dash indicates no requests.",
+          )}
+        </p>
+      )}
       {config.timeline && (
         <p>
           {t(

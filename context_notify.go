@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/Starlight0798/CandyWatch/internal/notify"
@@ -46,6 +47,7 @@ type contextNotifyState struct {
 	RaisedDay  string
 	ModeDay    string
 	CostDay    string
+	PriorCost  string `json:",omitempty"`
 	SummaryDay string
 }
 
@@ -220,8 +222,7 @@ func (a *App) observeContext(tx *sql.Tx, m Monitor, r Run, now int64) error {
 		return err
 	}
 	s.LastID = r.ID
-	start := midnight(time.Unix(r.At, 0))
-	day := start.Format(time.DateOnly)
+	day := time.Unix(r.At, 0).Format(time.DateOnly)
 	if cfg.DailySummary && s.SummaryDay == "" {
 		s.SummaryDay = day
 	}
@@ -247,22 +248,53 @@ func (a *App) observeContext(tx *sql.Tx, m Monitor, r Run, now int64) error {
 			}
 		}
 	}
-	if cfg.DailyCNY != nil && s.CostDay != day {
-		// Later peers and pricing backfills can revise an earlier row. Use
-		// the stored V2 differences, never upper bounds or cached totals.
-		var positive float64
-		err := tx.QueryRow(`SELECT total(max(0,data->>'$.overhead.extraCny')) FROM current_runs
- WHERE monitor=? AND at>=? AND at<?`, m.ID, start.Unix(), start.AddDate(0, 0, 1).Unix()).Scan(&positive)
-		if err != nil {
-			return err
-		}
-		if positive > *cfg.DailyCNY {
-			s.CostDay = day
-			text := fmt.Sprintf("%s 已知正额外费用 ¥%.6f，超过阈值 ¥%g（相对未缓存基线，不计上限估算）。", day, positive, *cfg.DailyCNY)
-			if err := a.contextMessage(tx, m, "cost", text, now); err != nil {
-				return err
-			}
-		}
+	return s.save(tx, m.ID)
+}
+
+func (m Monitor) notifiesContextCost() bool {
+	return m.ContextNotify != nil && m.ContextNotify.Enabled && m.ContextNotify.DailyCNY != nil && len(m.Channels) > 0
+}
+
+func (a *App) settleContextCost(tx *sql.Tx, r *Run, now int64) error {
+	// A faster monitor can complete another round while its peers are
+	// queued. Never count that other round's provisional row in this bill.
+	pending := slices.DeleteFunc(a.pendingCost[r.Monitor], func(id int64) bool { return id == r.ID })
+	if len(pending) == 0 {
+		delete(a.pendingCost, r.Monitor)
+	} else {
+		a.pendingCost[r.Monitor] = pending
+	}
+	m := a.cfg.monitor(r.Monitor)
+	if !m.notifiesContextCost() {
+		return nil
+	}
+	s, err := loadContextNotify(tx, m.ID)
+	start := midnight(time.Unix(r.At, 0))
+	day := start.Format(time.DateOnly)
+	if err != nil || s.LastID < r.ID || s.CostDay == day || s.PriorCost == day {
+		return err
+	}
+	// Use only stored V2 differences, never upper bounds or cached totals.
+	query := `SELECT total(max(0,data->>'$.overhead.extraCny')) FROM current_runs
+ WHERE monitor=? AND at>=? AND at<?`
+	args := []any{m.ID, start.Unix(), start.AddDate(0, 0, 1).Unix()}
+	if len(pending) > 0 {
+		query += ` AND id NOT IN (SELECT value FROM json_each(?))`
+		args = append(args, encoded(pending))
+	}
+	var positive float64
+	if err := tx.QueryRow(query, args...).Scan(&positive); err != nil {
+		return err
+	}
+	limit := *m.ContextNotify.DailyCNY
+	if positive <= limit {
+		return nil
+	}
+	// Rounds spanning midnight may settle in reverse date order.
+	s.PriorCost, s.CostDay = s.CostDay, day
+	text := fmt.Sprintf("%s 已知正额外费用 ¥%.6f，超过阈值 ¥%g（相对未缓存基线，不计上限估算）。", day, positive, limit)
+	if err := a.contextMessage(tx, m, "cost", text, now); err != nil {
+		return err
 	}
 	return s.save(tx, m.ID)
 }

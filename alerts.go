@@ -91,7 +91,9 @@ func (a *App) alertMessage(m Monitor, st *State, title, reason string, now int64
 		if r.Error != "" {
 			fmt.Fprintf(&body, "\n诊断：%s", fieldText(r.Error))
 		}
-		if st.delay(m) > 0 {
+		if st.delay(m) > 0 && m.Schedule != nil {
+			fmt.Fprintf(&body, "\n已自动降频，每 %d 个计划时点检测一次", *m.BackoffFactor)
+		} else if st.delay(m) > 0 {
 			fmt.Fprintf(&body, "\n已自动降频至每 %d 秒一次", int64(m.Interval)+st.delay(m))
 		}
 		if r.Question != nil {
@@ -235,13 +237,24 @@ type peerRound struct {
 }
 
 func (p *peerRound) finish(a *App, tx *sql.Tx, r *Run, now int64) error {
-	if r != nil && r.comparableInput() {
-		p.runs = append(p.runs, r)
-	}
 	p.pending--
+	if r != nil {
+		p.runs = append(p.runs, r)
+		if p.pending > 0 && a.cfg.monitor(r.Monitor).notifiesContextCost() {
+			a.pendingCost[r.Monitor] = append(a.pendingCost[r.Monitor], r.ID)
+		}
+	}
 	if p.pending > 0 {
 		return nil
 	}
+	// A history estimate can be revised in either direction by the last
+	// peer. Settle all returned jobs, even those outside the ratio sample.
+	for _, run := range p.runs {
+		if err := a.settleContextCost(tx, run, now); err != nil {
+			return err
+		}
+	}
+	p.runs = slices.DeleteFunc(p.runs, func(r *Run) bool { return !r.comparableInput() })
 	type group struct{ model, effort string }
 	type sample struct{ count, minimum int }
 	groups := make(map[group]sample)

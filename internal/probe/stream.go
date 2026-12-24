@@ -122,6 +122,15 @@ func (s *stream) acceptFinish(reason string, hasContent bool) bool {
 
 // Return only locally authored errors; neither SSE fields nor JSON errors are safe to log.
 func (s *stream) event(name string, data []byte) string {
+	// Error events can carry usage too. Discard prefix counts on every exit,
+	// before they can reach the bill or be inherited by a later event.
+	defer func() {
+		if s.finish == "" {
+			s.Usage.Completion, s.Usage.Details.Reasoning = nil, nil
+			s.Usage.Output, s.Usage.Breakdown.Reasoning, s.Usage.Breakdown.Thinking = nil, nil, nil
+			s.Metadata.Candidates, s.Metadata.Thoughts = nil, nil
+		}
+	}()
 	if s.protocol == "chat" && name != "error" && bytes.Equal(data, []byte("[DONE]")) {
 		s.done = true
 		return ""
@@ -192,11 +201,11 @@ func (s *stream) event(name string, data []byte) string {
 			}
 			s.appendText(text)
 		case "response.completed", "response.incomplete", "response.cancelled":
-			s.done = true
-			s.finish = strings.TrimPrefix(e.Type, "response.")
-			if e.Status != "" && e.Status != s.finish {
+			finish := strings.TrimPrefix(e.Type, "response.")
+			if e.Status != "" && e.Status != finish {
 				return invalidStream
 			}
+			s.done, s.finish = true, finish
 		}
 	case "anthropic":
 		switch e.Type {
@@ -240,13 +249,6 @@ func (s *stream) event(name string, data []byte) string {
 			}
 			break
 		}
-	}
-	// Before a finish reason, output counters (e.g. Anthropic message_start)
-	// describe a prefix. Never carry them into a final bill or a broken stream.
-	if s.finish == "" {
-		s.Usage.Completion, s.Usage.Details.Reasoning = nil, nil
-		s.Usage.Output, s.Usage.Breakdown.Reasoning, s.Usage.Breakdown.Thinking = nil, nil, nil
-		s.Metadata.Candidates, s.Metadata.Thoughts = nil, nil
 	}
 	return ""
 }

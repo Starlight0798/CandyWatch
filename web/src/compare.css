@@ -347,21 +347,24 @@ html.dark .cmp-view {
   font-weight: 500;
 }
 .cmp-rate {
-  width: 8.5%;
+  width: 8%;
+}
+.cmp-endToEnd {
+  width: 9.5%;
 }
 .cmp-diagnostic,
 .cmp-availability {
-  width: 7%;
+  width: 6.25%;
 }
 .cmp-ttft,
 .cmp-latency,
 .cmp-tps,
 .cmp-tokens {
-  width: 7.5%;
+  width: 6.5%;
 }
 .cmp-perPass,
 .cmp-cost {
-  width: 9.5%;
+  width: 8.5%;
 }
 .cmp-errors {
   width: 5%;
@@ -486,13 +489,13 @@ html.dark .cmp-view {
 }
 
 @container (width > 1140px) {
-  .cmp-sort:lang(en) button {
+  .cmp-sort button {
     white-space: normal;
     text-align: right;
     max-width: 100%;
   }
   .cmp-availability:lang(en) {
-    width: 8.5%;
+    width: 7.5%;
   }
 }
 @container (740px < width <= 990px) {
@@ -534,9 +537,6 @@ html.dark .cmp-view {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 12px;
     padding: 15px var(--gutter);
-  }
-  .cmp-ranking tbody td:first-of-type {
-    grid-column: span 2;
   }
   .cmp-ranking tbody .cmp-effort {
     padding-block: 0;

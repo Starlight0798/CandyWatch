@@ -15,7 +15,7 @@ const periods = {
   custom: t("自定义", "Custom"),
 };
 type Choice = keyof typeof periods;
-type Selection =
+export type Selection =
   | { kind: Exclude<Choice, "custom"> }
   | { kind: "custom"; from: number; to: number };
 function compute(range: Selection, now: number) {
@@ -39,8 +39,29 @@ function compute(range: Selection, now: number) {
     label,
   };
 }
+export function readRange(params: URLSearchParams): Selection {
+  const kind = params.get("range");
+  if (kind === "custom") {
+    const from = Number(params.get("from")),
+      to = Number(params.get("to"));
+    if (
+      Number.isSafeInteger(from) &&
+      Number.isSafeInteger(to) &&
+      from >= 0 &&
+      to > from &&
+      to - from <= 366 * 86400 &&
+      to <= 253402300799
+    )
+      return { kind, from, to };
+  } else if (kind && Object.hasOwn(periods, kind)) {
+    return { kind: kind as Exclude<Choice, "custom"> };
+  }
+  return { kind: "week" };
+}
 export function useWindow(version: string, reload: number) {
-  const [selection, set] = useState<Selection>({ kind: "week" });
+  const [selection, set] = useState<Selection>(() =>
+    readRange(new URLSearchParams(location.search)),
+  );
   const [tick, clock] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => {
@@ -308,6 +329,7 @@ const auditFields = new Map([
   ["推理强度", "Reasoning effort"],
   ["输出限制", "Output limit"],
   ["间隔 (秒)", "Interval (s)"],
+  ["分时时段", "Scheduled interval"],
   ["超时 (秒)", "Timeout (s)"],
   ["启用监控", "Monitor enabled"],
   ["启用分组", "Group enabled"],

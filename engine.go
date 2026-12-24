@@ -120,6 +120,15 @@ func (p *Progress) delay(m Monitor) int64 {
 	return int64((*m.BackoffFactor - 1) * m.Interval)
 }
 
+// Skip scheduled slots, even if the interval changes during backoff.
+func (p *Progress) applyBackoff(m Monitor) {
+	if p.delay(m) > 0 {
+		for range *m.BackoffFactor - 1 {
+			p.Next = scheduledNext(m, p.Next)
+		}
+	}
+}
+
 func (r *Run) comparableInput() bool {
 	return r.Input != nil && *r.Input > 0 && (r.Status == "pass" || r.Status == "wrong" || r.Status == "format")
 }
@@ -219,6 +228,7 @@ type App struct {
 	bots        map[string]botSession
 	diagnostics map[string]*activeDiagnostic
 	reported    map[string]string
+	pendingCost map[string][]int64
 }
 
 func newApp(s *Store) (*App, error) {
@@ -243,6 +253,7 @@ func newApp(s *Store) (*App, error) {
 	a.sending = make(map[string]bool)
 	a.bots = make(map[string]botSession)
 	a.reported = make(map[string]string)
+	a.pendingCost = make(map[string][]int64)
 	a.queues = make(map[string][]job)
 	a.retired = make(map[string]Daily)
 	rows, err := s.Query(`SELECT id,data FROM retired WHERE data->>'resetAt'>?`, time.Now().Unix())
@@ -271,14 +282,16 @@ func newApp(s *Store) (*App, error) {
 		if err = s.QueryRow(`SELECT data FROM states WHERE id=?`, m.ID).Scan(&b); err != nil {
 			return nil, err
 		}
-		if err = json.Unmarshal(b, &st.Progress); err != nil {
+		var saved persistedProgress
+		if err = json.Unmarshal(b, &saved); err != nil {
 			return nil, err
 		}
+		st.Progress = saved.Progress
 		last, err := s.history(m.ID, 0, 1)
 		if err != nil {
 			return nil, err
 		}
-		if len(last) > 0 {
+		if len(last) > 0 && (saved.LastRunID == nil || *saved.LastRunID == last[0].ID) {
 			st.Last = &last[0]
 			if st.Previous == 0 {
 				st.Previous = st.Last.Question.Answer
@@ -353,12 +366,13 @@ func (a *App) update(c Config) error {
 		if ok && st.Running {
 			return errors.New("该监控正在执行，请稍后编辑")
 		}
-		fresh := &State{Progress: Progress{CandyVersion: candy.Version, Next: next(time.Now().Unix(), m.Interval)}}
+		fresh := &State{Progress: Progress{CandyVersion: candy.Version, Next: scheduledNext(m, time.Now().Unix())}}
 		if sameTarget {
 			fresh.Last = st.Last
 			fresh.Progress = st.Progress
-			if old.Interval != m.Interval || old.Enabled != m.Enabled || st.delay(old) != st.delay(m) {
-				fresh.Next = next(time.Now().Unix(), m.Interval) + fresh.delay(m)
+			if old.Interval != m.Interval || !reflect.DeepEqual(old.Schedule, m.Schedule) || old.Enabled != m.Enabled || st.delay(old) != st.delay(m) {
+				fresh.Next = scheduledNext(m, time.Now().Unix())
+				fresh.applyBackoff(m)
 			}
 		}
 		if ok {
@@ -428,7 +442,7 @@ func (a *App) update(c Config) error {
 	if err != nil {
 		return err
 	}
-	a.stopDiagnostics("changed")
+	a.stopChangedDiagnostics(c)
 	a.stopChangedBots(c)
 	a.cfg = c
 	a.publishBoard(sharing)
@@ -556,7 +570,7 @@ func (a *App) lane(m Monitor) string {
 
 func reserve(tx *sql.Tx, st State, j job, now int64) (State, error) {
 	st.roll(now)
-	st.Next = next(now, j.m.Interval)
+	st.Next = scheduledNext(j.m, now)
 	st.Previous = j.q.Answer
 	st.Running = true
 	st.Queued = false
@@ -575,7 +589,7 @@ func (a *App) questionFailure(batch []Monitor, now int64, manual string, cause e
 		for _, m := range batch {
 			st := *a.states[m.ID]
 			if manual == "" {
-				st.Next = next(now, m.Interval)
+				st.Next = scheduledNext(m, now)
 				if err := saveState(tx, m.ID, &st); err != nil {
 					return err
 				}
@@ -590,7 +604,7 @@ func (a *App) questionFailure(batch []Monitor, now int64, manual string, cause e
 	}
 	if manual == "" {
 		for _, m := range batch {
-			a.states[m.ID].Next = next(now, m.Interval)
+			a.states[m.ID].Next = scheduledNext(m, now)
 		}
 	}
 	return fmt.Errorf("%w：%v", errQuestion, cause)
@@ -660,7 +674,7 @@ func (a *App) dispatchWith(now int64, manual string, generate func(map[int]bool)
 			var remaining []Monitor
 			var peers *peerRound
 			for _, m := range batch {
-				if m.PeerRatio != nil {
+				if m.PeerRatio != nil || m.notifiesContextCost() {
 					peers = &peerRound{}
 					break
 				}
@@ -781,7 +795,7 @@ func (a *App) execute(j job, conn Connection, pricing *Pricing) {
 	st := a.states[m.ID]
 	st.Running = false
 	st.observe(m, r.Status)
-	st.Next += st.delay(m)
+	st.applyBackoff(m)
 	st.observeBaseline(m, &r)
 	st.charge(r.Cost, r.CNY)
 	st.observeInput(m, r.Input)

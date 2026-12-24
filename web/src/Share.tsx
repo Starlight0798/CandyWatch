@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, Share2, ShieldCheck, X } from "lucide-react";
 import { english, t } from "./i18n";
+import { endToEndLabel, endToEndTip } from "./endToEnd";
 import { useCurrency } from "./pricing";
 import type { Bucket, Config, Currency } from "./types";
 import "./share.css";
@@ -147,6 +148,13 @@ function Panel({
       d: valid,
     },
     {
+      label: endToEndLabel,
+      detail: t("通过 / 全部", "Passed / total"),
+      tip: endToEndTip,
+      n: pass,
+      d: total,
+    },
+    {
       label: t("可用率", "Availability"),
       detail: t("有效 / 全部", "Valid / total"),
       n: valid,
@@ -154,8 +162,12 @@ function Panel({
     },
   ];
   const bottom = height - (stacked ? 112 : 96);
-  const valueSize = compare ? (portrait ? 60 : 48) : stacked ? 76 : 56;
-  const labelSize = compare && !portrait ? 19 : 23;
+  const rateGap = compare ? 16 : pad;
+  const rateWidth = stacked
+    ? width - 2 * pad
+    : (width - 2 * pad - (rates.length - 1) * rateGap) / rates.length;
+  const valueSize = compare ? (portrait ? 48 : 38) : 56;
+  const labelSize = compare ? (portrait ? 20 : 17) : 23;
   return (
     <g>
       <rect width={width} height={height} rx="28" fill="#fff" />
@@ -182,13 +194,17 @@ function Panel({
       >
         {`${count(total)} ${t("次检测", "checks")}`}
       </Line>
-      {rates.map(({ label, detail, n, d }, i) => {
-        const w = stacked ? width - pad * 2 : col;
+      {rates.map(({ label, detail, tip, n, d }, i) => {
+        const w = rateWidth;
         const ratio = d ? n / d : null;
+        const counts = `${count(n)} / ${count(d)}`;
+        const x = pad + (stacked ? 0 : i * (w + rateGap));
+        const y = stacked ? 110 + i * 176 : 98;
         return (
           <g
             key={label}
-            transform={`translate(${pad + (stacked ? 0 : i * (col + pad))} ${compare ? 108 : stacked ? 120 + i * 206 : 98})`}
+            data-tip={tip}
+            transform={`translate(${x} ${y})`}
           >
             <Line x={0} y={0} width={w} size={labelSize} color={muted}>
               {label}
@@ -226,8 +242,13 @@ function Panel({
               size={labelSize - 2}
               color={muted}
             >
-              {`${detail}  ${count(n)} / ${count(d)}`}
+              {compare ? detail : `${detail}  ${counts}`}
             </Line>
+            {compare && (
+              <Line x={0} y={valueSize + 98} width={w} size={labelSize}>
+                {counts}
+              </Line>
+            )}
           </g>
         );
       })}

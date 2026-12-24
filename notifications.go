@@ -71,83 +71,120 @@ func enqueue(tx *sql.Tx, ch Channel, topic string, e Event, msg notify.Message) 
 	return err
 }
 
+type delivery struct {
+	id             int64
+	channel, topic string
+	attempt        int
+	envelope
+}
+
+func (d *delivery) scan(rows *sql.Rows) error {
+	var raw []byte
+	if err := rows.Scan(&d.id, &d.channel, &d.topic, &d.attempt, &raw); err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, &d.envelope)
+}
+
+// Close the cursor before looking up companions: the store uses one connection.
+func (a *App) deliveryHeads(now int64) ([]delivery, error) {
+	rows, err := a.store.Query(`SELECT id,channel,topic,attempt,data FROM outbox WHERE id IN (SELECT min(id) FROM outbox WHERE due<=? GROUP BY channel)`, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var heads []delivery
+	for rows.Next() {
+		var d delivery
+		if err := d.scan(rows); err != nil {
+			return nil, err
+		}
+		if !a.sending[d.channel] {
+			heads = append(heads, d)
+		}
+	}
+	return heads, rows.Err()
+}
+
 // Call under App.Lock. Never hold it during HTTP I/O. A failed destination
 // doesn't block others, or newer alerts while an old one waits for retry.
 func (a *App) pump(now int64) error {
-	rows, err := a.store.Query(`SELECT id,channel,attempt,data FROM outbox WHERE id IN (SELECT min(id) FROM outbox WHERE due<=? GROUP BY channel)`, now)
+	heads, err := a.deliveryHeads(now)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		var channel string
-		var attempt int
-		var raw []byte
-		if err := rows.Scan(&id, &channel, &attempt, &raw); err != nil {
+	for _, head := range heads {
+		ch := a.cfg.channel(head.channel)
+		if ch.ID == "" {
+			return fmt.Errorf("投递渠道不存在：%s", head.channel)
+		}
+		batch, msg, err := a.deliveryBatch(ch, head, now)
+		if err != nil {
 			return err
 		}
-		if a.sending[channel] {
+		if len(batch) == 0 {
 			continue
 		}
-		ch := a.cfg.channel(channel)
-		if ch.ID == "" {
-			return fmt.Errorf("投递渠道不存在：%s", channel)
-		}
-		var env envelope
-		if err := json.Unmarshal(raw, &env); err != nil {
-			return err
-		}
-		a.sending[channel] = true
+		a.sending[ch.ID] = true
 		a.wg.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-			sendErr := notify.SendMessage(ctx, a.client, ch.target(), env.Message)
+			sendErr := notify.SendMessage(ctx, a.client, ch.target(), msg)
 			cancel()
 			a.Lock()
 			defer a.Unlock()
-			delete(a.sending, channel)
-			if err := a.finishDelivery(id, ch, env.Event, attempt, time.Now().Unix(), sendErr); err != nil {
+			delete(a.sending, ch.ID)
+			if err := a.finishDelivery(batch, ch, time.Now().Unix(), sendErr); err != nil {
 				log.Fatal("保存通知投递结果失败：", err)
 			}
 		})
 	}
-	return rows.Err()
+	return nil
 }
 
-func (a *App) finishDelivery(id int64, ch Channel, e Event, attempt int, now int64, sendErr error) error {
+func (a *App) finishDelivery(batch []delivery, ch Channel, now int64, sendErr error) error {
+	return a.store.transaction(func(tx *sql.Tx) error {
+		for _, d := range batch {
+			if err := d.record(tx, ch, now, sendErr); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (d delivery) record(tx *sql.Tx, ch Channel, now int64, sendErr error) error {
 	delays := [...]int64{10, 60, 300}
+	id, attempt, e := d.id, d.attempt, d.Event
 	e.Channel = ch.Name
 	e.At = now
-	return a.store.transaction(func(tx *sql.Tx) error {
-		if sendErr != nil {
-			e.Error = sendErr.Error()
+	if sendErr != nil {
+		e.Error = sendErr.Error()
+	}
+	if sendErr != nil && attempt < len(delays) {
+		delay := delays[attempt]
+		res, err := tx.Exec(`UPDATE outbox SET due=?,attempt=attempt+1 WHERE id=?`, now+delay, id)
+		if err != nil {
+			return err
 		}
-		if sendErr != nil && attempt < len(delays) {
-			delay := delays[attempt]
-			res, err := tx.Exec(`UPDATE outbox SET due=?,attempt=attempt+1 WHERE id=?`, now+delay, id)
-			if err != nil {
-				return err
-			}
-			n, err := res.RowsAffected()
-			if err != nil {
-				return err
-			}
-			if n == 1 {
-				e.Error += fmt.Sprintf(" · 第 %d 次失败，%d 秒后重试", attempt+1, delay)
-			} else {
-				e.Error += " · 任务已取消"
-			}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 1 {
+			e.Error += fmt.Sprintf(" · 第 %d 次失败，%d 秒后重试", attempt+1, delay)
 		} else {
-			if _, err := tx.Exec(`DELETE FROM outbox WHERE id=?`, id); err != nil {
-				return err
-			}
-			if sendErr != nil {
-				e.Error += " · 重试已用完"
-			}
+			e.Error += " · 任务已取消"
 		}
-		_, err := tx.Exec(`INSERT INTO events(data) VALUES(?)`, encoded(e))
-		return err
-	})
+	} else {
+		if _, err := tx.Exec(`DELETE FROM outbox WHERE id=?`, id); err != nil {
+			return err
+		}
+		if sendErr != nil {
+			e.Error += " · 重试已用完"
+		}
+	}
+	_, err := tx.Exec(`INSERT INTO events(data) VALUES(?)`, encoded(e))
+	return err
 }
 
 // Discard pending private data when its destination or scope is revoked.

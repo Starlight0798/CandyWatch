@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Config, Currency } from "./types";
 import { t, english } from "./i18n";
+import { endToEndLabel, endToEndTip } from "./endToEnd";
 import "./insights.css";
 
 type Props = {
@@ -78,6 +79,17 @@ const ratio = (x: number, n: number) => (n ? x / n : null);
 const cost = (s: Totals, n: number) =>
   s.known === s.n ? ratio(s.spend, n) : null;
 const interval = (v: Interval) => (v ? `${pct(v[0])} – ${pct(v[1])}` : "—");
+// Match insightWilson on the server, using all requests instead of valid responses.
+function endToEndInterval({ pass, n }: Totals): Interval {
+  if (!n) return null;
+  const z = 1.959963984540054;
+  const p = pass / n;
+  const scale = 1 + (z * z) / n;
+  const mid = (p + (z * z) / (2 * n)) / scale;
+  const radius = (z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / scale;
+  return [Math.max(0, mid - radius), Math.min(1, mid + radius)];
+}
+const endToEndColumn = `${endToEndLabel} · 95% Wilson${t("", " CI")}`;
 const condition = (r: Row) =>
   JSON.stringify([r.model, r.effort, r.protocol, r.stream]);
 const label = (r: Row) =>
@@ -119,6 +131,7 @@ const choices = [
   t("最经济", "Lowest cost"),
   t("最快", "Fastest"),
   t("最高质量", "Best quality"),
+  endToEndLabel,
   t("偏好推荐", "Weighted pick"),
 ];
 const rules = [
@@ -129,12 +142,13 @@ const rules = [
     "Lowest median end-to-end latency for valid responses",
   ),
   t("准确率 Wilson 下界最高", "Highest Wilson lower bound for accuracy"),
+  `${endToEndTip}${t("。按 95% Wilson 下界从高到低推荐", ". Highest 95% Wilson lower bound wins")}`,
   t(
-    "四项指标在合格线路内按极差归一化，加权得分最高；相同值计满分",
+    "五项指标在合格线路内按极差归一化，加权得分最高；相同值计满分",
     "Highest weighted score. Each metric is scaled from worst to best across eligible routes. If all routes tie on a metric, they all get full credit for it.",
   ),
 ];
-const equal = [25, 25, 25, 25];
+const equal = [20, 20, 20, 20, 20];
 
 const serverMessages = new Map([
   ["已停用或移除", "Disabled or removed"],
@@ -171,7 +185,8 @@ function recommendations(rows: Row[], minimum: number, weights: number[]) {
   const candidates: { row: Row; values: number[] }[] = [];
   for (const row of rows) {
     const s = row.current,
-      price = cost(s, s.pass);
+      price = cost(s, s.pass),
+      endToEnd = endToEndInterval(s);
     const reason =
       serverMessage(row.excluded) ||
       (s.n < minimum
@@ -182,14 +197,15 @@ function recommendations(rows: Row[], minimum: number, weights: number[]) {
       price === null ||
       s.ms.p50 === null ||
       !s.availability ||
-      !s.accuracy
+      !s.accuracy ||
+      !endToEnd
     ) {
       reasons.set(row, reason || t("缺少评分数据", "Missing data for scoring"));
       continue;
     }
     candidates.push({
       row,
-      values: [s.availability[0], -price, -s.ms.p50, s.accuracy[0]],
+      values: [s.availability[0], -price, -s.ms.p50, s.accuracy[0], endToEnd[0]],
     });
   }
   const ranges = weights.map((_, i) => {
@@ -207,7 +223,7 @@ function recommendations(rows: Row[], minimum: number, weights: number[]) {
     }
   candidates.sort(
     (a, b) =>
-      (total ? b.values[4] - a.values[4] : 0) ||
+      (total ? b.values[weights.length] - a.values[weights.length] : 0) ||
       a.row.monitor.localeCompare(b.row.monitor),
   );
   const winners = choices.map((_, i) => {
@@ -354,6 +370,12 @@ function metrics(money: Metric["format"], width: number): Metric[] {
       name: t("准确率", "Accuracy"),
       tip: t("答对 ÷ 有效回答", "Correct answers ÷ valid responses."),
       get: (s) => ratio(s.pass, s.valid),
+      format: pct,
+    },
+    {
+      name: endToEndLabel,
+      tip: endToEndTip,
+      get: (s) => ratio(s.pass, s.n),
       format: pct,
     },
   ];
@@ -517,6 +539,7 @@ function Breakdown({ rows, items }: { rows: Row[]; items: Metric[] }) {
           t("请求 / 有效 / 答对", "Requests / Valid / Correct"),
           t("可用率 · 95% Wilson", "Availability · 95% Wilson CI"),
           t("准确率 · 95% Wilson", "Accuracy · 95% Wilson CI"),
+          endToEndColumn,
           t("同轮匹配率", "Same-round match rate"),
           t("样本覆盖", "Sample coverage"),
           t("置信度", "Confidence"),
@@ -541,8 +564,8 @@ function Breakdown({ rows, items }: { rows: Row[]; items: Metric[] }) {
   const explain =
     tab === 0
       ? t(
-          "同轮匹配率 = 有同条件对手的请求占比；样本覆盖 = 参与轮次 ÷ 条件总轮次。置信度按两个 Wilson 区间中较宽者：≤10 个百分点为高，≤25 为中。",
-          "Same-round match rate is the share of requests with another monitor tested under the same conditions in the same round. Sample coverage is the share of rounds under those conditions in which this monitor participated. Confidence depends on the wider of the two Wilson intervals: high up to 10 percentage points, medium up to 25, low above 25.",
+          "同轮匹配率 = 有同条件对手的请求占比；样本覆盖 = 参与轮次 ÷ 条件总轮次。置信度按可用率与准确率的 Wilson 区间中较宽者：≤10 个百分点为高，≤25 为中。",
+          "Same-round match rate is the share of requests with another monitor tested under the same conditions in the same round. Sample coverage is the share of rounds under those conditions in which this monitor participated. Confidence uses the wider of the availability and accuracy Wilson intervals: high up to 10 percentage points, medium up to 25, low above 25.",
         )
       : tab === 1
         ? t(
@@ -564,6 +587,7 @@ function Breakdown({ rows, items }: { rows: Row[]; items: Metric[] }) {
         `${s.n} / ${s.valid} / ${s.pass}`,
         `${pct(ratio(s.valid, s.n))} · ${interval(s.availability)}`,
         `${pct(ratio(s.pass, s.valid))} · ${interval(s.accuracy)}`,
+        s.n ? `${pct(s.pass / s.n)} · ${interval(endToEndInterval(s))}` : "—",
         `${pct(ratio(s.matched, s.n))} (${s.matched}/${s.n})`,
         `${pct(ratio(s.n, s.rounds))} (${s.n}/${s.rounds})`,
         confidence(s),
@@ -662,7 +686,14 @@ function Breakdown({ rows, items }: { rows: Row[]; items: Metric[] }) {
             <tr>
               <th>{t("监控项", "Monitor")}</th>
               {columns.map((c) => (
-                <th key={c} data-tip={fields.find((m) => m.name === c)?.tip}>
+                <th
+                  key={c}
+                  data-tip={
+                    c === endToEndColumn
+                      ? endToEndTip
+                      : fields.find((m) => m.name === c)?.tip
+                  }
+                >
                   {c}
                 </th>
               ))}
@@ -742,7 +773,7 @@ function Routing({ rows, money }: { rows: Row[]; money: Metric["format"] }) {
         ))}
         <button
           type="button"
-          data-tip={t("恢复四项等权", "Reset all four weights to 25")}
+          data-tip={t("恢复五项等权", "Reset all five weights to 20")}
           onClick={() => setWeights(equal)}
         >
           {t("等权", "Equal weights")}
@@ -774,14 +805,14 @@ function Routing({ rows, money }: { rows: Row[]; money: Metric["format"] }) {
                   </strong>
                   <small>
                     {!best
-                      ? i === 4 && !total
+                      ? i === weights.length && !total
                         ? t("请设置权重", "Set at least one weight")
                         : t("无合格线路", "No eligible routes")
                       : i === 1
                         ? money(-value)
                         : i === 2
                           ? num(-value) + " ms"
-                          : i === 4
+                          : i === weights.length
                             ? num(value) + t(" 分", " / 100")
                             : t("下界 ", "Lower bound: ") + pct(value)}
                   </small>
@@ -804,7 +835,7 @@ function Routing({ rows, money }: { rows: Row[]; money: Metric["format"] }) {
               <span key={c.row.monitor} data-tip={title(c.row)}>
                 {c.row.name || c.row.monitor} ·{" "}
                 {total
-                  ? num(c.values[4]) + t(" 分", " / 100")
+                  ? num(c.values[weights.length]) + t(" 分", " / 100")
                   : t("已入选", "Eligible")}
               </span>
             ))}

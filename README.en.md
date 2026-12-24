@@ -43,7 +43,7 @@ In the simulated data below, both `orion-pro` routes return responses. At the ri
 
 ## Field results: strict pass rate and availability
 
-Across five rounds, all three routes used the same requested model ID, the Responses API, low reasoning effort and non-streaming requests. Of 15 requests, 8 produced gradable answers, all correct, and 7 returned HTTP errors. **Strict pass rate: 8/8 (100%). Availability: 8/15 (53.3%).**
+Across five rounds, all three routes used the same requested model ID, the Responses API, low reasoning effort and non-streaming requests. Of 15 requests, 8 produced gradable answers, all correct, and 7 returned HTTP errors. **Strict pass rate: 8/8 (100%). Availability and end-to-end accuracy: both 8/15 (53.3%).** End-to-end accuracy divides strict passes by all requests, so it drops below availability when a gradable answer fails.
 
 | Route | Gradable / sent | Strict passes / gradable | Observations |
 | --- | ---: | ---: | --- |
@@ -64,6 +64,8 @@ sh init.sh && docker compose up -d --build
 ```
 
 Open **<http://127.0.0.1:8080>** and sign in with `CANDY_PASSWORD` from `.env`. For a remote Linux host, keep `ssh -N -L 8080:127.0.0.1:8080 user@server` running on your computer. Restrict the admin port to local access. Store `CANDY_KEY` separately from database backups; encrypted settings depend on the original key. Run `init.sh` only for initial setup.
+
+With no providers configured, use **Quick start** on the overview to create a provider, group and monitor together. Saving sends one potentially billable request. Review the result and token usage before enabling checks every five minutes. Alternatively, use advanced setup:
 
 1. **Provider** — the service name and base URL.
 2. **Group** — a route under that provider: API key, protocol, streaming and billing multiplier.

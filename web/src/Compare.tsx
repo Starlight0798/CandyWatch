@@ -19,6 +19,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { t, english } from "./i18n";
+import { endToEndLabel, endToEndPercent, endToEndTip } from "./endToEnd";
 import { useCurrency } from "./pricing";
 import { summarizeCost } from "./Cost";
 import type {
@@ -40,6 +41,8 @@ use([
 ]);
 
 type Props = {
+  model?: string;
+  onModelChange: (value: string) => void;
   config: Config;
   span: TimeSpan;
   show: (run: Run) => void;
@@ -55,7 +58,13 @@ const minutes = { 1: 1, 6: 5, 24: 15, 168: 60 };
 const HOUR = 3600;
 const MAX_POINTS = 744;
 const streamKeys = ["ttft", "tps"] as const;
-const rateKeys = ["rate", "math", "adherence", "availability"] as const;
+const rateKeys = [
+  "rate",
+  "endToEnd",
+  "math",
+  "adherence",
+  "availability",
+] as const;
 type RateKey = (typeof rateKeys)[number];
 const metrics = [
   ...rateKeys,
@@ -67,6 +76,7 @@ const metrics = [
 type Metric = (typeof metrics)[number];
 const titles = {
   rate: t("严格通过率", "Strict pass rate"),
+  endToEnd: endToEndLabel,
   math: t("数学正确率", "Math accuracy"),
   adherence: t("格式遵循率", "Format compliance"),
   availability: t("可用率", "Availability"),
@@ -81,6 +91,7 @@ const tips = {
     "通过 ÷ 有效回答，数值正确且格式合规才通过",
     "Passes ÷ valid responses. Both the number and the format must be correct",
   ),
+  endToEnd: endToEndTip,
   math: t(
     "通过 ÷ 格式合规回答，格式错误的数值正误未知，不计入数学正确率",
     "Passes ÷ format-compliant responses. Format errors are excluded because the number cannot be verified",
@@ -269,6 +280,7 @@ function summarize(rows: Comparison[], currency: Currency) {
     ),
     availability: n ? (100 * judged) / n : null,
     rate: judged ? (100 * pass) / judged : null,
+    endToEnd: endToEndPercent(pass, n),
     math: compliant ? (100 * pass) / compliant : null,
     adherence: judged ? (100 * compliant) / judged : null,
     latency: n ? ms / n : null,
@@ -301,6 +313,8 @@ function fraction(key: RateKey, stats: ReturnType<typeof summarize>) {
   switch (key) {
     case "rate":
       return `${pass} / ${judged}`;
+    case "endToEnd":
+      return `${pass} / ${n}`;
     case "math":
       return `${pass} / ${compliant}`;
     case "adherence":
@@ -729,6 +743,9 @@ function Ranking({
             {t("严格通过率 = 通过 / 有效", "Strict pass rate = passes / valid")}
           </span>
           <span>
+            {endToEndLabel} = {t("严格通过 / 全部请求", "strict passes / all requests")}
+          </span>
+          <span>
             {t(
               "数学正确率 = 通过 / 合规",
               "Math accuracy = passes / compliant",
@@ -750,7 +767,7 @@ function Ranking({
             </th>
             {sortHeader("perPass")}
             {rateKeys.map((key) =>
-              key === "rate" || key === "availability" ? (
+              key === "rate" || key === "endToEnd" || key === "availability" ? (
                 sortHeader(key)
               ) : (
                 <th
@@ -786,7 +803,7 @@ function Ranking({
           <tbody key={effort}>
             {efforts.length > 1 && (
               <tr className="cmp-effort">
-                <th scope="rowgroup" colSpan={12}>
+                <th scope="rowgroup" colSpan={8 + rateKeys.length}>
                   {t("推理强度", "Reasoning effort")} · {effortName(effort)}
                 </th>
               </tr>
@@ -953,7 +970,7 @@ function ComparisonData({
   latest,
   show,
   metric,
-}: Omit<Props, "config"> & {
+}: Omit<Props, "config" | "onModelChange" | "model"> & {
   routes: Route[];
   hours: keyof typeof minutes;
   common: boolean;
@@ -1116,10 +1133,9 @@ function ComparisonData({
   );
 }
 
-export function Compare({ config, show, load, latest, span }: Props) {
+export function Compare({ config, show, load, latest, span, model: chosen, onModelChange }: Props) {
   const currency = useCurrency();
   const models = [...new Set(config.monitors.map((m) => m.model))];
-  const [chosen, setChosen] = useState<string>();
   const model =
     chosen !== undefined && models.includes(chosen)
       ? chosen
@@ -1192,7 +1208,7 @@ export function Compare({ config, show, load, latest, span }: Props) {
               "Compare only monitors with identical model IDs",
             )}
             onChange={(e) => {
-              setChosen(e.target.value);
+              onModelChange(e.target.value);
               reset();
             }}
           >

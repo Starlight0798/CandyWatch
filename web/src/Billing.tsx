@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { t, english } from "./i18n";
 import { useCurrency } from "./pricing";
-import type { Config, Currency } from "./types";
+import type { Config, Currency, Monitor } from "./types";
+import { dailyRequests } from "./schedule";
 import "./billing.css";
 
 const periods = {
@@ -59,6 +60,7 @@ type Row = Totals & {
   model: string;
   multiplier: number;
   interval: number;
+  schedule?: Monitor["schedule"];
   enabled: boolean;
 };
 type Totals = Charges & {
@@ -86,7 +88,6 @@ type Filters = {
 };
 type Result = Charges & { skipped: number; token: string };
 
-const secondsPerDay = 86400;
 const monthDays = 30;
 const locale = english ? "en-US" : "zh-CN";
 const count = new Intl.NumberFormat(locale).format;
@@ -222,10 +223,13 @@ function dailyForecast(rows: Row[], currency: Currency) {
     active.some((r) => !r.n || r.n !== r.known || r.interval <= 0)
   )
     return null;
-  return active.reduce((daily, r) => {
-    const cost = currency === "CNY" ? r.cny : r.cost;
-    return daily + (cost / r.n) * (secondsPerDay / r.interval);
-  }, 0);
+  let daily = 0;
+  for (const r of active) {
+    const calls = dailyRequests(r.interval, r.schedule);
+    if (calls === null) return null;
+    daily += ((currency === "CNY" ? r.cny : r.cost) / r.n) * calls;
+  }
+  return daily;
 }
 
 function Overview({ report }: { report: Report }) {
@@ -314,8 +318,8 @@ function Overview({ report }: { report: Report }) {
           </p>
           <p>
             {t(
-              "按各启用线路本期每次调用费用和当前检测间隔推算；缺少样本或计价不完整时不预测。",
-              "Estimates use each enabled route’s cost per call this period and its current check interval. Missing samples or incomplete pricing prevent a forecast.",
+              "按各启用线路本期每次调用费用和当前分时计划推算，不考虑限次、退避或预算拦停；缺少样本或计价不完整时不预测。",
+              "Estimates use each enabled route’s cost per call this period and its current schedule, ignoring limits, backoff and budget stops. Missing samples or incomplete pricing prevent a forecast.",
             )}
           </p>
         </>

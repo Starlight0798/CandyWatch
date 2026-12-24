@@ -102,7 +102,7 @@ func (a *App) routes(password string) http.Handler {
 		reply(w, json.RawMessage(payload), errors.Join(err, e))
 	})
 	api.HandleFunc("GET /api/history", func(w http.ResponseWriter, r *http.Request) {
-		var before int64
+		var before, after int64
 		q, version, err := versionQuery(r)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -115,11 +115,25 @@ func (a *App) routes(password string) http.Handler {
 				return
 			}
 		}
+		if q.Has("after") {
+			after, err = strconv.ParseInt(q.Get("after"), 10, 64)
+			if err != nil || after <= 0 || before > 0 && before <= after {
+				http.Error(w, "无效游标", 400)
+				return
+			}
+		}
+		status := q.Get("status")
+		switch status {
+		case "", "abnormal", "wrong", "format", "timeout", "error", "incomplete", "pass":
+		default:
+			http.Error(w, "无效检测结果", 400)
+			return
+		}
 		span, ok := parsePeriod(w, r)
 		if !ok {
 			return
 		}
-		list, err := a.store.versionHistory(q.Get("monitor"), before, 101, span, version)
+		list, err := a.store.historyPage(q.Get("monitor"), before, after, 101, span, version, status)
 		reply(w, map[string]any{"rows": list[:min(100, len(list))], "more": len(list) > 100}, err)
 	})
 	api.HandleFunc("GET /api/stats", func(w http.ResponseWriter, r *http.Request) {

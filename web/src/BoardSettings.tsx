@@ -68,7 +68,7 @@ const nameKeys = Object.keys(names) as (keyof typeof names)[];
 const costKeys = Object.keys(costs) as (keyof typeof costs)[];
 const contextKeys = Object.keys(contextOptions) as (keyof typeof contextOptions)[];
 const flags = [
-  ...nameKeys, ...costKeys, ...contextKeys, "details", "timeline", "filters", "summary", "ranking", "events", "method",
+  ...nameKeys, ...costKeys, ...contextKeys, "endToEnd", "details", "timeline", "filters", "summary", "ranking", "events", "method",
 ] as const;
 const periods = [1, 7, 30] as const;
 const maxSamples = 10000;
@@ -250,6 +250,13 @@ function SectionEditor({ draft, change }: {
           );
         })}
       </ol>
+      <label className="bs-check bs-note">
+        <input type="checkbox" checked={draft.endToEnd} onChange={(e) => change({ endToEnd: e.target.checked })} />
+        <span>
+          <strong>{t("端到端答对率", "End-to-end accuracy")}</strong>
+          <small>{t("严格通过次数 ÷ 全部请求次数，含错误、超时和不完整响应。仅使用已公开的计数。", "Strict passes divided by all requests, including errors, timeouts and incomplete responses. Uses only counts already shared.")}</small>
+        </span>
+      </label>
       <label className="bs-check bs-note">
         <input type="checkbox" checked={draft.filters} onChange={(e) => change({ filters: e.target.checked })} />
         <span>
