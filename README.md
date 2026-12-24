@@ -94,13 +94,13 @@ sh init.sh && docker compose up -d --build
 
 ### 渠道诊断与费用对比
 
-在「监控项」点击听诊器，打开[渠道诊断](GUIDE.zh-CN.md#渠道诊断)。默认用 **3 轮 × 5 种组合**对比协议、流式开关和推理强度。每轮各组合使用同一道题，展开结果可查看正确率、延迟、输入 Token、缓存读取量和费用。
+在「监控项」点击听诊器，打开[渠道诊断](docs/GUIDE.zh-CN.md#渠道诊断)。默认用 **3 轮 × 5 种组合**对比协议、流式开关和推理强度。每轮各组合使用同一道题，展开结果可查看正确率、延迟、输入 Token、缓存读取量和费用。
 
 开始前可查看请求数和预估费用。**诊断额外计费，独立于常规预算、统计和告警。** 只有每轮都答对的组合才参与推荐，确认后才会修改监控配置。
 
 ### 输入 Token 与上下文开销
 
-[上下文开销](GUIDE.zh-CN.md#上下文开销)是接口上报的输入 Token 减去估算基线。管理端监控卡片、检测详情和渠道诊断都能查看差值，时间轴可切换为蓝色热力图。在「上下文分析」选择近 1 小时、24 小时、7 天或 30 天，按供应商、模型或协议等筛选，查看趋势、变化模式、同轮线路对比和费用影响。
+[上下文开销](docs/GUIDE.zh-CN.md#上下文开销)是接口上报的输入 Token 减去估算基线。管理端监控卡片、检测详情和渠道诊断都能查看差值，时间轴可切换为蓝色热力图。在「上下文分析」选择近 1 小时、24 小时、7 天或 30 天，按供应商、模型或协议等筛选，查看趋势、变化模式、同轮线路对比和费用影响。
 
 - 对于 OpenAI Chat 和 Responses，CandyWatch 在本地用 `o200k_base`（GPT-4o、GPT-4.1、GPT-5、GPT-6、o1、o3、o4）或 `cl100k_base`（GPT-3.5、GPT-4）计算题目 Token 数，再加上估算的 7 个消息格式 Token。
 - 对于不支持本地计数的模型，基线取同轮、同模型、同协议的最低上报输入量（含本次检测至少 2 个样本）。没有同轮对照时，取该监控项最近 20 次匹配检测的中位数（至少 5 次），匹配条件为分组、模型、协议、传输方式和推理强度。输入量或基线缺失时，差值记为未知。
@@ -128,7 +128,7 @@ sh init.sh && docker compose up -d --build
 
 </details>
 
-[公开看板配置](GUIDE.zh-CN.md#公开看板) · [HTTPS 管理入口](GUIDE.zh-CN.md#https-管理入口nginx-示例)
+[公开看板配置](docs/GUIDE.zh-CN.md#公开看板) · [HTTPS 管理入口](docs/GUIDE.zh-CN.md#https-管理入口nginx-示例)
 
 ### 数据传输与存储
 
@@ -150,6 +150,6 @@ Candy V2 先随机选定可行的最优策略和目标答案，再反推表格�
 
 `Go` `React` `SQLite` &nbsp; [构建与检查](https://github.com/Starlight0798/CandyWatch/actions/workflows/build.yml)
 
-[路线图](ROADMAP.md) · [更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [私下报告安全问题](SECURITY.md) · [部署与运维手册](GUIDE.zh-CN.md)
+[路线图](ROADMAP.md) · [更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [私下报告安全问题](SECURITY.md) · [部署与运维手册](docs/GUIDE.zh-CN.md)
 
 项目采用 [Apache-2.0](LICENSE)，另见 [NOTICE](NOTICE) 和 [第三方授权说明](THIRD_PARTY_NOTICES.md)。

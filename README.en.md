@@ -128,7 +128,7 @@ Create a separate status page for your team with model and provider filters. The
 
 </details>
 
-[Deployment guide](https://starlight0798.github.io/CandyWatch/docs/?lang=en) · [HTTPS admin proxy example](GUIDE.zh-CN.md#https-管理入口nginx-示例)
+[Deployment guide](https://starlight0798.github.io/CandyWatch/docs/?lang=en) · [HTTPS admin proxy example](docs/GUIDE.zh-CN.md#https-管理入口nginx-示例)
 
 ### Data transmission and storage
 
@@ -150,6 +150,6 @@ Before dispatch, CandyWatch checks the counts in the rendered prompt, then indep
 
 `Go` `React` `SQLite` &nbsp; [Builds & checks](https://github.com/Starlight0798/CandyWatch/actions/workflows/build.yml)
 
-[Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Report privately](SECURITY.md) · [Detailed Chinese manual](GUIDE.zh-CN.md)
+[Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Report privately](SECURITY.md) · [Detailed Chinese manual](docs/GUIDE.zh-CN.md)
 
 Licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party terms](THIRD_PARTY_NOTICES.md).

@@ -374,8 +374,8 @@ export function Storage() {
               </div>
               <p>
                 {t(
-                  "保存在数据库旁的 .backups 目录。手动副本永久保留。恢复需停服并使用原密钥，详见 STORAGE.md。",
-                  "Backups are stored in the .backups directory next to the database. Manual backups are kept indefinitely. To restore, stop the service and use the original key. See STORAGE.md for details.",
+                  "保存在数据库旁的 .backups 目录。手动副本永久保留。恢复需停服并使用原密钥，详见 docs/STORAGE.md。",
+                  "Backups are stored in the .backups directory next to the database. Manual backups are kept indefinitely. To restore, stop the service and use the original key. See docs/STORAGE.md for details.",
                 )}
               </p>
               <div className="st-files">

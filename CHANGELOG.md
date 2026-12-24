@@ -54,6 +54,6 @@
 
 ### Installation and documentation
 
-- Run `sh init.sh` once to create `.env` for Docker Compose. Back up the database and encryption key separately. See the [operator guide](GUIDE.zh-CN.md).
+- Run `sh init.sh` once to create `.env` for Docker Compose. Back up the database and encryption key separately. See the [operator guide](docs/GUIDE.zh-CN.md).
 - Explore the [simulated demo](README.en.md#interactive-demo), [field notes](docs/experiments/field-notes.md) and [roadmap](ROADMAP.md).
 - Add Apache-2.0 licensing, third-party notices and CI checks for the web build, Go tests and Docker image. Prepare tagged builds for Linux, macOS and Windows on amd64 and arm64.
