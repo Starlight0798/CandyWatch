@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.1.1 — 2026-12-25
+
+### 分区时间轴 · Split timelines
+
+- 管理端和公开看板将智商检测与上下文差值分区展示。默认上下排列，宽屏可切换为左右排列，最近 100 次在每个分区显示为两行、每行 50 格。手机始终上下排列，浏览器记住布局偏好。
+- 悬停或用键盘选中色块，两个分区同步高亮同一次检测。点击任一分区可查看同一份详情，完整图例按需展开。
+- 按次数查看时，答题摘要显示错误分类和末尾连续答错次数；差值摘要显示最新值、与上次的变化、P50、P95 和有效样本数。
+
+- The dashboard and public board now show separate panels for check results and context deltas. They stack by default and on phones. Wide screens can show them side by side, with two rows of 50 per panel for the last 100 checks. The browser remembers your layout.
+- Hover or focus a cell to highlight the same check in both panels. Open the same details from either panel and expand the full legend on demand.
+- In count mode, see the error breakdown and current incorrect-answer streak alongside the latest delta, change from the previous check, P50, P95 and valid sample count.
+
 ## v1.1.0 — 2026-12-25
 
 ### 双层时间轴与异常排查 · Paired timelines and incident triage
