@@ -75,12 +75,12 @@ cd CandyWatch</code></pre>
 docker compose logs --tail 30 candywatch</code></pre>
         <p lang="en"><b>GHCR image:</b> run these commands from the directory containing <code>.env</code>. This uses <code>candywatch-data</code>, a different volume from Compose.</p>
         <p lang="zh"><b>GHCR 镜像：</b>在 <code>.env</code> 所在目录执行。此命令使用 <code>candywatch-data</code> 卷，与 Compose 的数据卷不同。</p>
-        <pre id="image"><code>docker pull ghcr.io/starlight0798/candywatch:v1.0.3 &amp;&amp; \
+        <pre id="image"><code>docker pull ghcr.io/starlight0798/candywatch:v1.1.0 &amp;&amp; \
 docker run -d --name candywatch --restart unless-stopped \
   --env-file .env \
   -p 127.0.0.1:8080:8080 \
   -v candywatch-data:/data \
-  ghcr.io/starlight0798/candywatch:v1.0.3</code></pre>
+  ghcr.io/starlight0798/candywatch:v1.1.0</code></pre>
         <h3 data-zh="4. 登录本机控制台">4. Sign in over loopback</h3>
         <p lang="en">On the Docker host, open <code>http://127.0.0.1:8080</code> and enter the value of <code>CANDY_PASSWORD</code>. For a remote host run this on your computer, replacing <code>user@server</code>, keep the tunnel open and visit the same local address.</p>
         <p lang="zh">在 Docker 宿主机打开 <code>http://127.0.0.1:8080</code>，用 <code>CANDY_PASSWORD</code> 的值登录。远程部署时在个人电脑上执行下方命令，替换 <code>user@server</code>，保持连接并访问同一本地地址。</p>
@@ -117,7 +117,7 @@ docker run -d --name candywatch --restart unless-stopped \
         <p lang="zh">在 Linux 上，以下 Docker 命令使用宿主机网络命名空间，将两个端口绑定到宿主机回环地址。仅启动管理端时可用<a href="#image">单端口启动命令</a>。每个数据库运行一个容器，数据卷与密钥须配套使用。</p>
         <pre><code>docker run -d --name candywatch --restart unless-stopped \
   --env-file .env --network host --entrypoint /candywatch \
-  -v candywatch-data:/data ghcr.io/starlight0798/candywatch:v1.0.3 \
+  -v candywatch-data:/data ghcr.io/starlight0798/candywatch:v1.1.0 \
   -db /data/candywatch.db -listen 127.0.0.1:8080 \
   -public-listen 127.0.0.1:8082</code></pre>
         <p data-zh="公开看板只展示已分享的线路，时间轴默认显示最近 100 次检测。开启「逐次输入差值」后，上层是检测结果，下层是同一次检测的上下文差值。即使不公开 Token 用量，访客也可能据此推测输入量。">The board lists only shared routes and shows the last 100 checks by default. Enable per-check input deltas to align each result with its context delta underneath. Visitors may infer input counts from deltas even when token usage is hidden.</p>

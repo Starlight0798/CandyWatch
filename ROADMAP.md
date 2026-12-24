@@ -2,18 +2,19 @@
 
 CandyWatch runs one probe per check, scores each answer locally and keeps a history of results and costs.
 
-## Available in v1.0.3
+## Available in v1.1.0
 
 - Candy V2 dynamic puzzle with independent local verification.
 - OpenAI Chat, Responses, Anthropic Messages and Gemini probes, including optional SSE.
-- Provider → group → monitor configuration with budgets, run limits and backoff.
-- Availability, strict pass rate, format compliance, latency, TTFT, TPS, token and cost views.
+- One-off quick setup, optional time-of-day schedules, budgets, run limits and backoff.
+- Availability, strict pass rate, end-to-end accuracy, format compliance, latency, TTFT, TPS, token and cost views.
+- Incident triage, shareable filtered views and paginated check history.
 - Shared-round comparisons, timeline details, incident analysis and behavioral fingerprints.
 - Channel diagnostics comparing protocols, streaming and reasoning effort on the same puzzle per round.
 - Context overhead trends, cache-adjusted cost differences and opt-in notifications and public metrics.
-- Optional public status pages with selectable routes, fields, section order and a preview in the admin console.
-- Responsive public timelines by check count or time window, with saved monitor order shared across the admin console and public board.
-- DingTalk, Telegram, Bark and Webhook notifications.
+- A previewable public route list with selectable fields and independent context delta sharing.
+- Paired answer and context timelines for the last 100 checks by default, with saved display preferences and monitor order.
+- DingTalk, Telegram, Bark and Webhook notifications with optional grouping.
 - English / 简体中文 dashboard, first-run setup guide and anonymous PNG/SVG quality cards.
 - Static bilingual website, fictional-data demo, operator guide, Docker Compose and cross-platform builds.
 

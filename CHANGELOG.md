@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.1.0 — 2026-12-25
+
+### 双层时间轴与异常排查 · Paired timelines and incident triage
+
+- 管理端默认显示最近 100 次检测，每列对齐答题结果与上下文差值。悬停或轻触查看同一次请求，摘要只统计当前时间轴。可切换到单层或按时间查看，浏览器会记住选择。
+- 公开看板精简为线路时间轴列表，不再展示旧版概览、排名和事件等模块。可单独分享上下文差值，不必公开原始 Token 用量；未授权差值时仅展示答题结果。差值仍可能让访客推测输入量。
+- 快速接入默认只检测一次，确认结果后再开启持续监控。可选分时检测与通知聚合，默认关闭。
+- 新增异常处理中心、多状态筛选和检测详情直达链接。端到端答对率按严格通过次数除以全部请求数计算，保留原有可用率与严格通过率。
+- 修复流式请求出错时的用量记录、同轮上下文费用告警、并发改价覆盖、历史分页漏项、重启后恢复旧模型状态及无关配置修改中断诊断等问题。
+
+- Review the last 100 checks by default. Each column pairs an answer with its context delta. Hover or tap to inspect a request. Summaries cover the displayed checks only. Switch to a single layer or a time window and the browser remembers your choice.
+- The public board now lists route timelines only, replacing the old summary, rankings, events and other sections. Share deltas independently of raw token usage. Without permission, only the answer layer appears. Deltas can still reveal approximate input counts.
+- Quick setup runs one check before you opt into continuous monitoring. Time-of-day schedules and notification grouping are off by default.
+- Triage incidents, filter by multiple statuses and link directly to check details. End-to-end accuracy counts strict passes over all requests alongside availability and strict pass rate.
+- Fixed usage tracking on failed streams, same-round context cost alerts, concurrent price edits, gaps in history, stale model state after restarts and diagnostics interrupted by unrelated settings changes.
+
 ## v1.0.3 — 2026-12-20
 
 ### 公开时间轴与监控排序 · Public timelines and monitor order
