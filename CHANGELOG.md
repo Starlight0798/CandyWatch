@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.2.0 — 2026-12-27
+
+### Candy V3 多场景降智检测 · Multi-scenario regression checks
+
+- Candy V3 保留糖果题的数学规则，每轮从 12 个非糖果场景中随机抽取一个，不再发送糖果原题。同轮各线路收到相同题目，服务器在本地独立验算。
+- 管理端和公开看板的时间轴连续展示各版本记录，并标出版本分界。检测记录和同轮对比默认显示全部版本，可单独筛选 V1、V2 或 V3。
+- 管理端统计与模型对比默认只用 V3，可切换到 V1 或 V2 单独查看。实时状态、告警和公开看板指标从 V3 重新积累，账单仍涵盖所有版本。
+- 升级前请备份数据库并保留原有密钥。首次启动自动升级数据库。`/api/history` 不指定版本时返回全部版本；只需要 V3 的客户端请传 `version=3`。
+
+- Candy V3 keeps the original math but replaces the candy prompt with one of 12 randomly selected scenarios per round. All routes in a round receive the same puzzle, verified independently on the server.
+- Dashboard and public timelines mark version changes. Check history and same-round comparisons show all versions by default and can be filtered by version.
+- Dashboard metrics and model comparisons default to V3. Select V1 or V2 to review that version separately. Live status, alerts and public metrics start fresh with V3. Billing still includes all versions.
+- Back up the database and keep the original encryption key before upgrading. Migration runs automatically on first startup. `/api/history` now defaults to all versions; pass `version=3` for V3 only.
+
 ## v1.1.1 — 2026-12-25
 
 ### 分区时间轴 · Split timelines

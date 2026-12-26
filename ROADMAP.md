@@ -2,9 +2,10 @@
 
 CandyWatch runs one probe per check, scores each answer locally and keeps a history of results and costs.
 
-## Available in v1.1.1
+## Available in v1.2.0
 
-- Candy V2 dynamic puzzle with independent local verification.
+- Candy V3 with 12 randomized scenarios, one shared puzzle per round and independent local verification.
+- Cross-version timelines and check history, with separate V1, V2 and V3 metrics and model comparisons.
 - OpenAI Chat, Responses, Anthropic Messages and Gemini probes, including optional SSE.
 - One-off quick setup, optional time-of-day schedules, budgets, run limits and backoff.
 - Availability, strict pass rate, end-to-end accuracy, format compliance, latency, TTFT, TPS, token and cost views.
