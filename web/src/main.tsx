@@ -1871,6 +1871,7 @@ function App() {
                 {page === 16 && (
                   <Billing
                     config={c}
+                    save={save}
                     generation={tools.refresh}
                     refresh={() => {
                       retry((n) => n + 1);
@@ -3055,7 +3056,7 @@ function App() {
         {form && (
           <Editor
             {...form}
-            buckets={selectedBuckets}
+            usageKey={`${form.id && states[form.id]?.last?.id}:${c.forecastSamples}`}
             save={save}
             close={() => edit(undefined)}
           />

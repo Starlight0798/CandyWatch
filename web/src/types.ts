@@ -95,6 +95,7 @@ export interface Monitor {
   inputThreshold: number | null;
 }
 export interface Config {
+  forecastSamples: number;
   revision: number;
   prices: Price[];
   providers: Provider[];

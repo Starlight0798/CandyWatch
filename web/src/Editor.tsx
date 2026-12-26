@@ -23,7 +23,6 @@ import {
   X,
 } from "lucide-react";
 import type {
-  Bucket,
   Channel,
   Config,
   Connection,
@@ -41,7 +40,7 @@ import { ContextNotify } from "./ContextNotify";
 
 type Props = {
   config: Config;
-  buckets: Bucket[] | undefined;
+  usageKey: string;
   kind: "providers" | "connections" | "monitors" | "channels";
   id?: string;
   parentId?: string;
@@ -2029,30 +2028,36 @@ function previewValue(field: HTMLInputElement) {
     : null;
 }
 
-function averageUsage(buckets: Bucket[], monitor: string) {
-  // 按所选时段的完整样本数加权。
-  let count = 0,
-    input = 0,
-    output = 0;
-  let cached: number | null = 0;
-  for (const b of buckets) {
-    if (b.monitor !== monitor || b.completeCount === 0) continue;
-    count += b.completeCount;
-    input += b.completeInput;
-    output += b.completeOutput;
-    // 仅有部分记录包含缓存用量时，无法拆分全部输入的费用。
-    if (b.cachedCount !== b.completeCount || !Number.isFinite(b.completeCached))
-      cached = null;
-    else if (cached !== null) cached += b.completeCached;
-  }
-  return count > 0
-    ? {
-        count,
-        input: input / count,
-        output: output / count,
-        cached: cached === null ? null : cached / count,
-      }
-    : null;
+type UsageReport = {
+  version: number;
+  limit: number;
+  usage: Rates & { count: number };
+};
+
+function useRecentUsage(monitor: string | undefined, split: boolean, usageKey: string) {
+  const [result, setResult] = useState<{
+    url: string;
+    report: UsageReport | null;
+  }>();
+  const url =
+    monitor &&
+    `./api/billing/usage/${encodeURIComponent(monitor)}?split=${split}`;
+  useEffect(() => {
+    if (!url) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetch(url, { signal, headers: { "X-CandyWatch": "1" } })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(String(response.status));
+        const report: UsageReport = await response.json();
+        if (!signal.aborted) setResult({ url, report });
+      })
+      .catch(() => {
+        if (!signal.aborted) setResult({ url, report: null });
+      });
+    return () => controller.abort();
+  }, [url, usageKey]);
+  return result && result.url === url ? result.report : undefined;
 }
 
 type Amounts = Record<Currency, number>;
@@ -2066,7 +2071,7 @@ function estimateCost(
   if (!price || !usage) return null;
   const { input, output, cached } = usage;
   let inputCost = input * price.input;
-  if (price.cached !== null) {
+  if (price.cached !== null && price.cached !== price.input) {
     if (cached === null || cached < 0 || cached > input) return null;
     inputCost = (input - cached) * price.input + cached * price.cached;
   }
@@ -2125,12 +2130,12 @@ function CostEstimate({
   models,
   item,
   monitor,
-  buckets,
+  usageKey,
   interval,
   schedule,
   plan,
   protocol,
-}: Pick<Props, "buckets" | "config"> & {
+}: Pick<Props, "config" | "usageKey"> & {
   summary: HTMLFieldSetElement | null;
   models: string[];
   item?: Monitor;
@@ -2177,7 +2182,9 @@ function CostEstimate({
         ? manual
         : matches.get(model),
   );
-  const splitInput = prices.some((p) => p && p.cached !== null);
+  const splitInput = prices.some(
+    (p) => p && p.cached !== null && p.cached !== p.input,
+  );
   const missingPrice = prices.some((p) => !p);
   const groups = [...new Set(targets.map((t) => t.group))];
   const ratios = new Map(
@@ -2193,10 +2200,16 @@ function CostEstimate({
       return [group, provider.paid / provider.credits];
     }),
   );
-  const history =
-    monitor !== undefined && buckets !== undefined
-      ? averageUsage(buckets, monitor)
-      : null;
+  const report = useRecentUsage(monitor, splitInput, usageKey);
+  const totals = report?.usage;
+  const history = totals?.count
+    ? {
+        count: totals.count,
+        input: totals.input / totals.count,
+        output: totals.output / totals.count,
+        cached: totals.cached === null ? null : totals.cached / totals.count,
+      }
+    : null;
   const usage =
     monitor !== undefined
       ? history
@@ -2466,20 +2479,22 @@ function CostEstimate({
           </>
         ) : (
           <small>
-            {buckets === undefined
-              ? t(
-                  "所选时段的用量数据暂不可用。",
-                  "Usage data for this period is temporarily unavailable.",
-                )
-              : history
+            {report === undefined
+              ? t("正在读取近期用量…", "Loading recent usage…")
+              : report === null
                 ? t(
-                    `所选时段 · ${tokens.format(history.count)} 次记录，平均每次输入 ${tokens.format(history.input)}、输出 ${tokens.format(history.output)} Tokens。`,
-                    `Selected period · ${tokens.format(history.count)} ${history.count === 1 ? "record" : "records"}. Average tokens per run: ${tokens.format(history.input)} input, ${tokens.format(history.output)} output.`,
+                    "读取近期用量失败，请重新打开编辑器。",
+                    "Could not load recent usage. Reopen the editor to retry.",
                   )
-                : t(
-                    "所选时段暂无输入、输出用量均已知的记录。",
-                    "No records with both input and output usage are available for this period.",
-                  )}
+                : history
+                  ? t(
+                      `V${report.version} · 最近 ${history.count}/${report.limit} 次正常返回，平均每次输入 ${tokens.format(history.input)}、输出 ${tokens.format(history.output)} Tokens。`,
+                      `V${report.version} · Latest ${history.count}/${report.limit} complete responses. Average tokens per run: ${tokens.format(history.input)} input, ${tokens.format(history.output)} output.`,
+                    )
+                  : t(
+                      `V${report.version} 暂无正常返回且计费用量完整的记录。`,
+                      `No V${report.version} responses with complete billable usage.`,
+                    )}
             {splitInput &&
               history &&
               (history.cached === null
@@ -2674,13 +2689,13 @@ function MonitorFields({
   summary,
   item,
   config,
-  buckets,
+  usageKey,
   parentId,
   copyId,
   initialBatch,
 }: Pick<
   Props,
-  "config" | "buckets" | "parentId" | "copyId" | "initialBatch"
+  "config" | "usageKey" | "parentId" | "copyId" | "initialBatch"
 > & {
   summary: HTMLFieldSetElement | null;
   item?: Monitor;
@@ -3495,9 +3510,9 @@ function MonitorFields({
         </AdvancedSection>
         <CostEstimate
           monitor={editing ? item.id : undefined}
+          usageKey={usageKey}
           plan={plan}
           protocol={protocol}
-          buckets={buckets}
           interval={interval}
           schedule={scheduled ? schedule : undefined}
           item={item}
@@ -3738,7 +3753,7 @@ function EditorDialog(props: Props) {
                 <MonitorFields
                   summary={summary}
                   config={config}
-                  buckets={props.buckets}
+                  usageKey={props.usageKey}
                   item={draft as Monitor | undefined}
                   parentId={props.parentId}
                   copyId={props.copyId}

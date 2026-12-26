@@ -41,6 +41,7 @@ type Sort = keyof typeof sorts;
 type Props = {
   config: Config;
   generation: number;
+  save: (config: Config) => Promise<void>;
   refresh: () => void;
 };
 
@@ -62,6 +63,7 @@ type Row = Totals & {
   interval: number;
   schedule?: Monitor["schedule"];
   enabled: boolean;
+  forecast?: { count: number; USD: number; CNY: number };
 };
 type Totals = Charges & {
   n: number;
@@ -78,7 +80,14 @@ type Totals = Charges & {
   peerN: number;
   extraN: number;
 };
-type Report = { period: string; start: number; end: number; rows: Row[] };
+type Report = {
+  period: string;
+  start: number;
+  end: number;
+  rows: Row[];
+  version: number;
+  forecastSamples: number;
+};
 type Filters = {
   provider: string;
   group: string;
@@ -142,6 +151,11 @@ function validRow(r: Row) {
       (v) => typeof v === "string",
     ) &&
     typeof r.enabled === "boolean" &&
+    (r.forecast === undefined ||
+      (validCount(r.forecast.count) &&
+        r.forecast.count > 0 &&
+        Number.isFinite(r.forecast.USD) &&
+        Number.isFinite(r.forecast.CNY))) &&
     [r.n, r.pass, r.backfilled, r.savedN, r.inputN, r.peerN, r.extraN].every(
       validCount,
     ) &&
@@ -164,6 +178,8 @@ async function load(period: Period, signal: AbortSignal) {
   const report: Report = await request(`?period=${period}`, { signal });
   if (
     report.period !== period ||
+    !validCount(report.version) ||
+    !validCount(report.forecastSamples) ||
     !validCount(report.start) ||
     !validCount(report.end) ||
     report.end <= report.start ||
@@ -216,26 +232,74 @@ function summarize(rows: Row[], currency: Currency) {
   };
 }
 
-function dailyForecast(rows: Row[], currency: Currency) {
-  const active = rows.filter((r) => r.enabled);
-  if (
-    !active.length ||
-    active.some((r) => !r.n || r.n !== r.known || r.interval <= 0)
-  )
-    return null;
-  let daily = 0;
-  for (const r of active) {
-    const calls = dailyRequests(r.interval, r.schedule);
-    if (calls === null) return null;
-    daily += ((currency === "CNY" ? r.cny : r.cost) / r.n) * calls;
-  }
-  return daily;
+function ForecastSettings({ config, save }: Pick<Props, "config" | "save">) {
+  const [value, setValue] = useState(String(config.forecastSamples));
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <form
+      className="bill-controls"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setPending(true);
+        setError("");
+        try {
+          await save({ ...config, forecastSamples: Number(value) });
+        } catch (e) {
+          setError(String(e));
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      <label className="bill-controls">
+        {t("预估样本数（每条线路）", "Forecast samples per route")}
+        <input
+          type="number"
+          min={1}
+          max={1000}
+          required
+          disabled={pending}
+          value={value}
+          onChange={(e) => setValue(e.currentTarget.value)}
+        />
+      </label>
+      <button disabled={pending || Number(value) === config.forecastSamples}>
+        {t("全局保存", "Save globally")}
+      </button>
+      {error && (
+        <small className="error" role="alert">
+          {error}
+        </small>
+      )}
+    </form>
+  );
 }
 
-function Overview({ report }: { report: Report }) {
+function Overview({
+  report,
+  config,
+  save,
+}: { report: Report } & Pick<Props, "config" | "save">) {
   const { currency, money } = useMoney();
   const s = summarize(report.rows, currency);
-  const daily = dailyForecast(report.rows, currency);
+  const active = report.rows
+    .filter((r) => r.enabled)
+    .map((r) => {
+      const calls = r.interval > 0 ? dailyRequests(r.interval, r.schedule) : null;
+      const unit = r.forecast?.[currency] ?? null;
+      return {
+        ...r,
+        unit,
+        daily: calls === null || unit === null ? null : calls * unit,
+      };
+    });
+  const daily = active.length
+    ? active.reduce<number | null>(
+        (sum, r) => (sum === null || r.daily === null ? null : sum + r.daily),
+        0,
+      )
+    : null;
   return (
     <section className="panel">
       <div className="bill-head">
@@ -247,49 +311,49 @@ function Overview({ report }: { report: Report }) {
           {t("（不含）", " (exclusive)")}
         </small>
       </div>
+      <dl className="bill-metrics">
+        <div>
+          <dt>{t("已知费用", "Known cost")}</dt>
+          <dd>{money(s.cost)}</dd>
+          <small>
+            {t("总费用上限", "Total upper bound")} {money(s.ceiling)}
+          </small>
+        </div>
+        <div>
+          <dt>{t("计价完整率", "Pricing coverage")}</dt>
+          <dd>{percent(s.known, s.n)}</dd>
+          <small>
+            {t(
+              `${count(s.known)} / ${count(s.n)} 次 · 回填 ${count(s.backfilled)} 次`,
+              `${count(s.known)} / ${count(s.n)} ${s.n === 1 ? "call" : "calls"} · ${count(s.backfilled)} backfilled`,
+            )}
+          </small>
+        </div>
+        <div>
+          <dt>{columns.perCall}</dt>
+          <dd>{money(s.perCall)}</dd>
+          <small>
+            {columns.perPass} {money(s.perPass)}
+          </small>
+        </div>
+        <div>
+          <dt>{t("每日预估", "Daily estimate")}</dt>
+          <dd>{money(daily)}</dd>
+          <small>
+            {t(`每月（${monthDays} 天）`, `Monthly (${monthDays} days) `)}
+            {money(daily === null ? null : daily * monthDays)}
+          </small>
+        </div>
+      </dl>
       {s.n === 0 ? (
-        <p className="empty">
+        <p>
           {t(
-            "所选时段暂无 V3 检测记录",
-            "No V3 checks in this period",
+            `所选时段暂无 V${report.version} 检测记录`,
+            `No V${report.version} checks in this period`,
           )}
         </p>
       ) : (
         <>
-          <dl className="bill-metrics">
-            <div>
-              <dt>{t("已知费用", "Known cost")}</dt>
-              <dd>{money(s.cost)}</dd>
-              <small>
-                {t("总费用上限", "Total upper bound")} {money(s.ceiling)}
-              </small>
-            </div>
-            <div>
-              <dt>{t("计价完整率", "Pricing coverage")}</dt>
-              <dd>{percent(s.known, s.n)}</dd>
-              <small>
-                {t(
-                  `${count(s.known)} / ${count(s.n)} 次 · 回填 ${count(s.backfilled)} 次`,
-                  `${count(s.known)} / ${count(s.n)} ${s.n === 1 ? "call" : "calls"} · ${count(s.backfilled)} backfilled`,
-                )}
-              </small>
-            </div>
-            <div>
-              <dt>{columns.perCall}</dt>
-              <dd>{money(s.perCall)}</dd>
-              <small>
-                {columns.perPass} {money(s.perPass)}
-              </small>
-            </div>
-            <div>
-              <dt>{t("每日预估", "Daily estimate")}</dt>
-              <dd>{money(daily)}</dd>
-              <small>
-                {t(`每月（${monthDays} 天）`, `Monthly (${monthDays} days) `)}
-                {money(daily === null ? null : daily * monthDays)}
-              </small>
-            </div>
-          </dl>
           <div className="bill-bar" aria-hidden="true">
             <i style={{ flex: s.known }} />
             <i style={{ flex: s.upper }} />
@@ -316,13 +380,64 @@ function Overview({ report }: { report: Report }) {
               "Days follow the server time zone. Calls are grouped by current monitor settings. Known costs include failed calls. The total upper bound is hidden if any costs are unknown.",
             )}
           </p>
-          <p>
-            {t(
-              "按各启用线路本期每次调用费用和当前分时计划推算，不考虑限次、退避或预算拦停；缺少样本或计价不完整时不预测。",
-              "Estimates use each enabled route’s cost per call this period and its current schedule, ignoring limits, backoff and budget stops. Missing samples or incomplete pricing prevent a forecast.",
-            )}
-          </p>
         </>
+      )}
+      <ForecastSettings
+        key={config.forecastSamples}
+        config={config}
+        save={save}
+      />
+      <p>
+        {t(
+          `每条启用线路取 V${report.version} 最近 ${report.forecastSamples} 次正常返回且计费用量完整的检测（含答错、格式错误），不足时用实际次数。按当前单价、倍率、充值比例和分时计划推算，与所选账期无关，不考虑限次、退避或预算拦停。`,
+          `Each enabled route uses up to ${report.forecastSamples} recent V${report.version} responses with complete billable usage, including wrong and misformatted answers. Estimates use current prices, multipliers, top-up rates and schedules, independent of the period, limits, backoff and budget stops.`,
+        )}
+      </p>
+      {active.length > 0 && (
+        <details>
+          <summary>
+            {t("各线路费用预估", "Forecast by route")} ·{" "}
+            {daily === null
+              ? t(
+                  "有线路缺少样本或单价，合计未知",
+                  "Missing usage or pricing; total unknown",
+                )
+              : `${active.length} ${t("条启用线路", "enabled routes")}`}
+          </summary>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>{dimensions.line}</th>
+                  <th>{t("样本数", "Samples")}</th>
+                  <th>{columns.perCall}</th>
+                  <th>{t("每天", "Daily")}</th>
+                  <th>{t("30 天", "30 days")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {active.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <b>{r.name}</b>
+                      <small>
+                        {r.provider} · {r.group}
+                      </small>
+                    </td>
+                    <td data-label={t("样本数", "Samples")}>
+                      {r.forecast?.count ?? "—"}
+                    </td>
+                    <td data-label={columns.perCall}>{money(r.unit)}</td>
+                    <td data-label={t("每天", "Daily")}>{money(r.daily)}</td>
+                    <td data-label={t("30 天", "30 days")}>
+                      {money(r.daily === null ? null : r.daily * monthDays)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
       )}
     </section>
   );
@@ -753,11 +868,7 @@ function Backfill({ config, refresh }: Pick<Props, "config" | "refresh">) {
   );
 }
 
-export default function Billing({
-  config,
-  generation,
-  refresh,
-}: Props) {
+export default function Billing({ config, generation, save, refresh }: Props) {
   const [period, setPeriod] = useState<Period>("today");
   const [revision, setRevision] = useState(0);
   const [report, setReport] = useState<Report | null>(null);
@@ -767,14 +878,17 @@ export default function Billing({
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    setReport(null);
+    // Background polls must not unmount the sample input or close route details.
     setError("");
     load(period, signal).then(
       (data) => {
         if (!signal.aborted) setReport(data);
       },
       (err) => {
-        if (!signal.aborted) setError(String(err));
+        if (!signal.aborted) {
+          setReport(null);
+          setError(String(err));
+        }
       },
     );
     return () => controller.abort();
@@ -803,7 +917,11 @@ export default function Billing({
           ))}
         </div>
         <div className="bill-controls">
-          <small>{t("仅 V3", "V3 only")}</small>
+          {report && (
+            <small>
+              {t(`仅 V${report.version}`, `V${report.version} only`)}
+            </small>
+          )}
           <button
             aria-label={t("刷新费用", "Refresh costs")}
             data-tip={t(
@@ -821,7 +939,7 @@ export default function Billing({
           {error}
         </p>
       ) : report?.period === period ? (
-        <Overview report={report} />
+        <Overview report={report} config={config} save={save} />
       ) : (
         <p className="panel empty" role="status">
           {t("正在读取费用…", "Loading costs…")}

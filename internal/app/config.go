@@ -97,14 +97,17 @@ func (m Monitor) plan() schedule.Plan {
 	return schedule.Plan{Interval: m.Interval, Override: m.Schedule}
 }
 
+const defaultForecastSamples = 20
+
 type Config struct {
-	Revision       int          `json:"revision"`
-	CatalogVersion int          `json:"catalogVersion"`
-	Prices         []Price      `json:"prices"`
-	Providers      []Provider   `json:"providers"`
-	Connections    []Connection `json:"connections"`
-	Channels       []Channel    `json:"channels"`
-	Monitors       []Monitor    `json:"monitors"`
+	ForecastSamples int          `json:"forecastSamples,omitempty"`
+	Revision        int          `json:"revision"`
+	CatalogVersion  int          `json:"catalogVersion"`
+	Prices          []Price      `json:"prices"`
+	Providers       []Provider   `json:"providers"`
+	Connections     []Connection `json:"connections"`
+	Channels        []Channel    `json:"channels"`
+	Monitors        []Monitor    `json:"monitors"`
 }
 
 func (c Config) public() Config {
@@ -182,6 +185,15 @@ var identifier = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
 func (c *Config) prepare(old Config) error {
 	if c.Prices == nil || c.Providers == nil || c.Connections == nil || c.Monitors == nil || c.Channels == nil {
 		return errors.New("配置列表缺失")
+	}
+	if c.ForecastSamples == 0 {
+		c.ForecastSamples = old.ForecastSamples
+		if c.ForecastSamples == 0 {
+			c.ForecastSamples = defaultForecastSamples
+		}
+	}
+	if c.ForecastSamples < 1 || c.ForecastSamples > 1000 {
+		return errors.New("费用预估样本数须为 1–1000 的整数")
 	}
 	// Only database migrations advance the catalog, never client edits.
 	if old.Prices != nil {

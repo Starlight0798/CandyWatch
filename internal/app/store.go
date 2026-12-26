@@ -145,7 +145,7 @@ func (s *Store) load() (Config, error) {
 	var c Config
 	err := s.QueryRow(`SELECT data FROM settings WHERE id=1`).Scan(&b)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Config{CatalogVersion: currentCatalogVersion, Prices: presetPrices(), Providers: []Provider{}, Connections: []Connection{}, Channels: []Channel{}, Monitors: []Monitor{}}, nil
+		return Config{ForecastSamples: defaultForecastSamples, CatalogVersion: currentCatalogVersion, Prices: presetPrices(), Providers: []Provider{}, Connections: []Connection{}, Channels: []Channel{}, Monitors: []Monitor{}}, nil
 	}
 	if err != nil {
 		return c, err

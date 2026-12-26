@@ -18,6 +18,9 @@
   gap: 8px;
   min-width: 0;
 }
+.bill-controls input[type="number"] {
+  width: 7em;
+}
 .bill-head {
   justify-content: space-between;
   gap: 12px;

@@ -68,6 +68,7 @@ func (a *App) routes(password string, dashboard http.Handler) http.Handler {
 	a.incidentRoutes(api)
 	a.fingerprintRoutes(api)
 	api.HandleFunc("GET /api/billing", a.billingSummary)
+	api.HandleFunc("GET /api/billing/usage/{id}", a.forecastUsage)
 	a.insightRoutes(api)
 	a.storageRoutes(api)
 	a.managementRoutes(api)
@@ -213,7 +214,14 @@ func (a *App) managementRoutes(api *http.ServeMux) {
 	api.HandleFunc("POST /api/billing/apply", a.backfill(true))
 	api.HandleFunc("PUT /api/config", func(w http.ResponseWriter, r *http.Request) {
 		var c Config
+		a.Lock()
+		c.ForecastSamples = a.cfg.ForecastSamples
+		a.Unlock()
 		if !decode(w, r, &c) {
+			return
+		}
+		if c.ForecastSamples == 0 {
+			http.Error(w, "费用预估样本数须为 1–1000 的整数", 400)
 			return
 		}
 		if err := a.update(c); err != nil {

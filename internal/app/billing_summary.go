@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Starlight0798/CandyWatch/internal/candy"
 	"github.com/Starlight0798/CandyWatch/internal/schedule"
 )
 
@@ -22,6 +23,8 @@ type billingRow struct {
 	Interval   int              `json:"interval"`
 	Schedule   *schedule.Window `json:"schedule,omitempty"`
 	Enabled    bool             `json:"enabled"`
+	Forecast   *forecastCost    `json:"forecast,omitempty"`
+	pricing    *Pricing
 	billingTotals
 }
 
@@ -77,20 +80,22 @@ func (a *App) billingSummary(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.Lock()
+	limit := a.cfg.ForecastSamples
 	rows := make([]billingRow, len(a.cfg.Monitors))
 	for i, m := range a.cfg.Monitors {
 		g := a.cfg.connection(m.Connection)
 		p := a.cfg.provider(g.Provider)
 		rows[i] = billingRow{
 			ID: m.ID, Name: m.Name, Provider: p.Name, Group: g.Name, Model: m.Model,
+			pricing:    a.cfg.pricing(m, g, p),
 			Multiplier: g.Multiplier, Interval: m.Interval, Schedule: m.Schedule, Enabled: m.Enabled && g.Enabled && p.Enabled,
 		}
 	}
 	a.Unlock()
 
-	err = a.store.loadBilling(r.Context(), span, rows)
+	err = a.store.loadBilling(r.Context(), span, rows, limit)
 	w.Header().Set("Cache-Control", "no-store")
-	reply(w, map[string]any{"period": name, "start": span.From, "end": span.To, "rows": rows}, err)
+	reply(w, map[string]any{"period": name, "start": span.From, "end": span.To, "rows": rows, "version": candy.Version, "forecastSamples": limit}, err)
 }
 
 // UNIQUE(round,monitor) makes two reported inputs a peer match. Keep zero
@@ -122,7 +127,7 @@ SELECT monitor,count(*),count(*) FILTER(WHERE status='pass'),count(cost),count(u
  total(extra),total(extra*exchange),coalesce(sum(delta),0),count(delta),count(extra*exchange)
  FROM priced GROUP BY monitor`
 
-func (s *Store) loadBilling(ctx context.Context, span period, rows []billingRow) (err error) {
+func (s *Store) loadBilling(ctx context.Context, span period, rows []billingRow, limit int) (err error) {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -133,6 +138,24 @@ func (s *Store) loadBilling(ctx context.Context, span period, rows []billingRow)
 		byID[ids[i]] = &rows[i]
 	}
 
+	return s.billingReader(ctx, func(db *sql.DB) error {
+		for i := range rows {
+			r := &rows[i]
+			if !r.Enabled || r.pricing == nil {
+				continue
+			}
+			split := r.pricing.Cached != nil && *r.pricing.Cached != r.pricing.Input
+			u, err := recentUsage(ctx, db, r.ID, limit, split)
+			if err != nil {
+				return err
+			}
+			r.Forecast = u.cost(r.pricing)
+		}
+		return billingHistory(ctx, db, span, ids, byID)
+	})
+}
+
+func (s *Store) billingReader(ctx context.Context, read func(*sql.DB) error) (err error) {
 	// As in timeline, keep the long scan off the engine's single connection.
 	// A private in-memory database is only visible on that connection.
 	var path string
@@ -147,6 +170,10 @@ func (s *Store) loadBilling(ctx context.Context, span period, rows []billingRow)
 		}
 		defer func() { err = errors.Join(err, db.Close()) }()
 	}
+	return read(db)
+}
+
+func billingHistory(ctx context.Context, db *sql.DB, span period, ids []string, byID map[string]*billingRow) error {
 	result, err := db.QueryContext(ctx, billingQuery, span.From, span.To, encoded(ids))
 	if err != nil {
 		return err

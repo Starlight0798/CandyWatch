@@ -183,6 +183,7 @@ func TestAppLifecycle(t *testing.T) {
 	}
 	plain, err := app.store.Open(nil, nil, blob, nil)
 	cfg.Revision = 2
+	cfg.ForecastSamples = defaultForecastSamples
 	if err != nil || string(plain) != encoded(cfg) {
 		t.Fatalf("encrypted settings did not round-trip: %v", err)
 	}

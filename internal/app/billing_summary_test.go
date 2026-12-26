@@ -124,7 +124,7 @@ func TestBillingMatchedSamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := []billingRow{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}, {ID: "f"}}
-	if err := s.loadBilling(t.Context(), period{10, 20}, rows); err != nil {
+	if err := s.loadBilling(t.Context(), period{10, 20}, rows, defaultForecastSamples); err != nil {
 		t.Fatal(err)
 	}
 	// First round: 20 cached + 30 regular. Second: all 20 extra tokens cached.
