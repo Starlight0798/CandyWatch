@@ -250,8 +250,8 @@ function Overview({ report }: { report: Report }) {
       {s.n === 0 ? (
         <p className="empty">
           {t(
-            "所选时段暂无 Candy V2 检测记录",
-            "No Candy V2 checks in this period",
+            "所选时段暂无 V3 检测记录",
+            "No V3 checks in this period",
           )}
         </p>
       ) : (
@@ -598,8 +598,8 @@ function Backfill({ config, refresh }: Pick<Props, "config" | "refresh">) {
       </summary>
       <p>
         {t(
-          "覆盖 V1 与 V2。优先使用原计价快照，缺少快照时按当前价格、倍率和充值比例补算。不改已有金额及预算账本。时间按浏览器本地时区填写。",
-          "Covers V1 and V2. Backfill uses the original pricing snapshot when available, otherwise current prices, multipliers and top-up rates. Existing amounts and the budget ledger stay unchanged. Enter times in your browser’s local time zone.",
+          "覆盖 V1、V2 和 V3。优先使用原计价快照，缺少快照时按当前价格、倍率和充值比例补算。不改已有金额及预算账本。时间按浏览器本地时区填写。",
+          "Covers V1, V2 and V3. Backfill uses the original pricing snapshot when available, otherwise current prices, multipliers and top-up rates. Existing amounts and the budget ledger stay unchanged. Enter times in your browser’s local time zone.",
         )}
       </p>
       <form
@@ -803,7 +803,7 @@ export default function Billing({
           ))}
         </div>
         <div className="bill-controls">
-          <small>{t("仅 Candy V2", "Candy V2 only")}</small>
+          <small>{t("仅 V3", "V3 only")}</small>
           <button
             aria-label={t("刷新费用", "Refresh costs")}
             data-tip={t(

@@ -33,7 +33,7 @@ func timelineFixture(t *testing.T, path string) (*Store, *http.ServeMux) {
 
 func insertTimelineRun(t *testing.T, s *Store, monitor string, at int64, result probe.Result) Run {
 	t.Helper()
-	q := candy.Question{Prompt: "完整题目", Answer: 19, Version: 2}
+	q := candy.Question{Prompt: "完整题目", Answer: 19, Version: candy.Version}
 	res, err := s.Exec(`INSERT INTO rounds(question) VALUES(?)`, encoded(q))
 	if err != nil {
 		t.Fatal(err)

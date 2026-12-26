@@ -2,6 +2,7 @@ package candy
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -91,7 +92,7 @@ func TestGenerate(t *testing.T) {
 					t.Fatalf("values[%d] out of range: %v", i, v)
 				}
 			}
-			if q.Strategy != strategy || q.Version != 2 || q.Prompt != prompt(v) {
+			if q.Strategy != strategy || q.Version != 3 || q.Scenario == "" || q.ScenarioName == "" {
 				t.Fatalf("inconsistent question for strategy %d: %+v", strategy, q)
 			}
 			base := v[2] + v[5] + 2
@@ -181,9 +182,10 @@ func TestFullGrid(t *testing.T) {
 
 func TestValidate(t *testing.T) {
 	values := [6]int{12, 9, 4, 7, 9, 5}
+	s := scenarios[0]
 	valid := Question{
 		Values: values, Candidates: [4]int{23, 20, 27, 32}, Answer: 20,
-		Strategy: 2, Prompt: prompt(values), Version: 2,
+		Strategy: 2, Prompt: s.render(values), Version: Version, Scenario: s.id, ScenarioName: s.name,
 	}
 	if err := Validate(valid); err != nil {
 		t.Fatal(err)
@@ -207,7 +209,10 @@ func TestValidate(t *testing.T) {
 		"extra content":  func(q *Question) { q.Prompt += "secret" },
 		"leading zero":   func(q *Question) { q.Prompt = strings.Replace(q.Prompt, "12", "012", 1) },
 		"non-ASCII":      func(q *Question) { q.Prompt = strings.Replace(q.Prompt, "12", "１２", 1) },
-		"row label":      func(q *Question) { q.Prompt = strings.Replace(q.Prompt, "| 圆形 |", "| 五角星形 |", 1) },
+		"old version":    func(q *Question) { q.Version = 2 },
+		"scenario":       func(q *Question) { q.Scenario = "secret" },
+		"scenario name":  func(q *Question) { q.ScenarioName = "secret" },
+		"row label":      func(q *Question) { q.Prompt = strings.Replace(q.Prompt, "| 甲箱 |", "| 乙箱 |", 1) },
 	} {
 		q := valid
 		mutate(&q)
@@ -221,7 +226,7 @@ func TestValidate(t *testing.T) {
 	for i := range values {
 		q, v := valid, values
 		v[i]++
-		q.Prompt = prompt(v)
+		q.Prompt = s.render(v)
 		reject("prompt count", q)
 	}
 	// Keep the table, totals and selected answer consistent for bounds and gap checks.
@@ -231,7 +236,7 @@ func TestValidate(t *testing.T) {
 		{9, 9, 4, 7, 9, 5}, {10, 9, 4, 7, 9, 5},
 	} {
 		q := valid
-		q.Values, q.Prompt, q.Candidates = v, prompt(v), candidateTotals(v)
+		q.Values, q.Prompt, q.Candidates = v, s.render(v), candidateTotals(v)
 		q.Answer = q.Candidates[q.Strategy-1]
 		reject("bounds or gap", q)
 	}
@@ -248,17 +253,55 @@ func TestSample(t *testing.T) {
 	}
 	const want = `不允许调用工具和联网。
 
-一个不透明的袋子里装有下表所列的糖果。你可以凭手感分辨形状，每次都能自由选择摸出圆形或五角星形的糖果。摸之前必须分别确定要摸出的圆形糖果数量和五角星形糖果数量。摸出的糖果不放回，全部摸完前无法知道口味，也不能更改计划。
+工厂有两箱零件，库存如下：
 
-| | 苹果味 | 桃子味 | 西瓜味 |
+| 箱子 | 红色 | 蓝色 | 白色 |
 |---|---|---|---|
-| 圆形 | 12 | 9 | 4 |
-| 五角星形 | 7 | 9 | 5 |
+| 甲箱 | 12 | 9 | 4 |
+| 乙箱 | 7 | 9 | 5 |
 
-最少一共要摸出多少颗糖果，才能保证无论摸到哪些糖果，都至少有以下两种配对中的一种：圆形苹果味和五角星形桃子味，或圆形桃子味和五角星形苹果味？
+你要事先写下每箱各取多少件。工人按计划从各箱任取相应数量的零件，不放回，取完之前不能查看颜色或修改计划。
+为了保证总能从取出的零件中挑出一红一蓝两件，且两件来自不同的箱子，最少一共要取多少件？
 
 仅输出一个由 ASCII 数字 0-9 组成的整数，不得有前导零，不得附加单位、标点、解释、推理过程或任何其他内容。`
-	if got := prompt(values); got != want {
+	if got := scenarios[0].render(values); got != want {
 		t.Errorf("prompt(%v) = %q, want %q", values, got, want)
+	}
+}
+
+func TestScenarios(t *testing.T) {
+	if len(scenarios) < 2 {
+		t.Fatal("expected multiple scenarios")
+	}
+	ids, names, prompts := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	// Distinct counts make every transposition visible, independent of formatting.
+	v := [6]int{12, 8, 4, 7, 9, 5}
+	for _, s := range scenarios {
+		text := s.render(v)
+		if s.id == "" || s.name == "" || ids[s.id] || names[s.name] || prompts[text] {
+			t.Fatalf("missing or duplicate scenario: %s", s.id)
+		}
+		ids[s.id], names[s.name], prompts[text] = true, true, true
+		if strings.Contains(text, "糖果") || strings.Contains(text, "%") || s.pattern.NumSubexp() != len(v) {
+			t.Fatalf("invalid template: %s", s.id)
+		}
+		q := Question{Version: Version, Scenario: s.id, ScenarioName: s.name, Values: v,
+			Candidates: candidateTotals(v), Strategy: 2, Answer: 20, Prompt: text}
+		if err := Validate(q); err != nil {
+			t.Fatalf("%s: %v", s.id, err)
+		}
+		for _, n := range v {
+			q.Prompt = strings.Replace(text, strconv.Itoa(n), "99", 1)
+			if Validate(q) == nil {
+				t.Fatalf("%s: accepted changed count %d", s.id, n)
+			}
+		}
+		for strategy := 1; strategy <= 4; strategy++ {
+			q = Generate(strategy, 0)
+			q.Scenario, q.ScenarioName, q.Prompt = s.id, s.name, s.render(q.Values)
+			if err := Validate(q); err != nil {
+				t.Fatalf("%s strategy %d: %v", s.id, strategy, err)
+			}
+		}
 	}
 }

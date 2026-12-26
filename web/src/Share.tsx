@@ -416,7 +416,7 @@ function Report({
           fontWeight="600"
           fill="white"
         >
-          Candy V2
+          {t("推理题 V3", "Reasoning V3")}
         </text>
         <Line
           x={0}
@@ -523,7 +523,7 @@ export default function Share({ config, stats, rangeLabel }: Props) {
       );
       const link = document.createElement("a");
       link.href = url;
-      link.download = `candywatch-v2-${compare ? "comparison" : "report"}.${format}`;
+      link.download = `candywatch-v3-${compare ? "comparison" : "report"}.${format}`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -680,8 +680,8 @@ export default function Share({ config, stats, rangeLabel }: Props) {
           {!ids.length && (
             <p className="share-empty" role="status">
               {t(
-                "所选时段暂无 Candy V2 检测数据。",
-                "No Candy V2 checks in this period.",
+                "所选时段暂无 V3 检测数据。",
+                "No V3 checks in this period.",
               )}
             </p>
           )}
@@ -689,8 +689,8 @@ export default function Share({ config, stats, rangeLabel }: Props) {
             <ShieldCheck size={18} />
             <p>
               {t(
-                "仅在本地生成匿名图片，包含时段、V2 样本数、质量指标、耗时和可选费用。监控名称、模型、接口地址、密钥及回答均不导出。",
-                "Generated locally. The anonymous image includes the period, V2 counts, rates, latency and optional costs. Monitor names, models, endpoints, keys and responses are excluded.",
+                "仅在本地生成匿名图片，包含时段、V3 样本数、质量指标、耗时和可选费用。监控名称、模型、接口地址、密钥及回答均不导出。",
+                "Generated locally. The anonymous image includes the period, V3 counts, rates, latency and optional costs. Monitor names, models, endpoints, keys and responses are excluded.",
               )}
             </p>
           </div>

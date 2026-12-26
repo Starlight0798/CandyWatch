@@ -156,8 +156,10 @@ export interface Run {
     answer: number;
     strategy: number;
     prompt: string;
-    version: number;
-  };
+  } & (
+    | { version: 1 | 2 }
+    | { version: 3; scenario: string; scenarioName: string }
+  );
 }
 export interface State {
   // Embedded Go Progress streaks use their original field names in the snapshot.

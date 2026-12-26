@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="570" viewBox="0 0 1200 570" role="img" aria-labelledby="title desc">
   <title id="title">CandyWatch · Did your AI get dumber today?</title>
-  <desc id="desc">LLM quality monitoring with dynamic Candy puzzles. Change the number of peach stars from 9 to 14 and the minimum draw changes from 20 to 23.</desc>
+  <desc id="desc">Candy V2 example: change the number of peach stars from 9 to 14 and the minimum draw changes from 20 to 23.</desc>
   <defs>
     <linearGradient id="night" x2="1" y2=".6">
       <stop stop-color="#101f46"/><stop offset=".55" stop-color="#070e24"/><stop offset="1" stop-color="#111435"/>
@@ -68,8 +68,8 @@
     <use xlink:href="#waves" opacity=".23"/><use xlink:href="#waves" y="60" opacity=".12"/>
     <use xlink:href="#candy" transform="translate(44 23) scale(1.12)"/>
     <text x="123" y="74" font-size="44" letter-spacing="-1.6">CandyWatch</text>
-    <path d="M740 60h22l6-11 9 23 10-34 9 22h18" fill="none" stroke="#74f5db" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="1150" y="67" text-anchor="end" font-size="21" letter-spacing="2" fill="#c3dcff">LLM QUALITY MONITOR</text>
+    <path d="M690 60h22l6-11 9 23 10-34 9 22h18" fill="none" stroke="#74f5db" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1150" y="67" text-anchor="end" font-size="21" letter-spacing="2" fill="#c3dcff">LLM REGRESSION DETECTION</text>
     <text x="600" y="198" font-size="74" text-anchor="middle" letter-spacing="-2.5">Did your AI get <tspan fill="url(#ice)">dumber today?</tspan></text>
     <g transform="translate(50 254)">
       <use xlink:href="#card"/>

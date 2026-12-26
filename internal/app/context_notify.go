@@ -167,6 +167,14 @@ func (s *contextNotifyState) newMode(day string) string {
 	return fmt.Sprintf("新输入模式：约 %.0f Token 的档位在最近 %d 次有效输入中累计出现 %d 次。", level, len(s.Inputs), count)
 }
 
+func clearContextNotify(tx *sql.Tx, id string) error {
+	if _, err := tx.Exec(`DELETE FROM outbox WHERE monitor=? AND topic LIKE 'context:%'`, id); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`DELETE FROM context_notify WHERE monitor=?`, id)
+	return err
+}
+
 func (a *App) reconcileContext(tx *sql.Tx, c Config) error {
 	for _, old := range a.cfg.Monitors {
 		if old.ContextNotify == nil || !old.ContextNotify.Enabled {
@@ -175,10 +183,7 @@ func (a *App) reconcileContext(tx *sql.Tx, c Config) error {
 		next := c.monitor(old.ID)
 		cfg := next.ContextNotify
 		if cfg == nil || !cfg.Enabled || !reflect.DeepEqual(a.cfg.connection(old.Connection).probe(old), c.connection(next.Connection).probe(next)) {
-			if _, err := tx.Exec(`DELETE FROM outbox WHERE monitor=? AND topic LIKE 'context:%'`, old.ID); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(`DELETE FROM context_notify WHERE monitor=?`, old.ID); err != nil {
+			if err := clearContextNotify(tx, old.ID); err != nil {
 				return err
 			}
 			continue
@@ -274,7 +279,7 @@ func (a *App) settleContextCost(tx *sql.Tx, r *Run, now int64) error {
 	if err != nil || s.LastID < r.ID || s.CostDay == day || s.PriorCost == day {
 		return err
 	}
-	// Use only stored V2 differences, never upper bounds or cached totals.
+	// Use only stored current-version differences, never upper bounds or cached totals.
 	query := `SELECT total(max(0,data->>'$.overhead.extraCny')) FROM current_runs
  WHERE monitor=? AND at>=? AND at<?`
 	args := []any{m.ID, start.Unix(), start.AddDate(0, 0, 1).Unix()}

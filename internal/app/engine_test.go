@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,10 +46,11 @@ func TestAppLifecycle(t *testing.T) {
 		mu.Unlock()
 
 		// Solve from the actual request, independently of the stored answer.
-		_, table, ok := strings.Cut(prompt, "| 圆形 | ")
+		body, _, _ := strings.Cut(prompt, "ASCII")
+		counts := regexp.MustCompile(`[0-9]+`).FindAllString(body, -1)
 		var a, b, c, d, e, f int
-		if _, err := fmt.Sscanf(table, "%d | %d | %d |\n| 五角星形 | %d | %d | %d |", &a, &b, &c, &d, &e, &f); !ok || err != nil {
-			t.Errorf("invalid candy table: %v", err)
+		if _, err := fmt.Sscan(strings.Join(counts, " "), &a, &b, &c, &d, &e, &f); len(counts) != 6 || err != nil {
+			t.Errorf("invalid inventory %v: %v", counts, err)
 			return
 		}
 		answer := c + f + 2 + min(max(a, b), max(d, e), b+d, a+e)
@@ -200,7 +202,7 @@ func TestAppLifecycle(t *testing.T) {
 	if len(alerted.Recent) != 2 || a.Last == nil || b.Last == nil || a.Last.Status != "wrong" || b.Last.Status != "pass" || !a.Quality || b.Quality {
 		t.Fatalf("unexpected first round: %+v", alerted.States)
 	}
-	if a.Last.Round <= 0 || a.Last.Round != b.Last.Round || a.Last.Question == nil || !reflect.DeepEqual(a.Last.Question, b.Last.Question) {
+	if a.Last.Round <= 0 || a.Last.Round != b.Last.Round || a.Last.Question == nil || a.Last.Question.Scenario == "" || a.Last.Question.ScenarioName == "" || !reflect.DeepEqual(a.Last.Question, b.Last.Question) {
 		t.Fatal("monitors did not share a round and question")
 	}
 	checkDelivery := func(s snapshot, count int, text string) {
@@ -802,19 +804,20 @@ func TestMixedPriceHistory(t *testing.T) {
 	}()
 	now := time.Now().Unix()
 	for i, data := range []string{`{"status":"pass","cost":1}`, `{"status":"pass","cost":2,"cny":0.5}`, `{"status":"error","cost":null}`} {
-		if _, err := s.Exec(`INSERT INTO rounds VALUES(?, '{"version":2}')`, i); err != nil {
+		if _, err := s.Exec(`INSERT INTO rounds VALUES(?, json_object('version',?))`, i, candy.Version); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Exec(`INSERT INTO runs(round,monitor,at,data) VALUES(?,'test',?,?)`, i, now, data); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.Exec(`INSERT INTO rounds VALUES(3,'{"version":1,"answer":20}'); INSERT INTO runs(round,monitor,at,data) VALUES(3,'test',unixepoch(),'{"status":"wrong","cost":12}')`); err != nil {
-		t.Fatal(err)
-	}
-	legacy, err := s.versionHistory("test", 0, 100, period{}, 1)
-	if err != nil || len(legacy) != 1 || legacy[0].Question.Version != 1 || legacy[0].Question.Answer != 20 {
-		t.Fatalf("archive: %v %+v", err, legacy)
+	for version := 1; version < candy.Version; version++ {
+		storageExec(t, s, `INSERT INTO rounds VALUES(?,json_object('version',?,'answer',20,'prompt','旧题面'))`, version+2, version)
+		storageExec(t, s, `INSERT INTO runs(round,monitor,at,data) VALUES(?,'test',?,'{"status":"wrong","cost":12}')`, version+2, now)
+		legacy, err := s.versionHistory("test", 0, 100, period{}, version)
+		if err != nil || len(legacy) != 1 || legacy[0].Question.Version != version || legacy[0].Question.Answer != 20 || legacy[0].Question.Prompt != "旧题面" {
+			t.Fatalf("archive V%d: %v %+v", version, err, legacy)
+		}
 	}
 	active, err := s.history("test", 0, 100)
 	if err != nil || len(active) != 3 {

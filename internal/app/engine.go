@@ -314,14 +314,14 @@ func newApp(s *Store) (*App, error) {
 		return nil, err
 	}
 	// V1 persisted no version. Keep billing, reservations and transport state, but
-	// never carry question-dependent samples or unsent quality alerts into V2.
+	// never carry question-dependent samples or unsent quality alerts across versions.
 	if err := s.transaction(func(tx *sql.Tx) error {
 		for _, m := range c.Monitors {
 			st := a.states[m.ID]
 			if st.CandyVersion == candy.Version {
 				continue
 			}
-			if st.CandyVersion != 0 && st.CandyVersion != 1 {
+			if st.CandyVersion < 0 || st.CandyVersion > candy.Version {
 				return fmt.Errorf("不支持的监控题面版本：%d", st.CandyVersion)
 			}
 			st.CandyVersion = candy.Version
@@ -331,6 +331,9 @@ func newApp(s *Store) (*App, error) {
 				if err := clearIncident(tx, m, st, key); err != nil {
 					return err
 				}
+			}
+			if err := clearContextNotify(tx, m.ID); err != nil {
+				return err
 			}
 			if err := saveState(tx, m.ID, st); err != nil {
 				return err

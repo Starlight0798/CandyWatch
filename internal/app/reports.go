@@ -13,8 +13,8 @@ import (
 )
 
 type reportBill struct {
-	runs, v1, unknown, unknownCNY, legacy int64
-	cost, cny                             float64
+	runs, v1, v2, unknown, unknownCNY, legacy int64
+	cost, cny                                 float64
 }
 
 type reportStats struct {
@@ -37,12 +37,23 @@ func reportAmount(label string, amount float64, unknown int64) string {
 	return fmt.Sprintf("%s%.6f", label, amount)
 }
 
+func (b reportBill) archives() string {
+	var counts []string
+	if b.v1 > 0 {
+		counts = append(counts, fmt.Sprintf("V1 %d 笔", b.v1))
+	}
+	if b.v2 > 0 {
+		counts = append(counts, fmt.Sprintf("V2 %d 笔", b.v2))
+	}
+	return strings.Join(counts, "、")
+}
+
 func (r reportStats) format(costOnly bool) string {
 	b := r.all
 	cost := reportAmount("费用 $", b.cost, b.unknown) + "（USD 额度） · " +
 		reportAmount("预估成本 ¥", b.cny, b.unknownCNY) + "（CNY）"
-	if b.v1 > 0 {
-		cost += fmt.Sprintf("（含 V1 %d 笔）", b.v1)
+	if counts := b.archives(); counts != "" {
+		cost += "（含 " + counts + "）"
 	}
 	if costOnly {
 		return fmt.Sprintf("检测 %d 次 · %s", b.runs, cost)
@@ -243,8 +254,8 @@ func (a *App) summary(ch Channel, command string, now time.Time) (notify.Message
 				return notify.Message{}, err
 			}
 			header += "\n" + total.all.costChange(prior.all, weekly) + "\n" + total.cacheChange(prior) + "\n" + total.failures()
-			if prior.all.v1 > 0 {
-				header += fmt.Sprintf("\n上期费用含 V1 %d 笔", prior.all.v1)
+			if counts := prior.all.archives(); counts != "" {
+				header += "\n上期费用含 " + counts
 			}
 			header += dailyHighlights(monitors, stats)
 			slices.SortStableFunc(monitors, func(a, b Monitor) int {

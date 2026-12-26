@@ -61,7 +61,7 @@ func TestInsightAPI(t *testing.T) {
 	defer s.Close()
 	base := time.Date(2026, 6, 10, 12, 0, 0, 0, time.Local).Unix()
 	for round := 1; round <= 13; round++ {
-		if _, err := s.Exec(`INSERT INTO rounds(id,question) VALUES(?, '{"version":2}')`, round); err != nil {
+		if _, err := s.Exec(`INSERT INTO rounds(id,question) VALUES(?, '{"version":3}')`, round); err != nil {
 			t.Fatal(err)
 		}
 	}

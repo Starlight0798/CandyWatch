@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="526" viewBox="0 0 1200 526" role="img" aria-labelledby="title desc">
+  <title id="title">CandyWatch · Candy V3</title>
+  <desc id="desc">Candy by shape and flavor, parts by bin and color, cards by deck and symbol. The same two rows of counts give the same minimum: 20.</desc>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".65"><stop stop-color="#15234c"/><stop offset=".52" stop-color="#0a1028"/><stop offset="1" stop-color="#161539"/></linearGradient>
+    <linearGradient id="glass" x2=".24" y2="1"><stop stop-color="#fff" stop-opacity=".09"/><stop offset="1" stop-color="#fff" stop-opacity=".015"/></linearGradient>
+    <linearGradient id="spectrum"><stop stop-color="#b19aff"/><stop offset=".48" stop-color="#74d9ff"/><stop offset="1" stop-color="#63f4ce"/></linearGradient>
+    <linearGradient id="wrapper" x2=".65" y2="1"><stop stop-color="#b7f8ff"/><stop offset=".4" stop-color="#63adff"/><stop offset="1" stop-color="#8c51fa"/></linearGradient>
+    <linearGradient id="berry" x2=".3" y2="1"><stop stop-color="#ffd9e3"/><stop offset=".45" stop-color="#ff879f"/><stop offset="1" stop-color="#e94681"/></linearGradient>
+    <linearGradient id="box" x2=".35" y2="1"><stop stop-color="#8cdcff"/><stop offset="1" stop-color="#546de8"/></linearGradient>
+    <linearGradient id="face" x2=".62" y2="1"><stop stop-color="#77f2db"/><stop offset="1" stop-color="#20a3b7"/></linearGradient>
+    <radialGradient id="glow"><stop stop-color="currentColor" stop-opacity=".36"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
+    <clipPath id="frame"><rect width="1200" height="526" rx="32"/></clipPath>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#c5d7ff" opacity=".14"/></pattern>
+    <path id="star" d="M0-16 4.8-5.6 16-4.6 7.7 3.4 10 15 0 9-10 15-7.7 3.4-16-4.6-4.8-5.6Z"/>
+    <path id="spark" d="M0-11Q1-1 10 0Q1 1 0 11Q-1 1-10 0Q-1-1 0-11"/>
+    <g id="sun" stroke="#fff2ab" stroke-width="3" stroke-linecap="round"><circle r="8" fill="#ffe698" stroke="none"/><path d="M0-12v-4M0 12v4M12 0h4M-12 0h-4M9 9l3 3M9-9l3-3M-9-9l-3-3M-9 9l-3 3"/></g>
+    <path id="moon" d="M5-14A15 15 0 1 0 14 6Q-5 7 5-14" fill="#f2efff"/>
+    <path id="nut" fill-rule="evenodd" d="M-24-14 0-28 24-14V14L0 28-24 14ZM-11 0a11 11 0 1 0 22 0a11 11 0 1 0-22 0"/>
+    <g id="panel">
+      <rect width="330" height="350" rx="25" fill="url(#glass)" stroke="#cddfff" stroke-opacity=".26" stroke-width="1.5"/>
+      <ellipse cx="165" cy="73" rx="160" ry="117" fill="url(#glow)"/>
+      <path d="M22 155H308M22 211H308" stroke="#bdceff" stroke-opacity=".22"/>
+      <rect x="21" y="225" width="288" height="49" rx="11" fill="#ceddff" fill-opacity=".08"/>
+      <g font-size="35" text-anchor="middle" font-weight="600" fill="#f5f8ff">
+        <text x="113" y="262">12</text><text x="187" y="262">9</text><text x="261" y="262">4</text>
+        <text x="113" y="321">7</text><text x="187" y="321">9</text><text x="261" y="321">5</text>
+      </g>
+      <use xlink:href="#spark" x="71" y="62" fill="currentColor"/>
+      <use xlink:href="#spark" x="254" y="96" fill="white"/>
+      <circle cx="236" cy="34" r="3" fill="currentColor"/>
+    </g>
+    <g id="equal" stroke="#b5ceff" stroke-width="6" stroke-linecap="round"><path d="M-11-6H11M-11 6H11"/></g>
+  </defs>
+  <g clip-path="url(#frame)" font-family="Helvetica Neue,Arial,Liberation Sans,sans-serif" font-weight="700" fill="#f4f7ff">
+    <rect width="1200" height="526" fill="url(#night)"/>
+    <rect width="1200" height="526" fill="url(#dots)"/>
+    <ellipse cx="40" cy="350" rx="480" ry="430" color="#6d43df" fill="url(#glow)"/>
+    <ellipse cx="1100" cy="44" rx="520" ry="380" color="#007fbe" fill="url(#glow)"/>
+    <path d="M47 43h15l7-14 10 25 10-32 9 21h16" fill="none" stroke="url(#spectrum)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="128" y="53" font-size="38" letter-spacing="-1.4">CandyWatch</text>
+    <path d="M440 48V39Q440 35 446 35H1148Q1155 35 1155 42V48" fill="none" stroke="#81e3f7" stroke-opacity=".6" stroke-width="2"/>
+    <rect x="740" y="12" width="116" height="47" rx="23.5" fill="#163353" stroke="#6ae4df"/>
+    <text x="798" y="45" text-anchor="middle" font-size="27" fill="#8affdf" letter-spacing="2">V3</text>
+    <!-- Original: round and star candies, with apple, peach and watermelon flavors. -->
+    <g transform="translate(45 77)">
+      <use xlink:href="#panel" color="#c39aff"/>
+      <g transform="translate(165 78) rotate(-23)">
+        <path d="M-35-19-72-29-66-10-74 0-68 10-74 28-35 19Z" fill="#80dcff"/>
+        <path d="M35-19 72-29 66-10 74 0 68 10 74 28 35 19Z" fill="#cb9aff"/>
+        <path d="M-42 0-69-10-58 0-68 10ZM42 0 69-10 58 0 68 10Z" fill="#6e68de" opacity=".7"/>
+        <circle r="47" fill="url(#wrapper)" stroke="#d3dbff" stroke-width="2"/>
+        <path d="M-35-7Q-30-30-10-34" stroke="white" stroke-width="5" fill="none" stroke-linecap="round" opacity=".7"/>
+        <use xlink:href="#star" transform="rotate(23) scale(1.48)" fill="white"/>
+      </g>
+      <g transform="translate(113 183)"><path fill="url(#berry)" d="M0-9C-18-19-21 2-12 13Q-8 17 0 14Q9 17 12 13C21 1 18-18 0-9"/><path fill="#83f6bf" d="M0-10Q0-20 12-19Q10-9 0-10"/></g>
+      <g transform="translate(187 183)"><path fill="#7af8c0" d="M0-9Q-15-8-15-18Q-3-18 0-9M0-9Q6-20 17-17Q12-7 0-9"/><path fill="#ffb392" d="M0-9C-17-20-28 6 0 17C28 5 17-20 0-9"/><path d="M0-9Q9-3 2 9" fill="none" stroke="#ed8178" stroke-width="2"/></g>
+      <g transform="translate(261 184) rotate(-18)"><path d="M-20-7A20 20 0 0 0 20-7" fill="#58e7aa"/><path d="M-16-7A16 16 0 0 0 16-7" fill="#ff6983"/><path d="M-7-2h.1M0 2h.1M7-2h.1" stroke="#48204c" stroke-linecap="round" stroke-width="3"/></g>
+      <circle cx="51" cy="250" r="13" fill="url(#wrapper)"/><use xlink:href="#star" x="51" y="308" fill="#ffe4a4"/>
+    </g>
+    <use xlink:href="#equal" x="405" y="252"/>
+    <!-- V3: parts from two bins. -->
+    <g transform="translate(435 77)">
+      <use xlink:href="#panel" color="#6dbfff"/>
+      <path d="M104 70 163 43 226 70 165 96Z" fill="#233570" stroke="#9bcbff" stroke-width="3"/>
+      <use xlink:href="#nut" transform="translate(145 61) rotate(-18)" fill="url(#berry)"/>
+      <use xlink:href="#nut" transform="translate(190 57) rotate(13) scale(.94)" fill="#dbe8ff"/>
+      <use xlink:href="#nut" transform="translate(169 82) rotate(25) scale(.85)" fill="#60b0ff"/>
+      <path d="M104 70 165 94V139L104 114Z" fill="url(#box)"/>
+      <path d="M226 70 165 94V139L226 114Z" fill="#455cc4"/>
+      <path d="M103 69 165 93 226 69" stroke="#ccecff" stroke-width="5" fill="none" stroke-linejoin="round"/>
+      <path d="M120 91 147 102V111L120 100Z" fill="#e4f8ff"/>
+      <use xlink:href="#nut" transform="translate(113 183) scale(.57)" fill="#ff718b"/><use xlink:href="#nut" transform="translate(187 183) scale(.57)" fill="#64b0ff"/><use xlink:href="#nut" transform="translate(261 183) scale(.57)" fill="#eef3ff"/>
+      <g font-size="27" text-anchor="middle" fill="#a1d7ff"><text x="51" y="259">A</text><text x="51" y="318">B</text></g>
+    </g>
+    <use xlink:href="#equal" x="795" y="252"/>
+    <!-- V3: two decks of sun, moon and star cards. -->
+    <g transform="translate(825 77)">
+      <use xlink:href="#panel" color="#55f5db"/>
+      <g transform="translate(143 80) rotate(-17)"><rect x="-35" y="-49" width="70" height="98" rx="10" fill="#7965d5" stroke="#d4c5ff" stroke-width="2.5"/><use xlink:href="#moon" transform="scale(1.38)"/></g>
+      <g transform="translate(187 78) rotate(14)"><rect x="-36" y="-50" width="72" height="100" rx="10" fill="url(#face)" stroke="#afffeb" stroke-width="2.5"/><rect x="-29" y="-43" width="58" height="86" rx="6" fill="#1a4776"/><use xlink:href="#sun" transform="scale(1.31)"/><circle cx="-19" cy="-32" r="3" fill="#84ffe3"/><circle cx="19" cy="32" r="3" fill="#84ffe3"/></g>
+      <use xlink:href="#sun" x="113" y="183"/><use xlink:href="#moon" x="187" y="183"/><use xlink:href="#star" x="261" y="183" fill="#72f4d6"/>
+      <g font-size="27" text-anchor="middle" fill="#8bf1dd"><text x="51" y="259">L</text><text x="51" y="318">R</text></g>
+    </g>
+    <path d="M210 427V455Q210 472 227 472H510M990 427V455Q990 472 973 472H690M600 427V444" fill="none" stroke="url(#spectrum)" stroke-width="2.5"/>
+    <g text-anchor="middle"><text x="563" y="485" font-size="26" fill="#cef1ff">min</text><text x="633" y="494" font-size="62" fill="#80f9da" letter-spacing="-3">20</text></g>
+  </g>
+</svg>

@@ -113,7 +113,7 @@ function sidebar() {
 function heading() {
   const action = drill?.active ? t('Simulate recovery', '模拟恢复') : t('Simulate incident', '模拟故障');
   return `<header class="line heading"><div><h1>${names()[page]}</h1>
-    <div class="meta">Candy V2 <span>·</span> ${routes.length} ${t('routes', '条线路')} <span>·</span>
+    <div class="meta">Candy V3 <span>·</span> ${routes.length} ${t('routes', '条线路')} <span>·</span>
       ${drill?.active ? `<button class="bad" data-page="alerts">${icon('incident', 14)} ${routeName(drill.route)} ${t('down', '异常')}</button>` :
         `<span class="good"><i></i>${t('All healthy', '全部正常')}</span>`}</div></div>
     <div class="controls">${segment('span', {1: t('24h', '24 小时'), 7: t('7d', '7 天'), 30: t('30d', '30 天')}, span)}

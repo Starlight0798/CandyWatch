@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -391,23 +390,19 @@ func boardDetail(s *Store, cfg Config, opt BoardOptions, now int64, route int, a
 	if matches != 1 || json.Unmarshal(question, &q) != nil || candy.Validate(q) != nil {
 		return nil, sql.ErrNoRows
 	}
-	v := q.Values
-	prompt := fmt.Sprintf(`袋中有圆形和五角星形糖果，按苹果、桃子、西瓜口味分别为：
-圆形：%d、%d、%d 颗
-五角星形：%d、%d、%d 颗
-事先确定两种形状各摸多少颗，不放回，摸完前不知道口味。最少共摸多少颗，才能保证摸到圆形苹果和五角星形桃子，或圆形桃子和五角星形苹果？`, v[0], v[1], v[2], v[3], v[4], v[5])
+	// Validate verifies the complete prompt against the generated scenario.
 	answer := ""
 	var text string
 	if (status == "pass" || status == "wrong") && json.Unmarshal(raw, &text) == nil && candy.Judge(q.Answer, text) == status {
-		// Only a feasible count of candies can be shown, never an arbitrary
+		// Only a feasible count can be shown, never an arbitrary
 		// digit string, an identifier, or a number extracted from prose.
 		total := 0
-		for _, n := range v {
+		for _, n := range q.Values {
 			total += n
 		}
 		if n, err := strconv.Atoi(strings.TrimSpace(text)); err == nil && n > 0 && n <= total {
 			answer = strconv.Itoa(n)
 		}
 	}
-	return map[string]string{"question": prompt, "expected": strconv.Itoa(q.Answer), "answer": answer}, nil
+	return map[string]string{"question": q.Prompt, "expected": strconv.Itoa(q.Answer), "answer": answer}, nil
 }

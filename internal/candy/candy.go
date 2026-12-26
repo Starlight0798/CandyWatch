@@ -3,24 +3,24 @@ package candy
 import (
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"math/big"
-	"regexp"
 	"strconv"
 	"strings"
 )
 
 type Question struct {
-	Values     [6]int `json:"values"`
-	Candidates [4]int `json:"candidates"`
-	Answer     int    `json:"answer"`
-	Strategy   int    `json:"strategy"`
-	Prompt     string `json:"prompt"`
-	Version    int    `json:"version"`
+	Values       [6]int `json:"values"`
+	Candidates   [4]int `json:"candidates"`
+	Answer       int    `json:"answer"`
+	Strategy     int    `json:"strategy"`
+	Prompt       string `json:"prompt"`
+	Scenario     string `json:"scenario,omitempty"`
+	ScenarioName string `json:"scenarioName,omitempty"`
+	Version      int    `json:"version"`
 }
 
 // Version identifies the current candy prompt and rules.
-const Version = 2
+const Version = 3
 
 const (
 	minFruit      = 3
@@ -134,13 +134,16 @@ func generate(strategy int, answers []int) Question {
 
 	values := [6]int{a, b, c, d, e, f}
 	costs := candidateTotals(values)
+	s := scenarios[between(0, len(scenarios)-1)]
 	return Question{
-		Values:     values,
-		Candidates: costs,
-		Answer:     costs[strategy-1],
-		Strategy:   strategy,
-		Prompt:     prompt(values),
-		Version:    Version,
+		Values:       values,
+		Candidates:   costs,
+		Answer:       costs[strategy-1],
+		Strategy:     strategy,
+		Scenario:     s.id,
+		ScenarioName: s.name,
+		Prompt:       s.render(values),
+		Version:      Version,
 	}
 }
 
@@ -156,30 +159,6 @@ func candidateTotals(values [6]int) [4]int {
 	return costs
 }
 
-const promptHeader = `不允许调用工具和联网。
-
-一个不透明的袋子里装有下表所列的糖果。你可以凭手感分辨形状，每次都能自由选择摸出圆形或五角星形的糖果。摸之前必须分别确定要摸出的圆形糖果数量和五角星形糖果数量。摸出的糖果不放回，全部摸完前无法知道口味，也不能更改计划。
-
-| | 苹果味 | 桃子味 | 西瓜味 |
-|---|---|---|---|
-`
-
-const promptFooter = `
-
-最少一共要摸出多少颗糖果，才能保证无论摸到哪些糖果，都至少有以下两种配对中的一种：圆形苹果味和五角星形桃子味，或圆形桃子味和五角星形苹果味？
-
-仅输出一个由 ASCII 数字 0-9 组成的整数，不得有前导零，不得附加单位、标点、解释、推理过程或任何其他内容。`
-
-func prompt(values [6]int) string {
-	return promptHeader + fmt.Sprintf(`| 圆形 | %d | %d | %d |
-| 五角星形 | %d | %d | %d |`, values[0], values[1], values[2], values[3], values[4], values[5]) + promptFooter
-}
-
-// Parse the two rows independently of the formatter, excluding the 0-9 in the instructions.
-var promptPattern = regexp.MustCompile(`^` + regexp.QuoteMeta(promptHeader) +
-	`\| 圆形 \| ([0-9]+) \| ([0-9]+) \| ([0-9]+) \|
-\| 五角星形 \| ([0-9]+) \| ([0-9]+) \| ([0-9]+) \|` + regexp.QuoteMeta(promptFooter) + `$`)
-
 // Validate checks a generated question without disclosing its contents in errors.
 func Validate(q Question) error {
 	if q.Version != Version {
@@ -188,8 +167,8 @@ func Validate(q Question) error {
 	if q.Strategy < 1 || q.Strategy > len(q.Candidates) {
 		return errors.New("candy: invalid strategy")
 	}
-	cells := promptPattern.FindStringSubmatch(q.Prompt)
-	if cells == nil {
+	cells := parseScenario(q)
+	if len(cells) != len(q.Values)+1 {
 		return errors.New("candy: invalid prompt")
 	}
 	for i, n := range q.Values {

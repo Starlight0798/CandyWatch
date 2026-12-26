@@ -32,7 +32,7 @@
       <a href="#first" data-zh="第一次检测">Your first check</a>
       <a href="#board" data-zh="公开看板">Public board</a>
       <a href="#routes" data-zh="协议与流式探测">Protocols & streaming</a>
-      <a href="#scoring" data-zh="糖果题与判分">Puzzle & scoring</a>
+      <a href="#scoring" data-zh="出题与判分">Puzzle & scoring</a>
       <a href="#compare" data-zh="比较与排查线路">Compare routes</a>
       <a href="#pricing" data-zh="Token 与计费">Tokens & pricing</a>
       <a href="#limits" data-zh="预算与运行限制">Budgets & limits</a>
@@ -43,8 +43,8 @@
     <article>
       <div class="eyebrow" data-zh="CandyWatch / 使用指南">CandyWatch / User guide</div>
       <h1 data-zh="部署、配置与检测结果解读">Deployment, configuration and check results</h1>
-      <p class="intro" lang="en">Each CandyWatch monitor sends one randomized candy puzzle to its AI endpoint per round. Your server scores the reply locally and stores the check results in SQLite. <a href="../demo/">Explore simulated data →</a></p>
-      <p class="intro" lang="zh">CandyWatch 定时检测 AI 接口，每个监控项每轮发送一道随机糖果题。服务器在本地判分，将检测结果存入 SQLite。<a href="../demo/">查看模拟数据 →</a></p>
+      <p class="intro" lang="en">Each CandyWatch monitor sends one Candy V3 puzzle to its AI endpoint per round. Your server scores the reply locally and stores the check results in SQLite. <a href="../demo/">Explore simulated data →</a></p>
+      <p class="intro" lang="zh">CandyWatch 定时检测 AI 接口，每个监控项每轮发送一道 Candy V3 题。服务器在本地判分，将检测结果存入 SQLite。<a href="../demo/">查看模拟数据 →</a></p>
       <section id="quickstart">
         <h2 data-zh="快速开始">Quick start</h2>
         <p lang="en">For a new Linux installation, prepare Docker, OpenSSL and an empty directory.</p>
@@ -139,7 +139,7 @@ docker run -d --name candywatch --restart unless-stopped \
           <li>保存并预览访客视图，确认后启用看板并再次保存。新监控需手动勾选，换模型、分组或上游地址后请复核分享列表。</li>
           <li>将 HTTPS 根路径 <code>/</code> 代理至 <code>http://127.0.0.1:8082</code>，设置 <code>X-Forwarded-Proto: https</code>，启用限速并关闭代理缓存。如需远程管理，给 <code>/admin/</code> 加独立代理认证，转发到 <code>http://127.0.0.1:8080/</code> 前去掉该路径前缀和代理认证的 Authorization 头。将 Cookie 路径从 <code>/api/</code> 改写为 <code>/admin/api/</code>。</li>
         </ol>
-        <p data-zh="看板按所选时段内保留的 Candy V2 记录统计。可用率 = 有效检测 / 全部检测，正确率 = 答对 / 有效检测。答错和格式错误算有效检测。灰格表示该时段没有检测记录。看板数据最多缓存 20 秒。">The board uses retained Candy V2 checks in the selected period. Availability is the share of all checks that were gradable. Accuracy is the share of gradable replies that passed. Wrong answers and format errors are gradable. Gray cells mark intervals without checks. Board data is cached for up to 20 seconds.</p>
+        <p data-zh="看板按所选时段内保留的 Candy V3 记录统计。可用率 = 有效检测 / 全部检测，正确率 = 答对 / 有效检测。答错和格式错误算有效检测。灰格表示该时段没有检测记录。看板数据最多缓存 20 秒。">The board uses retained Candy V3 checks in the selected period. Availability is the share of all checks that were gradable. Accuracy is the share of gradable replies that passed. Wrong answers and format errors are gradable. Gray cells mark intervals without checks. Board data is cached for up to 20 seconds.</p>
       </section>
       <section id="routes">
         <h2 data-zh="协议与流式探测">Protocols & streaming</h2>
@@ -171,12 +171,15 @@ docker run -d --name candywatch --restart unless-stopped \
         </div>
       </section>
       <section id="scoring">
-        <h2 data-zh="糖果题与判分">Puzzle & scoring</h2>
-        <p lang="en">Candy V2 asks in Chinese for the fewest draws that guarantee an apple–peach pair of opposite shapes. You can select shapes by touch, but must fix both counts before revealing flavors. For round counts <code>a,b,c</code> and star counts <code>d,e,f</code> in apple, peach, watermelon order, the solver checks four strategies:</p>
-        <p lang="zh">Candy V2 的中文题目要求以最少抽取数保证得到形状不同的苹果糖和桃子糖。可摸出形状，但必须事先决定两种形状各抽多少，抽完才揭晓口味。圆形按苹果、桃子、西瓜依次为 <code>a,b,c</code>，星形为 <code>d,e,f</code>，本地求解器比较四种策略：</p>
+        <h2 data-zh="出题与判分">Puzzle & scoring</h2>
+        <p lang="en">Candy V3 randomly selects one business scenario per puzzle instead of using candy. Each scenario has a fixed, reviewed template in Chinese. All routes in a round share the same puzzle and scenario. If a batch splits, each round gets an independently generated puzzle. Scenarios can repeat.</p>
+        <p lang="zh">Candy V3 每道题随机抽取一个非糖果业务场景，用经审核的固定模板生成中文题面。同轮各线路同题同场景。若一批任务拆成多轮，各轮独立出题，场景可能重复。</p>
+        <p lang="en">The math is unchanged from V2. For example, two bins contain <code>a,b,c</code> and <code>d,e,f</code> red, blue and white parts, respectively. Fix both draw counts in advance, draw without replacement and check colors only at the end. The minimum total that guarantees a red and a blue part from different bins is:</p>
+        <p lang="zh">数学规则沿用 V2。例如，甲、乙两箱的红、蓝、白零件数分别为 <code>a,b,c</code> 和 <code>d,e,f</code>。提前定好每箱抽几件，不放回，抽完才看颜色。要保证抽到来自不同箱的一红一蓝，最少共抽：</p>
         <pre><code>c + f + 2 + min(max(a,b), max(d,e), b+d, a+e)</code></pre>
-        <p lang="en">Guarantee both target flavors in one shape and either flavor in the other, or guarantee one specific cross-shape pairing. Before sending, CandyWatch independently enumerates possibilities to check the result. A failed self-check cancels the batch without consuming runs or budget. <a href="../#method">Work through an example →</a></p>
-        <p lang="zh">保证一种形状两味齐全，另一种有任意目标味；或直接保证一种指定的跨形状配对。发出前会独立枚举验证结果。自检失败整批取消，不消耗次数和预算。<a href="../#method">查看例题 →</a></p>
+        <p lang="en">Guarantee both target colors in one bin and either in the other, or assign one target color to each bin. Before sending, CandyWatch parses the prompt and independently enumerates possible draws to verify the answer. A failed self-check cancels the batch without consuming runs or budget. <a href="../#method">Work through an example →</a></p>
+        <p lang="zh">可以保证一箱红蓝都有、另一箱有红或蓝，也可以指定甲红乙蓝或甲蓝乙红。发送前从题面反解出数量，独立枚举抽取结果校验答案。自检失败整批取消，不消耗次数和预算。<a href="../#method">查看例题 →</a></p>
+        <p data-zh="检测记录和同轮对比仍可查 V1、V2 历史。默认统计只用 V3 样本，重新积累；计费涵盖所有版本。">V1 and V2 checks remain available in check history and same-round comparisons. Default statistics start fresh with V3 checks. Billing includes all versions.</p>
         <p lang="en">After trimming whitespace, only ASCII digits without extra leading zeros are compliant. If the answer is <code>20</code>, <code>21</code> is wrong, while <code>020</code> and <code>20.</code> are format failures. Both count against quality. Timeouts, truncated output, missing text and API errors are ungradable and leave the quality streak unchanged.</p>
         <p lang="zh">去除首尾空白后，只接受无多余前导零的 ASCII 数字。若答案为 <code>20</code>，<code>21</code> 算答错，<code>020</code> 和 <code>20.</code> 算格式错误。两类均为质量失败。超时、截断、无文本和接口错误不可判定，连续质量失败次数保持原值。</p>
         <p data-zh="例：12 次检测中有 8 次通过、1 次答错、1 次格式错误、2 次超时。分母为零时显示短横线。">Example: 12 checks, with 8 passes, 1 wrong answer, 1 format error and 2 timeouts. A zero denominator displays a dash.</p>
@@ -192,16 +195,16 @@ docker run -d --name candywatch --restart unless-stopped \
       <section id="compare">
         <h2 data-zh="比较与排查线路">Compare routes</h2>
         <ol lang="en">
-          <li>Copy a monitor to a second group. Match model ID, protocol, effort, streaming mode, output cap and interval. Scheduled probes aligned in the same batch usually share a puzzle; two manual checks create different rounds.</li>
+          <li>Copy a monitor to a second group. Match model ID, protocol, effort, streaming mode, output cap and interval. Compare checks from the same round, not just the same batch. Two manual checks create separate rounds.</li>
           <li>Open the same-round comparison (同轮对比). Verify the actual question, both responses and input counts. In model comparison (模型对比), filter by exact requested ID and effort. Enable common rounds to include only rounds with records for every selected route, including API errors.</li>
           <li>Read availability before strict pass rate. If only format compliance drops, inspect raw replies for extra explanations. If availability drops, open incident analysis for consecutive outages, durations and recovery times. Check configuration changes around the first affected sample.</li>
-          <li>Cost per pass is the total estimated cost of all Candy V2 requests divided by the number of passes. Ranking requires complete cost data and at least one pass. The route recommendation tool (智能选线) uses at least 30 matched samples by default to recommend routes.</li>
+          <li>Cost per pass is the total estimated cost of all Candy V3 requests divided by the number of passes. Ranking requires complete cost data and at least one pass. The route recommendation tool (智能选线) uses at least 30 matched samples by default to recommend routes.</li>
         </ol>
         <ol lang="zh">
-          <li>复制监控到另一分组，统一模型 ID、协议、推理强度、流式模式、输出上限与间隔。同批次定时任务通常共享题目；两次手动检测属于不同轮次。</li>
+          <li>复制监控到另一分组，统一模型 ID、协议、推理强度、流式模式、输出上限与间隔。对比时认准同一轮，不能只看调度批次。两次手动检测属于不同轮次。</li>
           <li>打开「同轮对比」核实原题、两边回答和输入量。「模型对比」按请求 ID 精确匹配，再筛选推理强度。开启共同轮次后只看所有选中线路都有记录的轮次，接口错误也算参与。</li>
           <li>先看可用率，再看严格通过率。只有格式遵循率下降时查看原文是否带解释。可用率下降时在「故障分析」核对连续故障、时长与恢复时间，并检查首个异常样本前后的配置变更。</li>
-          <li>每次答对成本为所有 Candy V2 请求的预估总费用除以通过次数。费用数据完整且至少通过一次的线路参与排名。「智能选线」默认根据至少 30 个同条件样本推荐线路。</li>
+          <li>每次答对成本为所有 Candy V3 请求的预估总费用除以通过次数。费用数据完整且至少通过一次的线路参与排名。「智能选线」默认根据至少 30 个同条件样本推荐线路。</li>
         </ol>
         <h3 data-zh="渠道诊断">Channel diagnostics</h3>
         <p lang="zh">在「监控项」点击 Chat 或 Responses 线路旁的听诊器。默认 3 轮，每轮同题对比 5 种组合：medium 下两种协议各测流式和非流式，再测 Responses 流式 low。可选 1–10 轮。核对请求数和估价后再开始，诊断单独计费，不受常规预算或次数上限约束，不计入统计和告警。</p>
@@ -211,8 +214,8 @@ docker run -d --name candywatch --restart unless-stopped \
         <h3 id="context" data-zh="上下文开销">Context overhead</h3>
         <p lang="zh">在「费用 → 上下文分析」查看接口上报的输入 Token 与估算基线的差值。选择时间范围，比较同轮线路、缓存占比和费用差值。缓存折扣可能让差值为负；缺少影响计价的缓存数据时，只显示费用差值上限。</p>
         <p lang="en">Open context analysis under Costs to compare reported input tokens with an estimated baseline. Select a time window to compare routes in the same round, cache shares and cost differences. Cache discounts can make the difference negative. If missing cache data affects pricing, only an upper bound is shown.</p>
-        <p lang="zh">CandyWatch 根据保存的 Candy V2 题目和用量在本地计算上下文开销，与健康评分分开统计。变化提醒和公开看板的上下文指标默认关闭。</p>
-        <p lang="en">CandyWatch calculates context overhead locally from saved Candy V2 puzzles and usage records and displays it separately from health scores. Change notifications and public board metrics for context are off by default.</p>
+        <p lang="zh">CandyWatch 根据保存的 Candy V3 题目和用量在本地计算上下文开销，与健康评分分开统计。变化提醒和公开看板的上下文指标默认关闭。</p>
+        <p lang="en">CandyWatch calculates context overhead locally from saved Candy V3 puzzles and usage records and displays it separately from health scores. Change notifications and public board metrics for context are off by default.</p>
         <div class="note" data-zh="切换界面语言后，检测题仍为中文。随机性、推理强度、协议和路由都会影响结果。若同条件下通过率持续变化，用行为指纹对照变化前后的缓存命中、输入分布和响应元数据。">The puzzle stays in Chinese in both interfaces. Randomness, reasoning effort, protocol and routing can affect scores. If pass rates shift across matched rounds, use behavioral fingerprints to compare cache hits, input distributions and response metadata before and after the change.</div>
       </section>
       <section id="pricing">

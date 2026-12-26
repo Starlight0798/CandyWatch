@@ -23,6 +23,12 @@ import {
   type RouteTotals,
 } from "./CheckInfo";
 import { useNavigation } from "./useNavigation";
+import {
+  currentVersion,
+  questionLabels,
+  questionVersions,
+  setQuestionVersion,
+} from "./question";
 import { scheduleLabel } from "./schedule";
 import { useCheckHistory, verdicts } from "./useCheckHistory";
 import {
@@ -362,12 +368,6 @@ const labels = {
   incomplete: tr("不完整", "Incomplete"),
   error: tr("接口错误", "API error"),
 };
-const strategies = [
-  tr("圆形双口味", "Round, both flavors"),
-  tr("五角星双口味", "Star, both flavors"),
-  tr("圆形苹果 + 五角星桃子", "Round apple + star peach"),
-  tr("圆形桃子 + 五角星苹果", "Round peach + star apple"),
-];
 const date = (s: number) =>
   new Date(s * 1000).toLocaleString(tr("zh-CN", "en-US"), { hour12: false });
 const value = (n: number | null) => (n === null ? "—" : n.toLocaleString());
@@ -392,6 +392,7 @@ const apiErrors = new Map([
     "请选择有效的起止时间（最多 366 天）",
     "Select a valid time range of up to 366 days.",
   ],
+  ["无效的题目版本", "Invalid question version."],
   ["无效游标", "Invalid page cursor."],
   [
     "请选择监控项、比较范围和同轮条件",
@@ -530,7 +531,7 @@ function Detail({
     const url = new URL(location.pathname, location.origin);
     url.searchParams.set("page", "history");
     url.searchParams.set("run", String(r.id));
-    if (r.question.version === 1) url.searchParams.set("version", "1");
+    setQuestionVersion(url.searchParams, String(r.question.version));
     try {
       await navigator.clipboard.writeText(url.href);
       setLinkState({ id: r.id });
@@ -539,6 +540,7 @@ function Detail({
     }
   }
   const q = r.question;
+  const labels = questionLabels(q, tr);
   let newer: Run | undefined, older: Run | undefined;
   for (const row of rows ?? []) {
     if (row.status === "pass" || row.id === r.id) continue;
@@ -557,7 +559,7 @@ function Detail({
     >
       <div className="line check-heading">
         <h2 id="run-title" aria-live="polite">
-          {tr("糖果测试", "Candy test")} #{r.round} · V{q.version} ·{" "}
+          {tr("检测", "Check")} #{r.round} · V{q.version} ·{" "}
           <Result r={r} />
         </h2>
         <button
@@ -621,17 +623,20 @@ function Detail({
           </button>
         </div>
       )}
+      {labels.scenarioName && (
+        <p>
+          {tr("题目场景：", "Scenario: ")}
+          <strong data-tip={labels.scenario}>{labels.scenarioName}</strong>
+        </p>
+      )}
       <table>
         <thead>
           <tr>
-            <th>{tr("形状", "Shape")}</th>
-            <th>{tr("苹果", "Apple")}</th>
-            <th>{tr("桃子", "Peach")}</th>
-            <th>{tr("西瓜", "Watermelon")}</th>
+            {labels.columns.map((column) => <th key={column}>{column}</th>)}
           </tr>
         </thead>
         <tbody>
-          {[tr("圆形", "Round"), tr("五角星", "Star")].map((s, i) => (
+          {labels.rows.map((s, i) => (
             <tr key={s}>
               <td>{s}</td>
               {q.values.slice(i * 3, i * 3 + 3).map((n, j) => (
@@ -653,7 +658,7 @@ function Detail({
           </strong>
         </div>
       </div>
-      {strategies.map((s, i) => (
+      {labels.strategies.map((s, i) => (
         <div className="line strategy" key={s}>
           <span>
             {i + 1}. {s}
@@ -757,7 +762,7 @@ function Detail({
             "Show or hide the original prompt sent to the model",
           )}
         >
-          {tr("查看完整题目", "View full prompt")} · v{q.version}
+          {tr("查看完整题目", "View full prompt")} · V{q.version}
         </summary>
         <pre>{q.prompt}</pre>
       </details>
@@ -1723,11 +1728,11 @@ function App() {
                     <div className="health tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1">
                       <span
                         data-tip={tr(
-                          "固定两种形状各取数量，全部取完再揭晓口味。统计与时间轴仅含 V2；旧版可在检测记录中查看。",
-                          "Choose a fixed number of each shape before flavors are revealed. Stats and timelines include only V2. See check history for older versions.",
+                          "同轮监控项共享一道场景推理题。质量统计与时间轴仅含 V3；V1、V2 可在检测历史中查看。",
+                          "Monitors in a round share one scenario-based reasoning question. Quality metrics and timelines cover V3 only. See check history for V1 and V2.",
                         )}
                       >
-                        Candy V2
+                        {tr("多场景推理 V3", "Scenario reasoning V3")}
                       </span>
                       <span>
                         {lines.length}{" "}
@@ -2702,20 +2707,21 @@ function App() {
                         : tr("检测历史", "Check history")}
                     </h2>
                     <select
-                      aria-label={tr("糖果题版本", "Candy question version")}
+                      aria-label={tr("题目版本", "Question version")}
                       data-tip={tr(
-                        "仅切换历史记录；质量统计独立使用 V2，实际账单跨版本累计",
-                        "Only changes the history view. Quality statistics use V2, while billing includes all versions.",
+                        "仅切换历史记录；质量统计仅含 V3，实际账单跨版本累计",
+                        "Only changes the history view. Quality metrics cover V3 only, while billing includes all versions.",
                       )}
                       value={historyVersion}
                       onChange={(e) => setHistoryVersion(e.target.value)}
                     >
-                      <option value="2">
-                        {tr("Candy V2 · 当前", "Candy V2 · Current")}
-                      </option>
-                      <option value="1">
-                        {tr("Candy V1 · 历史", "Candy V1 · Legacy")}
-                      </option>
+                      {questionVersions.map((version) => (
+                        <option key={version} value={version}>
+                          V{version} · {version === currentVersion
+                            ? tr("当前", "Current")
+                            : tr("历史", "Legacy")}
+                        </option>
+                      ))}
                     </select>
                     {page !== 4 && (
                       <select
@@ -2733,7 +2739,7 @@ function App() {
                         ))}
                       </select>
                     )}
-                    {historyVersion === "2" && (
+                    {historyVersion === currentVersion && (
                       <button
                         data-tip={tr(
                           "仅暂停此列表的自动更新，不会暂停定时检测或计费。",
@@ -2773,11 +2779,11 @@ function App() {
                       </select>
                     )}
                   </div>
-                  {historyVersion === "1" && (
+                  {historyVersion !== currentVersion && (
                     <p>
                       {tr(
-                        "旧题面记录按原判定保留，不参与 V2 质量统计。费用仍计入账单。",
-                        "Legacy checks retain their original results and are excluded from V2 quality statistics. Their costs still count toward billing.",
+                        "旧题面记录按原判定保留，不参与 V3 质量统计。费用仍计入账单。",
+                        "Legacy checks retain their original results and are excluded from V3 quality metrics. Their costs still count toward billing.",
                       )}
                     </p>
                   )}

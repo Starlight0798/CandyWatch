@@ -83,7 +83,7 @@ type referenceDB interface {
 	Query(string, ...any) (*sql.Rows, error)
 }
 
-// Only completed, earlier V2 samples of this exact route and request shape.
+// Only completed, earlier current-version samples of this exact route and request shape.
 func (r *Run) reference(db referenceDB, prompt string) error {
 	if r.Input == nil || r.Protocol == "" || r.Model == "" {
 		return nil

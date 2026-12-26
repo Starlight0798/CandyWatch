@@ -55,7 +55,7 @@ func TestHistoricalFill(t *testing.T) {
 	if err := storageRollup(t.Context(), s); err != nil {
 		t.Fatal(err)
 	}
-	insertReportRun(t, a, "a", 105, raw, 2)
+	insertReportRun(t, a, "a", 105, raw, 3)
 	rows, err := s.history("a", 0, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +101,8 @@ func TestHistoricalFill(t *testing.T) {
 	storageCount(t, s, 3, `SELECT count(*) FROM runs WHERE data->>'backfilled' AND data->>'unknownField'='retained'`)
 	storageCount(t, s, 1, `SELECT count(*) FROM runs WHERE data->>'$.pricing.frozen' AND data->>'upperCost'>0 AND data->>'cost' IS NULL`)
 	storageCount(t, s, 2, `SELECT count(*) FROM storage_rollups WHERE version=1 AND usdCount=1 AND abs(usd-.00091608)<1e-12`)
-	storageCount(t, s, 2, `SELECT count(*) FROM storage_rollups WHERE version=2 AND usdCount=2 AND cnyCount=2 AND abs(cny-.000549648)<1e-12`)
+	storageCount(t, s, 2, `SELECT count(*) FROM storage_rollups WHERE version=2 AND usdCount=1 AND cnyCount=1 AND cny=0`)
+	storageCount(t, s, 2, `SELECT count(*) FROM storage_rollups WHERE version=3 AND usdCount=1 AND cnyCount=1 AND abs(cny-.000549648)<1e-12`)
 }
 
 func TestFillRejectInvalidInput(t *testing.T) {

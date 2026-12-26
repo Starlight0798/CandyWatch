@@ -132,13 +132,14 @@ func (a *App) reportRuns(monitors []Monitor, start, end int64, command string) (
 	}
 	source := "current_runs"
 	billing := command == "/cost" || command == "/report" || command == "/daily" || command == "/weekly"
-	var current, v1 bool
+	var current bool
+	var archive sql.NullInt64
 	if billing {
 		// Keep every bill, but count only members of the view as quality samples.
 		source = "runs r"
 		columns += `,EXISTS(SELECT 1 FROM current_runs c WHERE c.id=r.id),
- EXISTS(SELECT 1 FROM rounds q WHERE q.id=r.round AND q.question->>'version'=1)`
-		fields = append(fields, &current, &v1)
+ (SELECT q.question->>'version' FROM rounds q WHERE q.id=r.round AND q.question->>'version' IN (1,2))`
+		fields = append(fields, &current, &archive)
 	}
 	rows, err := a.store.Query(`SELECT `+columns+` FROM `+source+`
  WHERE at>=? AND at<? AND monitor IN (SELECT value FROM json_each(?)) ORDER BY at DESC,id DESC`, start, end, encoded(ids))
@@ -154,9 +155,13 @@ func (a *App) reportRuns(monitors []Monitor, start, end int64, command string) (
 		if billing {
 			r.all.add(s)
 			total.all.add(s)
-			if v1 {
+			switch archive.Int64 {
+			case 1:
 				r.all.v1++
 				total.all.v1++
+			case 2:
+				r.all.v2++
+				total.all.v2++
 			}
 			if !current || command == "/cost" {
 				continue

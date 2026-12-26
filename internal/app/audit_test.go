@@ -33,7 +33,7 @@ func TestPeriodAndConfigAudit(t *testing.T) {
 		t.Helper()
 		r := Run{At: int64(at), Round: int64(round), Monitor: "m", Model: "model", MS: 50}
 		r.Status = status
-		if _, err := s.Exec(`INSERT INTO rounds(id,question) VALUES(?, '{"version":2}')`, round); err != nil {
+		if _, err := s.Exec(`INSERT INTO rounds(id,question) VALUES(?, '{"version":3}')`, round); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Exec(`INSERT INTO runs(round,monitor,at,data) VALUES(?,'m',?,?)`, round, at, encoded(r)); err != nil {

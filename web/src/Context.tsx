@@ -107,7 +107,7 @@ function Summary({ rows }: { rows: Row[] }) {
   const share = percent(measure(pairs, r => r.cached).total, measure(pairs, r => r.input).total);
   const additional = rows.filter(r => r.overhead != null && r.overhead.delta >= 512).length;
   const cards = [
-    [t("检测次数 · V2", "Checks · V2"), display(rows.length), `${fields.monitor} · ${display(new Set(rows.map(r => r.monitor)).size)}`],
+    [t("检测次数 · V3", "Checks · V3"), display(rows.length), `${fields.monitor} · ${display(new Set(rows.map(r => r.monitor)).size)}`],
     [t("输入覆盖率", "Input coverage"), percent(total.n, rows.length), coverage(total.n, rows.length)],
     [t("输入总量", "Total input"), display(total.total), `${t("次均", "Mean")} · ${display(total.mean)}`],
     [t("缓存总量", "Cached tokens"), display(cache.total), `${share} · ${coverage(cache.n, rows.length)}`],
@@ -385,7 +385,7 @@ function Dashboard({ rows, hours, end, filters, setFilters, tab, setTab }: Windo
       </label>)}
       <button onClick={() => setFilters({})} disabled={!Object.keys(filters).length}>{t("清除筛选", "Clear filters")}</button>
     </div>
-    {!selected.length ? <div className="ctx-empty">{rows.length ? t("没有匹配的检测，请调整筛选条件。", "No matching checks. Adjust the filters.") : t("此时间范围内暂无 V2 检测。", "No V2 checks in this window.")}</div> : <>
+    {!selected.length ? <div className="ctx-empty">{rows.length ? t("没有匹配的检测，请调整筛选条件。", "No matching checks. Adjust the filters.") : t("此时间范围内暂无 V3 检测。", "No V3 checks in this window.")}</div> : <>
       <Summary rows={selected} />
       <div className="ctx-tabs">{tabs.map((label, i) => <button key={label} aria-pressed={tab === i} onClick={() => setTab(i)}>{label}</button>)}</div>
       <div className="ctx-panels" key={JSON.stringify(filters)}>

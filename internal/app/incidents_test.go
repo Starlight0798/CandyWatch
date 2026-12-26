@@ -26,7 +26,7 @@ func incidentFixture(t *testing.T) (*App, func(string, int64, string, int)) {
 		round++
 		r := Run{At: at, Monitor: id, Round: round}
 		r.Status, r.HTTP = status, code
-		if _, err := s.Exec(`INSERT INTO rounds(id,question) VALUES(?, '{"version":2}')`, round); err != nil {
+		if _, err := s.Exec(`INSERT INTO rounds(id,question) VALUES(?, '{"version":3}')`, round); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Exec(`INSERT INTO runs(round,monitor,at,data) VALUES(?,?,?,?)`, round, id, at, encoded(r)); err != nil {

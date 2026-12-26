@@ -3,8 +3,32 @@ package app
 import (
 	"testing"
 
+	"github.com/Starlight0798/CandyWatch/internal/candy"
 	"github.com/Starlight0798/CandyWatch/internal/probe"
 )
+
+func TestOverheadHistoryVersion(t *testing.T) {
+	s, _ := timelineFixture(t, ":memory:")
+	a := &App{store: s}
+	r := Run{Monitor: "m", At: 10, Model: "custom", Protocol: "chat", GroupID: "g", Result: probe.Result{Status: "pass", Input: new(180)}}
+	for version := 1; version < candy.Version; version++ {
+		for range 5 {
+			insertReportRun(t, a, "m", 1, encoded(r), version)
+		}
+	}
+	q := candy.Generate(1, 0)
+	if err := r.reference(s, q.Prompt); err != nil || r.Overhead != nil {
+		t.Fatalf("legacy reference: %+v %v", r.Overhead, err)
+	}
+	prior := r
+	prior.Input = new(120)
+	for range 5 {
+		insertReportRun(t, a, "m", 2, encoded(prior), candy.Version)
+	}
+	if err := r.reference(s, q.Prompt); err != nil || r.Overhead == nil || r.Overhead.Source != "history" || r.Overhead.Delta != 60 {
+		t.Fatalf("current reference: %+v %v", r.Overhead, err)
+	}
+}
 
 // A snapshot can skip an entire history page while the browser is hidden.
 // Read only the missing interval, even when the head moves between pages.
@@ -22,7 +46,7 @@ func TestHistoryCatchUpAndVerdictFilter(t *testing.T) {
 	}
 	page := func(before, after int64, limit int, status string, span period) []Run {
 		t.Helper()
-		rows, err := s.historyPage("fast", before, after, limit, span, 2, status)
+		rows, err := s.historyPage("fast", before, after, limit, span, candy.Version, status)
 		if err != nil {
 			t.Fatal(err)
 		}

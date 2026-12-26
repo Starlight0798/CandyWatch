@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/Starlight0798/CandyWatch/internal/candy"
 )
 
 const storageProof = "CandyWatch/storage/v1"
@@ -69,21 +71,27 @@ func storageInit(s *Store) error {
 		if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('storage_settings','storage_rollups')`).Scan(&tables); err != nil {
 			return err
 		}
-		rollups := `CREATE TABLE storage_rollups(width INTEGER NOT NULL,version INTEGER NOT NULL CHECK(version IN (1,2)),
+		constraint := `CHECK(typeof(version)='integer' AND version BETWEEN 1 AND ` + strconv.Itoa(candy.Version) + `)`
+		rollups := `CREATE TABLE storage_rollups(width INTEGER NOT NULL,version INTEGER NOT NULL ` + constraint + `,
    bucket INTEGER NOT NULL,monitor TEXT NOT NULL,` + storageColumns(" NUMERIC NOT NULL") + `,
    PRIMARY KEY(width,version,bucket,monitor),CHECK(samples=passed+wrong+format+timeout+error+incomplete)) WITHOUT ROWID;`
 		if tables == 2 {
-			var versioned bool
-			if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('storage_rollups') WHERE name='version')`).Scan(&versioned); err != nil {
+			var versioned, current bool
+			if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('storage_rollups') WHERE name='version'),
+ instr(sql,?)>0 FROM sqlite_master WHERE type='table' AND name='storage_rollups'`, constraint).Scan(&versioned, &current); err != nil {
 				return err
 			}
-			if versioned {
+			if current {
 				return nil
 			}
-			// Legacy buckets are all V1 and may include already pruned runs.
-			_, err := tx.Exec(`ALTER TABLE storage_rollups RENAME TO storage_rollups_v1;` + rollups + `
-   INSERT INTO storage_rollups SELECT width,1,bucket,monitor,` + storageColumns("") + ` FROM storage_rollups_v1;
-   DROP TABLE storage_rollups_v1;`)
+			// Widen the V2 constraint without replaying pruned runs or moving the cursor.
+			version := "version"
+			if !versioned {
+				version = "1" // Unversioned buckets are all V1.
+			}
+			_, err := tx.Exec(`ALTER TABLE storage_rollups RENAME TO storage_rollups_old;` + rollups + `
+   INSERT INTO storage_rollups SELECT width,` + version + `,bucket,monitor,` + storageColumns("") + ` FROM storage_rollups_old;
+   DROP TABLE storage_rollups_old;`)
 			return err
 		}
 		if tables != 0 {

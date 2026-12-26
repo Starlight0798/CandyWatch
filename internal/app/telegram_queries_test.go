@@ -10,7 +10,7 @@ import (
 
 func insertTelegramRun(t *testing.T, a *App, r Run) {
 	t.Helper()
-	insertReportRun(t, a, r.Monitor, r.At, encoded(r), 2)
+	insertReportRun(t, a, r.Monitor, r.At, encoded(r), candy.Version)
 }
 
 func TestTelegramRankingAndEligibility(t *testing.T) {
@@ -110,25 +110,25 @@ func TestTelegramMixedVersions(t *testing.T) {
 	insertReportRun(t, a, "a", r.At, encoded(r), 1)
 	r.Question = &candy.Question{Version: 1}
 	a.states["a"].Last = &r
-	insertReportRun(t, a, "b", r.At, encoded(r), 1)
+	insertReportRun(t, a, "b", r.At, encoded(r), 2)
 	insertReportRun(t, a, "a", r.At-86400, encoded(r), 1)
 
 	const quality = "可用率 75.0% (3/4) · 严格通过率 33.3% (1/3) · 数学正确率 50.0% (1/2) · 格式遵循率 66.7% (2/3)"
-	const bill = "费用 $24.000000（USD 额度） · 预估成本 ¥24.000000（CNY）（含 V1 2 笔）"
+	const bill = "费用 $24.000000（USD 额度） · 预估成本 ¥24.000000（CNY）（含 V1 1 笔、V2 1 笔）"
 	for cmd, parts := range map[string][]string{
 		"/status":    {"最近检测为 Candy V1"},
 		"/startup":   {"最近检测为 Candy V1"},
-		"/report":    {"Candy V2", quality, "平均延迟 100ms", bill, "B线路：V2 检测 0 次", "全版本 1 次 · 费用 $10.000000"},
+		"/report":    {"Candy V3", quality, "平均延迟 100ms", bill, "B线路：V3 检测 0 次", "全版本 1 次 · 费用 $10.000000"},
 		"/daily":     {quality, bill, "CNY ¥720.000000", "费用较前日：¥+14.000000", "上期费用含 V1 1 笔", "缓存命中率 25.0%", "已知费用 Top 线路：A<&> ¥14.000000 · B线路 ¥10.000000"},
-		"/weekly":    {quality, "预估成本 ¥34.000000", "含 V1 3 笔"},
+		"/weekly":    {quality, "预估成本 ¥34.000000", "含 V1 2 笔、V2 1 笔"},
 		"/cost":      {"全版本账单", "检测 6 次", bill},
-		"/health":    {"Candy V2", quality, "B线路：可用率 — · 严格通过率 — · 数学正确率 — · 格式遵循率 —"},
+		"/health":    {"Candy V3", quality, "B线路：可用率 — · 严格通过率 — · 数学正确率 — · 格式遵循率 —"},
 		"/compare":   {quality, "答对成本 ¥4.000000", "匹配请求合计 ¥4.000000"},
 		"/rank":      {quality, "答对成本 ¥4.000000"},
 		"/best":      {quality, "无匹配样本"},
-		"/incidents": {"Candy V2", "失败 3 次（答错 1 · 格式 1 · 超时 1"},
-		"/latency":   {"Candy V2", "平均 100ms", "(n=4)"},
-		"/cache":     {"Candy V2", "100/400 Token，覆盖 4/4 次"},
+		"/incidents": {"Candy V3", "失败 3 次（答错 1 · 格式 1 · 超时 1"},
+		"/latency":   {"Candy V3", "平均 100ms", "(n=4)"},
+		"/cache":     {"Candy V3", "100/400 Token，覆盖 4/4 次"},
 	} {
 		when := now
 		if cmd == "/daily" || cmd == "/weekly" {
@@ -144,8 +144,8 @@ func TestTelegramMixedVersions(t *testing.T) {
 			}
 		}
 	}
-	r.Question.Version = 2
-	if text := queryReport(t, a, ch, "/status", now).Text; !strings.Contains(text, "Candy V2") || !strings.Contains(text, "最近 wrong · 9999ms") {
+	r.Question.Version = candy.Version
+	if text := queryReport(t, a, ch, "/status", now).Text; !strings.Contains(text, "Candy V3") || !strings.Contains(text, "最近 wrong · 9999ms") {
 		t.Error(text)
 	}
 }

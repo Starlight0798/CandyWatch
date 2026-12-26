@@ -1,14 +1,17 @@
 package app
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Starlight0798/CandyWatch/internal/candy"
 	"github.com/Starlight0798/CandyWatch/internal/probe"
 )
 
@@ -61,6 +64,31 @@ func TestBoardLegacySettings(t *testing.T) {
 			t.Fatalf("legacy sharing settings changed for %q: %+v", tc.flags, got)
 		}
 		checkBoardFields(t, encoded(b))
+	}
+}
+
+func TestBoardScenarioDetail(t *testing.T) {
+	s, _ := timelineFixture(t, ":memory:")
+	cfg := Config{
+		Providers:   []Provider{{ID: "p"}},
+		Connections: []Connection{{ID: "g", Provider: "p", Protocol: "responses"}},
+		Monitors:    []Monitor{{ID: "m", Connection: "g", Model: "model"}},
+	}
+	opt := BoardOptions{Timeline: true, Details: true, Days: 1, Routes: []BoardRoute{{ID: "m"}}}
+	q := candy.Generate(1, 0)
+	answer := strconv.Itoa(q.Answer)
+	r := insertTimelineRun(t, s, "m", 100, probe.Result{Status: "pass", Text: answer})
+	r.GroupID, r.Protocol = "g", "responses"
+	storageExec(t, s, `UPDATE runs SET data=? WHERE id=?`, encoded(r), r.ID)
+	storageExec(t, s, `UPDATE rounds SET question=? WHERE id=?`, encoded(q), r.Round)
+	got, err := boardDetail(s, cfg, opt, 101, 0, 100, 1)
+	if err != nil || !reflect.DeepEqual(got, map[string]string{"question": q.Prompt, "expected": answer, "answer": answer}) {
+		t.Fatalf("scenario detail: %+v %v", got, err)
+	}
+	q.Prompt += "private"
+	storageExec(t, s, `UPDATE rounds SET question=? WHERE id=?`, encoded(q), r.Round)
+	if _, err := boardDetail(s, cfg, opt, 101, 0, 100, 1); err != sql.ErrNoRows {
+		t.Fatalf("unverified prompt: %v", err)
 	}
 }
 

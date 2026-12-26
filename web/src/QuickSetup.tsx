@@ -217,8 +217,8 @@ export function QuickSetup({ snapshot, save, go, run, openAdvanced }: Props) {
     <section className="qs-card">
       <header className="qs-header">
         <div>
-          <p className="qs-kicker">CANDY V2 · {t("快速接入", "QUICK START")}</p>
-          <h2>{t("开始第一次糖果测试", "Run your first check")}</h2>
+          <p className="qs-kicker">CandyWatch · V3 · {t("快速接入", "QUICK START")}</p>
+          <h2>{t("开始首次检测", "Run your first check")}</h2>
           <p>
             {t(
               "一次创建供应商、分组和监控。先看一次结果，再决定是否持续检测。",

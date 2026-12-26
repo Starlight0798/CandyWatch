@@ -188,7 +188,7 @@ func TestStorageFailureAtomic(t *testing.T) {
 }
 
 func TestStorageInvalidVersion(t *testing.T) {
-	for _, question := range []string{`{}`, `{"version":null}`, `{"version":true}`, `{"version":"2"}`, `{"version":2.0}`, `{"version":3}`} {
+	for _, question := range []string{`{}`, `{"version":null}`, `{"version":true}`, `{"version":"3"}`, `{"version":3.0}`, `{"version":4}`} {
 		t.Run(question, func(t *testing.T) {
 			s, _, _ := storageFixture(t)
 			storageExec(t, s, `INSERT INTO rounds VALUES(1,'{"version":1,"answer":20}'),(2,?)`, question)
@@ -201,6 +201,32 @@ func TestStorageInvalidVersion(t *testing.T) {
 			storageCount(t, s, 2, `SELECT count(*) FROM runs`)
 		})
 	}
+}
+
+func TestStorageV2Migration(t *testing.T) {
+	s, _, _ := storageFixture(t)
+	storageExec(t, s, `DROP TABLE storage_rollups;
+ CREATE TABLE storage_rollups(width INTEGER NOT NULL,version INTEGER NOT NULL CHECK(version IN (1,2)),
+ bucket INTEGER NOT NULL,monitor TEXT NOT NULL,`+storageColumns(" NUMERIC NOT NULL")+`,
+ PRIMARY KEY(width,version,bucket,monitor),CHECK(samples=passed+wrong+format+timeout+error+incomplete)) WITHOUT ROWID;
+ INSERT INTO rounds VALUES(1,'{"version":1}'),(2,'{"version":2}');
+ INSERT INTO runs(round,monitor,at,data) VALUES(1,'a',1,'{"status":"wrong","cost":7}'),(2,'a',1,'{"status":"pass","cost":2}')`)
+	if err := storageRollup(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	storageExec(t, s, `DELETE FROM runs WHERE id=1; UPDATE storage_settings SET removed=1;
+ INSERT INTO rounds VALUES(3,?);`, encoded(candy.Generate(1, 0)))
+	storageExec(t, s, `INSERT INTO runs(round,monitor,at,data) VALUES(3,'a',1,'{"status":"format","cost":3}')`)
+	if err := storageInit(s); err != nil {
+		t.Fatal(err)
+	}
+	storageCount(t, s, 2, `SELECT cursor FROM storage_settings WHERE removed=1`)
+	if err := storageRollup(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	storageCount(t, s, 2, `SELECT count(*) FROM storage_rollups WHERE version=1 AND wrong=1 AND usd=7`)
+	storageCount(t, s, 2, `SELECT count(*) FROM storage_rollups WHERE version=2 AND passed=1 AND usd=2`)
+	storageCount(t, s, 2, `SELECT count(*) FROM storage_rollups WHERE version=3 AND format=1 AND usd=3`)
 }
 
 func TestStorageLegacyBackupMigration(t *testing.T) {
@@ -258,7 +284,7 @@ func TestStorageLegacyBackupMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	storageCount(t, db, 2, `SELECT count(*) FROM storage_rollups WHERE version=1 AND samples=3 AND wrong=1 AND timeout=1 AND usd=7`)
-	storageCount(t, db, 2, `SELECT count(*) FROM storage_rollups WHERE version=2 AND samples=1 AND passed=1 AND usd=2`)
+	storageCount(t, db, 2, `SELECT count(*) FROM storage_rollups WHERE version=3 AND samples=1 AND passed=1 AND usd=2`)
 	if err = storageBackup(ctx, target, now, false, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -346,22 +372,25 @@ func TestStorageAPI(t *testing.T) {
 	for _, invalid := range []string{`{}`, `{"auto":true,"clock":"03:00","keep":7,"days":89}`, `{"auto":true,"clock":"24:00","keep":7,"days":0}`, `{"auto":false,"clock":"03:00","keep":0,"days":90}`} {
 		request("PUT", "/api/storage", invalid, 400)
 	}
-	for _, version := range []string{"", "0", "3", "02", "x", "%zz", "1&version=2"} {
+	for _, version := range []string{"", "0", "4", "02", "03", "+3", "x", "%zz", "1&version=2"} {
 		request("GET", "/api/storage?version="+version, "", 400)
 	}
-	storageExec(t, s, `INSERT INTO rounds VALUES(1,'{"version":1,"answer":20}'),(2,?)`, encoded(candy.Generate(1, 0)))
+	storageExec(t, s, `INSERT INTO rounds VALUES(1,'{"version":1,"answer":20}'),(2,?),(3,'{"version":2,"answer":21}')`, encoded(candy.Generate(1, 0)))
 	storageExec(t, s, `INSERT INTO runs(round,monitor,at,data) VALUES
- (1,'a',1,'{"status":"wrong"}'),(1,'old',1,'{"status":"wrong"}'),(2,'a',1,'{"status":"pass"}')`)
+ (1,'a',1,'{"status":"wrong"}'),(1,'old',1,'{"status":"wrong"}'),(2,'a',1,'{"status":"pass"}'),(3,'a',1,'{"status":"timeout"}')`)
 	if err := storageRollup(context.Background(), s); err != nil {
 		t.Fatal(err)
 	}
 	for _, width := range []string{"hour", "day"} {
 		url := "/api/storage?width=" + width
-		for _, suffix := range []string{"", "&version=2"} {
+		for _, suffix := range []string{"", "&version=3"} {
 			body := request("GET", url+suffix, "", 200)
 			if !strings.Contains(body, `"samples":1`) || !strings.Contains(body, `"passed":1`) || strings.Contains(body, `"old"`) {
 				t.Fatal(body)
 			}
+		}
+		if body := request("GET", url+"&version=2", "", 200); !strings.Contains(body, `"samples":1`) || !strings.Contains(body, `"timeout":1`) {
+			t.Fatal(body)
 		}
 		if body := request("GET", url+"&version=1", "", 200); !strings.Contains(body, `"samples":2`) || !strings.Contains(body, `"wrong":2`) || !strings.Contains(body, `"old"`) {
 			t.Fatal(body)

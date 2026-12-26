@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-zh="CandyWatch · 你的 AI，今天降智了吗？">CandyWatch · Is your AI getting dumber?</title>
+  <title data-zh="CandyWatch · 大模型降智检测 · 你的 AI，今天降智了吗？">CandyWatch · Is your AI getting dumber?</title>
   <meta name="description" content="Self-hosted AI API monitoring. Check reasoning, compare routes and estimate the token cost of scheduled probes.">
   <meta property="og:title" content="CandyWatch · Is your AI getting dumber?">
   <meta property="og:description" content="Compare LLM routes, spot reasoning drift and track token costs with one request per check.">
@@ -32,10 +32,10 @@
   <main id="main">
     <section class="hero">
       <div class="wrap">
-        <div class="badge"><i></i> API <b>+</b> <span data-zh="回答质量监控">Answer quality monitoring</span></div>
+        <div class="badge"><i></i> API <b>+</b> <span data-zh="大模型降智检测">LLM regression detection</span></div>
         <h1 lang="en">Is your AI getting <em>dumber?</em></h1>
         <h1 lang="zh">你的 AI，今天<em>降智了吗？</em></h1>
-        <p class="lead" data-zh="CandyWatch 是自托管的 AI 接口监控工具。用同一道随机糖果题比较不同线路，跟踪回答质量、响应延迟和接口上报的 Token 用量。">CandyWatch is a self-hosted monitor for AI APIs. Compare routes on the same randomized candy puzzle and track answer quality, latency and reported token usage.</p>
+        <p class="lead" data-zh="CandyWatch 是自托管的大模型降智检测工具。每轮用同一道糖果题变体测试不同 API 线路，对比答题正确率、响应延迟和接口上报的 Token 用量。">CandyWatch is a self-hosted monitor for AI APIs. Compare routes on the same puzzle in each round and track answer quality, latency and reported token usage.</p>
         <div class="actions">
           <a class="button primary" href="./docs/#quickstart"><span data-zh="快速开始">Get started</span> →</a>
           <a class="button" href="./demo/"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2.5 13 8l-9 5.5Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.6" fill="none"/></svg><span data-zh="体验模拟演示">Try the simulated demo</span></a>
@@ -72,21 +72,21 @@
     <section class="wrap block" id="method">
       <div class="eyebrow" data-zh="工作原理">How it works</div>
       <h2 data-zh="随机出题，本地判分">Randomized puzzles, local scoring</h2>
-      <p class="intro" data-zh="每个监控项每轮发送一次请求。CandyWatch 在本地计算标准答案，核对回复中的数值和格式。">Each monitor sends one request per round. CandyWatch computes the answer locally and checks both the value and the format of the reply.</p>
+      <p class="intro" data-zh="每道题随机抽取一个非糖果业务场景，套用经审核的固定模板。同轮各线路同题同场景，拆轮后各轮独立出题。每个监控项每轮发送一次请求。">Each puzzle uses a fixed, reviewed template for one randomly chosen business scenario instead of candy. Routes in a round share the puzzle and scenario. Split batches get a separate puzzle per round, with one request per monitor.</p>
       <div class="example">
         <article>
-          <div class="eyebrow">Candy V2 <span data-zh="/ 示例">/ Example</span></div>
-          <h3 data-zh="最少要抽多少颗糖？">How few candies can you draw?</h3>
-          <p data-zh="能摸出形状，抽完才知道口味。提前定好两种形状各抽几颗，不放回。怎样保证抽到形状不同的苹果糖和桃子糖各一颗？">You can feel shapes but only learn flavors at the end. Fix both draw counts in advance, without replacement. Guarantee an apple and a peach of different shapes.</p>
+          <div class="eyebrow">Candy V3 <span data-zh="/ 示例">/ Example</span></div>
+          <h3 data-zh="最少要抽取多少件？">What’s the minimum number of parts to draw?</h3>
+          <p data-zh="提前定好两箱零件各抽几件，不放回，抽完才看颜色。怎样保证抽到一红一蓝，且来自不同箱？">Decide how many parts to draw from each bin before you start. Draw without replacement and check colors only at the end. How can you guarantee a red part from one bin and a blue part from the other?</p>
           <table class="puzzle">
-            <thead><tr><th data-zh="库存">Stock</th><th data-zh="苹果">Apple</th><th data-zh="桃子">Peach</th><th data-zh="西瓜">Melon</th></tr></thead>
+            <thead><tr><th data-zh="库存">Stock</th><th data-zh="红">Red</th><th data-zh="蓝">Blue</th><th data-zh="白">White</th></tr></thead>
             <tbody>
-              <tr><th><span aria-hidden="true">●</span> <span data-zh="圆形">Round</span></th><td>12</td><td>9</td><td>4</td></tr>
-              <tr><th><span aria-hidden="true">★</span> <span data-zh="星形">Star</span></th><td>7</td><td>9</td><td>5</td></tr>
+              <tr><th data-zh="甲箱">Bin A</th><td>12</td><td>9</td><td>4</td></tr>
+              <tr><th data-zh="乙箱">Bin B</th><td>7</td><td>9</td><td>5</td></tr>
             </tbody>
           </table>
           <details><summary data-zh="查看本地解法">Show local solution</summary>
-            <p data-zh="答案是 20。抽 5 颗圆形保证至少一颗苹果或桃子，抽 15 颗星形保证两种口味都有。程序也会核对反过来抽和两种指定配对，取最小值。">20. Five round candies guarantee apple or peach; 15 stars guarantee both. The solver also checks the reverse and both fixed flavor pairings, then takes the minimum.</p>
+            <p data-zh="最少 20 件。甲箱抽 5 件保证有红或蓝，乙箱抽 15 件保证红蓝都有。Candy V3 沿用 V2 的四种策略求最小值，发送前从题面独立反解校验。">20 parts. Five draws from A guarantee red or blue; 15 from B guarantee both. Candy V3 uses the same four strategies as V2 to find the minimum, then independently solves the written puzzle to verify it before sending.</p>
           </details>
         </article>
         <article class="verdicts">

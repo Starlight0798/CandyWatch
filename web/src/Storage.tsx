@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { t, english } from "./i18n";
+import { currentVersion, questionVersions } from "./question";
 import "./storage.css";
 
 type Policy = { auto: boolean; clock: string; keep: number; days: number };
@@ -225,7 +226,7 @@ function PolicyForm({
 export function Storage() {
   const [data, setData] = useState<Snapshot>(),
     [hour, setHour] = useState(false),
-    [version, setVersion] = useState("2"),
+    [version, setVersion] = useState(currentVersion),
     [monitor, setMonitor] = useState(""),
     [pages, setPages] = useState<number[]>([]),
     [revision, reload] = useState(0),
@@ -404,8 +405,8 @@ export function Storage() {
                 <select
                   aria-label={t("题目版本", "Question version")}
                   data-tip={t(
-                    "切换 V1 历史或 V2 当前题面的汇总趋势",
-                    "Switch between trends for the previous (V1) and current (V2) question sets",
+                    "按题目版本查看汇总趋势：V3 为当前版本，V1、V2 为历史版本",
+                    "View trends by question version: V3 is current, V1 and V2 are legacy versions",
                   )}
                   value={version}
                   disabled={busy}
@@ -415,8 +416,9 @@ export function Storage() {
                     setPages([]);
                   }}
                 >
-                  <option value="2">Candy V2</option>
-                  <option value="1">Candy V1</option>
+                  {questionVersions.map((v) => (
+                    <option key={v} value={v}>V{v}</option>
+                  ))}
                 </select>
                 <select
                   aria-label={t("监控", "Monitor")}

@@ -47,11 +47,12 @@ func TestBillingSummary(t *testing.T) {
 	}
 	at := time.Now().Unix()
 	insertReportRun(t, a, "b", at, `{"cost":90,"status":"pass"}`, 1)
-	insertReportRun(t, a, "b", at, `{"cost":2,"cny":1,"status":"pass","name":"private","text":"private","input":100,"cached":20,"pricing":{"input":10000,"cached":5000,"multiplier":2,"paid":1,"credits":2}}`, 2)
-	insertReportRun(t, a, "b", at, `{"cost":0,"cny":0,"status":"wrong","input":0}`, 2)
-	insertReportRun(t, a, "b", at, `{"cost":null,"upperCost":7,"upperCny":3.5,"status":"error"}`, 2)
-	insertReportRun(t, a, "b", at, `{"cost":null,"status":"timeout"}`, 2)
-	insertReportRun(t, a, "removed", at, `{"cost":100}`, 2)
+	insertReportRun(t, a, "b", at, `{"cost":91,"status":"pass"}`, 2)
+	insertReportRun(t, a, "b", at, `{"cost":2,"cny":1,"status":"pass","name":"private","text":"private","input":100,"cached":20,"pricing":{"input":10000,"cached":5000,"multiplier":2,"paid":1,"credits":2}}`, 3)
+	insertReportRun(t, a, "b", at, `{"cost":0,"cny":0,"status":"wrong","input":0}`, 3)
+	insertReportRun(t, a, "b", at, `{"cost":null,"upperCost":7,"upperCny":3.5,"status":"error"}`, 3)
+	insertReportRun(t, a, "b", at, `{"cost":null,"status":"timeout"}`, 3)
+	insertReportRun(t, a, "removed", at, `{"cost":100}`, 3)
 
 	get := func() []map[string]any {
 		t.Helper()
@@ -105,7 +106,7 @@ func TestBillingMatchedSamples(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if _, err := s.Exec(`INSERT INTO rounds(id,question) VALUES(1,'{"version":2}'),(2,'{"version":2}'),(3,'{"version":2}');
+	if _, err := s.Exec(`INSERT INTO rounds(id,question) VALUES(1,'{"version":3}'),(2,'{"version":3}'),(3,'{"version":3}');
  INSERT INTO runs(round,monitor,at,data) VALUES
  (1,'a',10,'{"model":"m","effort":"high","input":150,"cached":20,"cost":3,"pricing":{"input":10000,"cached":5000,"multiplier":2,"paid":1,"credits":2}}'),
  (1,'b',10,'{"model":"m","effort":"high","input":100}'),

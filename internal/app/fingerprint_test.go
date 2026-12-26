@@ -125,7 +125,7 @@ func TestFingerprintAPIAndDelivery(t *testing.T) {
 			}
 		}
 		err := store.transaction(func(tx *sql.Tx) error {
-			question := `{"version":2}`
+			question := `{"version":3}`
 			if i == 6 { // A legacy run must neither trigger nor advance the change.
 				question = `{"version":1}`
 			}

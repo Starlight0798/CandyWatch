@@ -106,11 +106,11 @@ func TestReportCalendarAndScope(t *testing.T) {
 		}
 	}
 	for cmd, want := range map[string][]string{
-		"/daily": {"2026-03-08", "V2 检测 4 次 · 可用率 75.0% (3/4) · 严格通过率 33.3% (1/3)", "平均延迟 250ms", "已知费用 $0.250000，未知 1 笔",
-			"A<&>：V2 检测 3 次 · 可用率 66.7% (2/3) · 严格通过率 50.0% (1/2)", "平均延迟 200ms",
-			"B线路：V2 检测 1 次 · 可用率 100.0% (1/1) · 严格通过率 0.0% (0/1) · 数学正确率 — · 格式遵循率 0.0% (0/1)",
+		"/daily": {"2026-03-08", "V3 检测 4 次 · 可用率 75.0% (3/4) · 严格通过率 33.3% (1/3)", "平均延迟 250ms", "已知费用 $0.250000，未知 1 笔",
+			"A<&>：V3 检测 3 次 · 可用率 66.7% (2/3) · 严格通过率 50.0% (1/2)", "平均延迟 200ms",
+			"B线路：V3 检测 1 次 · 可用率 100.0% (1/1) · 严格通过率 0.0% (0/1) · 数学正确率 — · 格式遵循率 0.0% (0/1)",
 			"质量异常 1 · 接口异常 1 · 恢复 2", "当前持续告警 1 条线路", "输入 Token 超限"},
-		"/report": {"2026-03-09", "V2 检测 2 次 · 可用率 50.0% (1/2) · 严格通过率 100.0% (1/1)", "平均延迟 400ms", "质量异常 0 · 接口异常 0 · 恢复 1", "严格通过率 — · 数学正确率 — · 格式遵循率 —"},
+		"/report": {"2026-03-09", "V3 检测 2 次 · 可用率 50.0% (1/2) · 严格通过率 100.0% (1/1)", "平均延迟 400ms", "质量异常 0 · 接口异常 0 · 恢复 1", "严格通过率 — · 数学正确率 — · 格式遵循率 —"},
 		"/cost":   {"2026-03-09", "检测 2 次 · 已知费用 $0.125000，未知 1 笔", "A<&>：检测 1 次 · 费用 $0.125000", "B线路：检测 1 次 · 已知费用 $0.000000，未知 1 笔"},
 	} {
 		text := queryReport(t, a, ch, cmd, now).Text
@@ -133,7 +133,7 @@ func TestReportDualCosts(t *testing.T) {
 		{"b", `{"status":"pass","ms":10,"cost":0.25,"cny":2}`},
 		{"c", `{"status":"pass","ms":10,"cost":99,"cny":999}`},
 	} {
-		insertReportRun(t, a, sample.id, day.Unix(), sample.data, 2)
+		insertReportRun(t, a, sample.id, day.Unix(), sample.data, 3)
 	}
 	for _, cmd := range []string{"/cost", "/report", "/daily"} {
 		now := day
@@ -166,7 +166,7 @@ func TestReportDualCosts(t *testing.T) {
 func TestReportUnknownProjection(t *testing.T) {
 	a, ch := reportApp(t)
 	now := time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC)
-	insertReportRun(t, a, "a", now.Unix()-1, `{"status":"pass","ms":10,"cost":2,"cny":null}`, 2)
+	insertReportRun(t, a, "a", now.Unix()-1, `{"status":"pass","ms":10,"cost":2,"cny":null}`, 3)
 	text := queryReport(t, a, ch, "/daily", now).Text
 	if !strings.Contains(text, "CNY 未知 · USD 额度 $60.000000") || strings.Contains(text, "1:1") || strings.Contains(text, "1. A<&>") {
 		t.Error(text)

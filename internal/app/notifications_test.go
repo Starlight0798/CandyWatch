@@ -66,6 +66,35 @@ func pending(t *testing.T, a *App, want int) {
 		t.Fatalf("pending %d want %d: %v", n, want, err)
 	}
 }
+func TestV2ProgressMigration(t *testing.T) {
+	a := notificationApp(t, Channel{Kind: "webhook", URL: new("https://example.org/")})
+	s := a.store
+	st := a.states["m"]
+	st.CandyVersion, st.Used, st.Previous = 2, 7, 21
+	st.Spent, st.SpentCNY, st.ResetAt = 2, 12, time.Now().Add(time.Hour).Unix()
+	st.Inputs, st.InputHigh, st.Quality = []int{150}, true, true
+	st.Recent, st.Window, st.Bad, st.Offline = "-", "-", 1, true
+	st.Incidents = map[string]incident{"offline": {}, "quality": {}, "drift": {}, "peer": {}, "fingerprint": {}}
+	storageExec(t, s, `UPDATE states SET data=? WHERE id='m'`, encoded(st.Progress))
+	storageExec(t, s, `INSERT INTO context_notify VALUES('m','{"High":true,"Inputs":[150]}')`)
+	for _, topic := range []string{"quality", "reminder:input", "drift", "peer", "fingerprint", "context:baseline", "offline"} {
+		storageExec(t, s, `INSERT INTO outbox(channel,monitor,topic,due,attempt,data) VALUES('alerts','m',?,1,0,'{}')`, topic)
+	}
+	restarted, err := newApp(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := restarted.states["m"]
+	if got.CandyVersion != candy.Version || got.Usage != st.Usage || !got.Offline || len(got.Incidents) != 1 ||
+		got.InputHigh || len(got.Inputs) != 0 || got.Quality || got.Recent != "" || got.Window != "" || got.Bad != 0 {
+		t.Fatalf("migrated progress: %+v", got.Progress)
+	}
+	storageCount(t, s, candy.Version, `SELECT data->>'candyVersion' FROM states WHERE id='m'`)
+	storageCount(t, s, 0, `SELECT count(*) FROM context_notify`)
+	pending(t, restarted, 1)
+	storageCount(t, s, 1, `SELECT count(*) FROM outbox WHERE topic='offline'`)
+}
+
 func TestNotificationRetryAcrossRestart(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(503) }))

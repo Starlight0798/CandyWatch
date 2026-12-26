@@ -62,7 +62,7 @@ function simulate(route) {
   route.runs.fill(timeout, count - threshold);
 }
 
-// Candy V2: availability includes wrong/format; strict pass excludes unavailable checks.
+// Availability includes wrong/format; strict pass excludes unavailable checks.
 function summarize(selection, from, to) {
   let n = 0, valid = 0, passed = 0, ms = 0, input = 0, output = 0, inputCost = 0, outputCost = 0;
   for (const route of selection) {

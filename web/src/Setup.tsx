@@ -15,8 +15,8 @@ export function Setup({config,open}:{config:Config;open:(kind:typeof steps[numbe
   const active = steps[index];
   return <section className="cw-setup">
     <div className="cw-setup-intro">
-      <span>CANDY V2 · {index+1} / {steps.length}</span>
-      <h2>{t('开始第一次糖果测试','Set up your first check')}</h2>
+      <span>CandyWatch · V3 · {index+1} / {steps.length}</span>
+      <h2>{t('开始首次检测','Set up your first check')}</h2>
       <p>{t('每个监控项每轮调用一次模型。启用定时检测或手动检测会产生 API 用量。','Each monitor sends one request per check. Scheduled and manual checks both use your API quota.')}</p>
     </div>
     <ol>{steps.map(({kind,icon:Icon,label,detail},i) => <li key={kind} aria-current={index===i?'step':undefined}>

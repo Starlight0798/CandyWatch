@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readRange, type Selection } from "./Window";
+import { currentVersion, readQuestionVersion, setQuestionVersion } from "./question";
 import { verdicts } from "./useCheckHistory";
 import type { Run } from "./types";
 
@@ -51,7 +52,7 @@ function readRoute<H extends string>(
       ? statuses.filter((s) => p.getAll("health").includes(s))
       : statuses,
     tab: focus && tab && tabs.some(([name]) => name === tab) ? tab : "overview",
-    version: p.get("version") === "1" ? "1" : "2",
+    version: readQuestionVersion(p),
     status:
       (page === 3 || (page === 1 && focus)) && Object.hasOwn(verdicts, status)
         ? status
@@ -152,7 +153,7 @@ export function useNavigation<H extends string>(
       else if (health.length !== statuses.length)
         health.forEach((s) => p.append("health", s));
     }
-    if (historyVersion !== "2") p.set("version", historyVersion);
+    setQuestionVersion(p, historyVersion);
     if (verdict) p.set("status", verdict);
     const s = range.selection;
     if (s.kind !== "week") p.set("range", s.kind);
@@ -202,7 +203,7 @@ export function useNavigation<H extends string>(
     setFocus(id);
     setInitialTab("overview");
     show(undefined);
-    setHistoryVersion("2");
+    setHistoryVersion(currentVersion);
     setVerdict(options.status ?? "");
     setModel(options.model ?? "");
   }

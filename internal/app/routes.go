@@ -46,11 +46,9 @@ func versionQuery(r *http.Request) (url.Values, int, error) {
 		return q, candy.Version, nil
 	}
 	if len(values) == 1 {
-		switch values[0] {
-		case "1":
-			return q, 1, nil
-		case strconv.Itoa(candy.Version):
-			return q, candy.Version, nil
+		version, err := strconv.Atoi(values[0])
+		if err == nil && version >= 1 && version <= candy.Version && strconv.Itoa(version) == values[0] {
+			return q, version, nil
 		}
 	}
 	return nil, 0, errors.New("无效的题目版本")

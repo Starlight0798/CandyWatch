@@ -1,5 +1,6 @@
-<p align="center"><img src="docs/assets/hero.svg" width="100%" alt="CandyWatch · The minimum draws for the two puzzles are 20 and 23."></p>
+<p align="center"><img src="docs/assets/hero.svg" width="100%" alt="CandyWatch · Did your AI get dumber today? Detect drops in LLM reasoning quality."></p>
 
+<p align="center"><strong>CandyWatch · Self-hosted detection of LLM reasoning regressions</strong><br>HTTP 200 tells you the request succeeded. Did the model get the answer right?</p>
 <p align="center">
   <strong><a href="#quick-start">Quick start →</a></strong> &nbsp; · &nbsp;
   <a href="https://starlight0798.github.io/CandyWatch/demo/?lang=en">Interactive demo</a> &nbsp; · &nbsp;
@@ -8,9 +9,32 @@
   <a href="README.md" lang="zh-CN">简体中文</a>
 </p>
 
-**Both requests returned HTTP 200. How many answers were right?** The puzzles above have different answers: `20` and `23`. A model that replies `20` both times gets only one right.
+## Why test reasoning with a candy puzzle?
 
-**CandyWatch** is a self-hosted LLM API monitor. Each round sends the same randomized candy puzzle in Chinese to every route due for a check. It grades replies locally so you can compare accuracy, latency and cost for the same model across providers.
+**The charm of the candy puzzle is that a child can understand the question, but solving it takes careful reasoning about the worst case.**
+
+A bag holds round and star-shaped candies in three flavors: apple, peach and watermelon. You know the counts and can feel the shapes, but you can’t tell the flavors until you’ve finished drawing. Decide in advance how many of each shape to take. **What’s the smallest total that guarantees an apple and a peach of different shapes?**
+
+One fewer and bad luck could spoil the pair. One more and the plan is no longer optimal. A single integer is enough to grade the answer.
+
+A familiar test is also easy to spot. **If a relay sends recognizable test prompts to a better model route, your dashboard could stay green while everyday requests go elsewhere.** Changing the numbers alone leaves the familiar wording intact.
+
+To make that harder, **CandyWatch keeps the math but never sends the original candy puzzle.** Each round, Candy V3 randomly selects one of [12 scenarios](internal/candy/scenario.go) written in Chinese. With the same counts, two bins of parts or two decks of cards give exactly the same minimum.
+
+![The original candy puzzle and two V3 variants use the same counts: 12, 9, 4 and 7, 9, 5. All have a minimum of 20. Only the variants are sent.](docs/assets/candy-v3.svg)
+
+<details>
+<summary>Why 20? What happens if you change just one number?</summary>
+
+Bins A and B hold `12, 9, 4` and `7, 9, 5` red, blue and white parts respectively. Five draws from A guarantee red or blue. Fifteen from B guarantee both, so you can always pair red and blue across bins. The four possible strategies require 23, 20, 27 and 32 draws, so **20** is optimal. Increase the blue count in B from 9 to 14 and a different strategy wins at **23**.
+
+</details>
+
+## Compare model routes
+
+Every route in a round gets the same prompt. CandyWatch independently verifies the solution before sending and grades each reply locally so you can compare accuracy, latency and cost across providers.
+
+Quality statistics start fresh with V3. V1 and V2 checks remain available in history, and billing includes all versions.
 
 [![Public board: separate panels for results and context deltas from the last 100 checks](site/assets/board-en.webp)](site/assets/board-en.webp)
 
