@@ -160,13 +160,13 @@ function RouteDisplay({ draft, change }: {
   return (
     <section className="panel bs-card">
       <h2><Activity size={18} />{t("线路与时间轴", "Routes & timelines")}</h2>
-      <p>{t("每条公开线路占一行，显示当前状态和所选时段的指标。", "Each shared route shows its current status and metrics for the selected period in one row.")}</p>
+      <p>{t("每条公开线路占一行，显示当前状态和所选时段的指标。正确率等指标仅统计 V3。", "Each shared route shows its current status and metrics for the selected period in one row. Accuracy and other metrics use V3 only.")}</p>
       <label className="bs-check bs-note">
         <input type="checkbox" checked={draft.timeline} onChange={(e) => change(e.target.checked
           ? { timeline: true } : { timeline: false, details: false })} />
         <span>
           <strong>{t("显示线路时间轴", "Show route timelines")}</strong>
-          <small>{t("公开每次检测的时间、结果和耗时。关闭时也会关闭详情和逐次输入差值。", "Share each check’s time, result and latency. Turning this off also disables details and per-check input deltas.")}</small>
+          <small>{t("公开 V1、V2、V3 每次检测的版本、时间、结果和耗时，标记版本切换。关闭时也会关闭详情和逐次输入差值。", "Share each V1, V2 and V3 check’s version, time, result and latency, with version changes marked. Turning this off also disables details and per-check input deltas.")}</small>
         </span>
       </label>
       <label className="bs-check bs-note">
@@ -174,7 +174,7 @@ function RouteDisplay({ draft, change }: {
           onChange={(e) => change({ details: e.target.checked })} />
         <span>
           <strong>{t("时间轴详情", "Timeline details")}</strong>
-          <small>{t("访客可查看题目、参考答案和模型的数字答案。需开启时间轴。", "Share questions, expected answers and numeric model answers. Requires timelines.")}</small>
+          <small>{t("仅公开已校验的 V3 题目、参考答案和模型的数字答案。需开启时间轴。", "Share only verified V3 questions, expected answers and numeric model answers. Requires timelines.")}</small>
         </span>
       </label>
       <label className="bs-check bs-note">

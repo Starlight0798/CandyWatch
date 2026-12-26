@@ -45,7 +45,7 @@
 .bd-ranges button:hover { color: var(--text); background: var(--hover); }
 .bd-ranges [aria-pressed="true"] { color: var(--accent); background: var(--tint); font-weight: 600; }
 .bd-controls { min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0; flex-wrap: wrap; color: var(--text); }
-.bd-legend { width: 100%; min-width: 0; }
+.bd-legend { display: grid; gap: 5px; width: 100%; min-width: 0; }
 .bd-tools .pulse-legend { gap: 4px 12px; }
 
 /* Give both timelines the full row; keep one-track boards compact. */
@@ -95,6 +95,19 @@
 .bd-empty { padding: 28px var(--pad); text-align: center; }
 .bd-row .pulse-axis { margin-top: 3px; font-size: 11px; }
 .bd-row .pulse-cells button:active { transform: none; }
+.bd-row .pulse-cells { container-type: inline-size; align-items: end; }
+.bd-row [data-version-boundary]::before {
+  content: ""; position: absolute; inset: -2px auto -2px -1px; width: 2px;
+  background: var(--text); box-shadow: 0 0 0 1px var(--card); pointer-events: none;
+}
+.bd-row button:has(.bd-version) { margin-top: var(--bd-marker-space); }
+.bd-version {
+  position: absolute; bottom: calc(100% + var(--bd-marker-space) - 13px); left: 0; pointer-events: none;
+  color: var(--text); font-size: 10px; font-weight: 650; line-height: 13px; white-space: nowrap;
+  /* Keep labels inside the track even when the grid wraps to multiple rows. */
+  --remaining: calc(var(--columns) - mod(var(--index), var(--columns)));
+  translate: min(0px, calc(100cqw * var(--remaining) / var(--columns) - 100%));
+}
 .bd-row :is(button, select) { scroll-margin-top: 44px; }
 
 .board footer { border-top: 1px solid var(--line); padding: 14px 0; }
@@ -135,7 +148,7 @@ body:has(.bd-drawer[open]) { overflow: hidden; }
 .bd-content h2 { margin: 18px 0 4px; }
 .bd-content p { margin-bottom: 12px; }
 .bd-round { gap: 6px; margin: 14px 0; }
-.bd-round select { flex: 1; padding-inline: 6px; text-align: center; }
+.bd-round select { min-width: 0; flex: 1; padding-inline: 6px; text-align: center; }
 .bd-round :is(select, button) { height: 38px; }
 .bd-compare { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; text-align: left; width: 100%; margin: 6px 0; padding: 10px; gap: 10px; border-color: var(--line); }
 .bd-compare > span:last-child { min-width: 80px; text-align: right; }

@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Starlight0798/CandyWatch/internal/candy"
 )
 
 type timelineQuery struct {
@@ -47,6 +49,7 @@ type timelineSample struct {
 	Output    *int      `json:"output"`
 	CNY       *float64  `json:"cny,omitempty"`
 	UpperCNY  *float64  `json:"upperCny,omitempty"`
+	Version   int       `json:"version"`
 	Answer    int       `json:"answer"`
 	Text      string    `json:"text"`
 	Overhead  *Overhead `json:"overhead,omitempty"`
@@ -61,6 +64,7 @@ type timelineBucket struct {
 	Error      int             `json:"error"`
 	Incomplete int             `json:"incomplete"`
 	Timeout    int             `json:"timeout"`
+	Versions   []int           `json:"versions,omitempty"`
 	Latest     *timelineSample `json:"latest,omitempty"`
 }
 
@@ -156,31 +160,37 @@ func (s *Store) timeline(ctx context.Context, monitors []Monitor, to int64, quer
 
 const timelineFields = `r.id,r.at,r.round,r.data->>'status',r.data->>'ms',r.data->>'http',
  r.data->>'ttftMs',r.data->>'reasoning',r.data->>'output',r.data->>'cny',r.data->>'upperCny',
- q.question->>'answer',substr(r.data->>'text',1,40),r.data->'overhead'`
+ q.question->>'version',q.question->>'answer',substr(r.data->>'text',1,40),r.data->'overhead'`
 
 const timelineRecent = `SELECT ` + timelineFields + `
- FROM current_runs r LEFT JOIN rounds q ON q.id=r.round
- WHERE r.monitor=? AND r.at<? ORDER BY r.at DESC,r.id DESC LIMIT ?`
+ FROM runs r JOIN rounds q ON q.id=r.round
+ WHERE r.monitor=?1 AND r.at<?2 AND q.question->>'version' BETWEEN 1 AND ?4
+ ORDER BY r.at DESC,r.id DESC LIMIT ?3`
 
-// Group only compact keys, then fetch one payload per occupied bucket. The
-// monitor_time index also orders equal timestamps by rowid (runs.id).
-const timelineGrouped = `WITH counts AS (
- SELECT (at-?2)/?4 AS slot,data->>'status' AS verdict,count(*) AS n,max(at) AS last_at
- FROM current_runs WHERE monitor=?1 AND at>=?2 AND at<?3 GROUP BY slot,verdict
-), totals(slot,last_at,pass,wrong,format,error,incomplete,timeout) AS (
- SELECT slot,max(last_at),sum(n*(verdict='pass')),sum(n*(verdict='wrong')),
- sum(n*(verdict='format')),sum(n*(verdict='error')),sum(n*(verdict='incomplete')),sum(n*(verdict='timeout'))
- FROM counts GROUP BY slot
+// Order compact keys once to identify the latest check and version changes.
+// Keep repeated transitions (e.g. V1 → V2 → V1), not every check's version.
+const timelineGrouped = `WITH checks AS (
+ SELECT (r.at-?2)/?4 AS slot,r.at,r.id,r.data->>'status' AS verdict,q.question->>'version' AS version
+ FROM runs r JOIN rounds q ON q.id=r.round
+ WHERE r.monitor=?1 AND r.at>=?2 AND r.at<?3 AND q.question->>'version' BETWEEN 1 AND ?5
+), ranked AS (
+ SELECT *,row_number() OVER w AS pos,lead(version) OVER w AS previous
+ FROM checks WINDOW w AS (PARTITION BY slot ORDER BY at DESC,id DESC)
+), totals AS (
+ SELECT slot,max(id) FILTER (WHERE pos=1) AS latest,
+ sum(verdict='pass') AS pass,sum(verdict='wrong') AS wrong,sum(verdict='format') AS format,
+ sum(verdict='error') AS error,sum(verdict='incomplete') AS incomplete,sum(verdict='timeout') AS timeout,
+ json_group_array(version ORDER BY at,id) FILTER (WHERE version IS NOT previous) AS versions
+ FROM ranked GROUP BY slot
 )
- SELECT t.slot,t.pass,t.wrong,t.format,t.error,t.incomplete,t.timeout,` + timelineFields + ` FROM totals t
- JOIN current_runs r ON r.id=(SELECT max(id) FROM current_runs WHERE monitor=?1 AND at=t.last_at)
- LEFT JOIN rounds q ON q.id=r.round`
+ SELECT t.slot,t.pass,t.wrong,t.format,t.error,t.incomplete,t.timeout,t.versions,` + timelineFields + ` FROM totals t
+ JOIN runs r ON r.id=t.latest JOIN rounds q ON q.id=r.round`
 
 func (line *timelineLine) load(ctx context.Context, db *sql.DB, monitor string, to int64, query timelineQuery) error {
 	var rows *sql.Rows
 	var err error
 	if query.limit > 0 {
-		rows, err = db.QueryContext(ctx, timelineRecent, monitor, to, query.limit)
+		rows, err = db.QueryContext(ctx, timelineRecent, monitor, to, query.limit, candy.Version)
 	} else {
 		span := int64(query.hours) * storageHour
 		from, width := to-span, span/int64(query.buckets)
@@ -189,7 +199,7 @@ func (line *timelineLine) load(ctx context.Context, db *sql.DB, monitor string, 
 			start := from + int64(i)*width
 			line.Buckets[i] = timelineBucket{From: start, To: start + width}
 		}
-		rows, err = db.QueryContext(ctx, timelineGrouped, monitor, from, to, width)
+		rows, err = db.QueryContext(ctx, timelineGrouped, monitor, from, to, width, candy.Version)
 	}
 	if err != nil {
 		return err
@@ -200,11 +210,11 @@ func (line *timelineLine) load(ctx context.Context, db *sql.DB, monitor string, 
 		var b timelineBucket
 		var slot int
 		var fields []any
-		var raw []byte
+		var raw, versions []byte
 		if query.limit == 0 {
-			fields = []any{&slot, &b.Pass, &b.Wrong, &b.Format, &b.Error, &b.Incomplete, &b.Timeout}
+			fields = []any{&slot, &b.Pass, &b.Wrong, &b.Format, &b.Error, &b.Incomplete, &b.Timeout, &versions}
 		}
-		fields = append(fields, &sample.ID, &sample.At, &sample.Round, &sample.Status, &sample.MS, &sample.HTTP, &sample.TTFTMS, &sample.Reasoning, &sample.Output, &sample.CNY, &sample.UpperCNY, &sample.Answer, &sample.Text, &raw)
+		fields = append(fields, &sample.ID, &sample.At, &sample.Round, &sample.Status, &sample.MS, &sample.HTTP, &sample.TTFTMS, &sample.Reasoning, &sample.Output, &sample.CNY, &sample.UpperCNY, &sample.Version, &sample.Answer, &sample.Text, &raw)
 		if err := rows.Scan(fields...); err != nil {
 			return err
 		}
@@ -216,6 +226,9 @@ func (line *timelineLine) load(ctx context.Context, db *sql.DB, monitor string, 
 		if query.limit > 0 {
 			line.Samples = append(line.Samples, sample)
 		} else {
+			if err := json.Unmarshal(versions, &b.Versions); err != nil {
+				return err
+			}
 			b.From, b.To, b.Latest = line.Buckets[slot].From, line.Buckets[slot].To, &sample
 			line.Buckets[slot] = b
 		}

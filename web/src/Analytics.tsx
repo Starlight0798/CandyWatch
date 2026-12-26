@@ -275,7 +275,7 @@ function Period({
 }) {
   return (
     <div className="ca-period">
-      <b className="ca-version">{t("推理题 V3", "Reasoning V3")}</b>
+      <b className="ca-version">{t("推理题", "Reasoning")} V{span.statsVersion}</b>
       <CalendarDays size={16} />
       {span.label}
       <span>{name}</span>
@@ -813,12 +813,12 @@ export function Overview({ buckets, config, span }: Props) {
       )}
     >
       <div className="ca-period">
-        <b className="ca-version">{t("推理题 V3", "Reasoning V3")}</b>
+        <b className="ca-version">{t("推理题", "Reasoning")} V{span.statsVersion}</b>
         <p>{qualityNote}</p>
         <small>
           {t(
-            "费用仅含所选时段的 V3 检测（含失败请求）",
-            "Costs cover only V3 checks in this period, including failed requests.",
+            `费用仅含所选时段的 V${span.statsVersion} 检测（含失败请求）`,
+            `Costs cover only V${span.statsVersion} checks in this period, including failed requests.`,
           )}
         </small>
       </div>
@@ -1264,8 +1264,8 @@ function Spend({ span, previous, total }: SpendProps) {
       </dl>
       <p>
         {t(
-          `费用仅含所选监控的 V3 检测（含失败请求）。上周期为此前等长时段 · ${PROJECTION_DAYS} 天预估 = 本期日均支出 × ${PROJECTION_DAYS}`,
-          `Costs cover only V3 checks for the selected monitors, including failed requests. The previous period is the preceding interval of equal length · ${PROJECTION_DAYS}-day forecast = average daily spend this period × ${PROJECTION_DAYS}`,
+          `费用仅含所选监控的 V${span.statsVersion} 检测（含失败请求）。上周期为此前等长时段 · ${PROJECTION_DAYS} 天预估 = 本期日均支出 × ${PROJECTION_DAYS}`,
+          `Costs cover only V${span.statsVersion} checks for the selected monitors, including failed requests. The previous period is the preceding interval of equal length · ${PROJECTION_DAYS}-day forecast = average daily spend this period × ${PROJECTION_DAYS}`,
         )}
       </p>
     </div>
@@ -1317,7 +1317,7 @@ export function Analytics({
     return (
       <div className="ca-view">
         <Empty
-          text={`${name} · ${span.label}${t("暂无 V3 监控数据", " · No V3 monitoring data")}`}
+          text={`${name} · ${span.label} · V${span.statsVersion} · ${t("暂无监控数据", "No monitoring data")}`}
         />
       </div>
     );
@@ -1428,7 +1428,7 @@ export function Usage({ buckets, config, span }: Props) {
     return (
       <div className="ca-view">
         <Empty
-          text={`${span.label}${t("暂无 V3 用量数据", " · No V3 usage data")}`}
+          text={`${span.label} · V${span.statsVersion} · ${t("暂无用量数据", "No usage data")}`}
         />
       </div>
     );

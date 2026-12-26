@@ -3,13 +3,16 @@ import type { Run } from "./types";
 export const questionVersions = ["3", "2", "1"];
 export const currentVersion = questionVersions[0];
 
-export function readQuestionVersion(params: URLSearchParams) {
-  const version = params.get("version");
-  return version && questionVersions.includes(version) ? version : currentVersion;
+export const allVersions = "all";
+
+export function readQuestionVersion(params: URLSearchParams, key: "version" | "statsVersion" = "version") {
+  const version = params.get(key);
+  if (version && questionVersions.includes(version)) return version;
+  return key === "version" ? allVersions : currentVersion;
 }
 
 export function setQuestionVersion(params: URLSearchParams, version: string) {
-  if (version === currentVersion) params.delete("version");
+  if (version === allVersions) params.delete("version");
   else params.set("version", version);
 }
 

@@ -94,7 +94,8 @@ export function RangeBar({
   selection,
   set,
   bounds,
-}: ReturnType<typeof useWindow>) {
+  children,
+}: ReturnType<typeof useWindow> & { children?: React.ReactNode }) {
   const [editing, edit] = useState(false);
   const [error, fail] = useState("");
   return (
@@ -120,6 +121,7 @@ export function RangeBar({
           </option>
         ))}
       </select>
+      {children}
       {!editing && (
         <>
           <small

@@ -1,5 +1,6 @@
 export type Currency = "CNY" | "USD";
 export type TimeSpan = {
+  statsVersion: string;
   from: number;
   to: number;
   label: string;

@@ -34,7 +34,7 @@ Bins A and B hold `12, 9, 4` and `7, 9, 5` red, blue and white parts respectivel
 
 Every route in a round gets the same prompt. CandyWatch independently verifies the solution before sending and grades each reply locally so you can compare accuracy, latency and cost across providers.
 
-Quality statistics start fresh with V3. V1 and V2 checks remain available in history, and billing includes all versions.
+Check history and timelines show all versions by default. Timelines mark where the puzzle version changed. Accuracy defaults to V3; select V1 or V2 to see its results separately. Billing includes all versions.
 
 [![Public board: separate panels for results and context deltas from the last 100 checks](site/assets/board-en.webp)](site/assets/board-en.webp)
 

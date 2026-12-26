@@ -11,23 +11,35 @@ import {
 const zh = (text) => text;
 const en = (_, text) => text;
 
-test("V3 is the default for missing or invalid version parameters", () => {
+test("history defaults to all while quality metrics default to V3", () => {
   assert.equal(currentVersion, "3");
   assert.deepEqual(questionVersions, ["3", "2", "1"]);
   for (const query of ["", "version=", "version=02", "version=4"]) {
-    assert.equal(readQuestionVersion(new URLSearchParams(query)), "3");
+    const params = new URLSearchParams(query);
+    assert.equal(readQuestionVersion(params), "all");
+    assert.equal(readQuestionVersion(params, "statsVersion"), "3");
   }
 });
 
+test("history filtering and single-version statistics are independent", () => {
+  const params = new URLSearchParams("version=1&statsVersion=2");
+  assert.equal(readQuestionVersion(params), "1");
+  assert.equal(readQuestionVersion(params, "statsVersion"), "2");
+  setQuestionVersion(params, "all");
+  assert.equal(params.toString(), "statsVersion=2");
+  params.set("statsVersion", "all");
+  assert.equal(readQuestionVersion(params, "statsVersion"), "3");
+});
+
 for (const page of ["history", "rounds"]) {
-  test(`${page} links preserve legacy versions and clear them on return to V3`, () => {
+  test(`${page} links preserve each version and clear the filter on return to all`, () => {
     const params = new URLSearchParams({ page, run: "75", version: "3" });
     assert.equal(readQuestionVersion(params), "3");
-    for (const version of ["2", "1"]) {
+    for (const version of questionVersions) {
       setQuestionVersion(params, version);
       assert.equal(readQuestionVersion(new URLSearchParams(params.toString())), version);
     }
-    setQuestionVersion(params, "3");
+    setQuestionVersion(params, "all");
     assert.equal(params.toString(), `page=${page}&run=75`);
   });
 }

@@ -24,6 +24,7 @@ import {
 } from "./CheckInfo";
 import { useNavigation } from "./useNavigation";
 import {
+  allVersions,
   currentVersion,
   questionLabels,
   questionVersions,
@@ -1142,7 +1143,7 @@ function App() {
       initialBatch?: boolean;
       config: Config;
     }>(),
-    [buckets, stats] = useState<Bucket[]>(),
+    [report, stats] = useState<{ version: string; rows: Bucket[] }>(),
     [collapsed, collapse] = useState(localStorage.sidebar === "compact"),
     [draggingId, setDraggingId] = useState<string>(),
     [dragOverId, setDragOverId] = useState<string>(),
@@ -1167,6 +1168,8 @@ function App() {
     setOrder,
     historyVersion,
     setHistoryVersion,
+    statsVersion,
+    setStatsVersion,
     verdict,
     setVerdict,
     model,
@@ -1259,18 +1262,21 @@ function App() {
   const [audit, setAudit] = useState<AuditData>();
   const [auditError, setAuditError] = useState("");
   const span = useMemo(
-    () => ({ ...range.bounds, marks: marks(audit, focus) }),
-    [range.bounds, audit, focus],
+    () => ({ ...range.bounds, marks: marks(audit, focus), statsVersion }),
+    [range.bounds, audit, focus, statsVersion],
   );
   const [reportRange, setReportRange] = useState("");
+  // Never label the previous response with the newly selected version.
+  const buckets = report?.version === statsVersion ? report.rows : undefined;
+  const statsQuery = `${query}&version=${statsVersion}`;
   const selectedBuckets = useMemo(
     () => buckets?.filter((b) => !b.previous),
     [buckets],
   );
   const loadComparison = useCallback(
     (ids: string[], hours: number, common: boolean) =>
-      api<Comparison[]>(`compare?${query}`, "POST", { ids, hours, common }),
-    [query],
+      api<Comparison[]>(`compare?${statsQuery}`, "POST", { ids, hours, common }),
+    [statsQuery],
   );
   const revision = snap?.config.revision;
   const timeline = useTimeline(
@@ -1313,7 +1319,7 @@ function App() {
     if (!snap || ![0, 1, 2, 6].includes(page)) return;
     let alive = true;
     setStatsError("");
-    api<Bucket[]>(`stats?${query}`)
+    api<Bucket[]>(`stats?${statsQuery}`)
       .then((v) => {
         if (alive) {
           const utc = (seconds: number) =>
@@ -1322,7 +1328,7 @@ function App() {
               .slice(0, 19)
               .replace("T", " ");
           setReportRange(`${utc(from)} – ${utc(to)} UTC`);
-          stats(v);
+          stats({ version: statsVersion, rows: v });
         }
       })
       .catch((e) => {
@@ -1334,7 +1340,7 @@ function App() {
     return () => {
       alive = false;
     };
-  }, [latest, page, snap?.config.revision, reload, query, range.selection]);
+  }, [latest, page, snap?.config.revision, reload, statsQuery, range.selection]);
   const historyPath = `history?version=${historyVersion}&monitor=${encodeURIComponent(focus)}&status=${verdict}`;
   const historyKey =
     snap && (page === 0 || (page === 1 && focus) || page === 3 || page === 4)
@@ -1705,7 +1711,7 @@ function App() {
         <Tabs.Root
           asChild
           key={current ? current.id : page}
-          value={current ? initialTab : "overview"}
+          value={current || page === 6 ? initialTab : "overview"}
           onValueChange={setInitialTab}
         >
           <main ref={workspace}>
@@ -1728,8 +1734,8 @@ function App() {
                     <div className="health tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-1">
                       <span
                         data-tip={tr(
-                          "同轮监控项共享一道场景推理题。质量统计与时间轴仅含 V3；V1、V2 可在检测历史中查看。",
-                          "Monitors in a round share one scenario-based reasoning question. Quality metrics and timelines cover V3 only. See check history for V1 and V2.",
+                          "同一轮使用相同题目。时间轴包含全部版本，统计按所选版本计算，实时状态和告警仍以 V3 为准。",
+                          "Each round uses one puzzle. Timelines show all versions. Metrics use the selected version; live status and alerts use V3.",
                         )}
                       >
                         {tr("多场景推理 V3", "Scenario reasoning V3")}
@@ -1804,6 +1810,7 @@ function App() {
                       config={c}
                       stats={selectedBuckets}
                       rangeLabel={reportRange}
+                      version={statsVersion}
                     />
                   )}
                 {!current && [0, 1, 2, 7].includes(page) && (
@@ -1821,7 +1828,27 @@ function App() {
                 )}
               </div>
             </header>
-            {![7, 9, 13, 15, 16, 17].includes(page) && <RangeBar {...range} />}
+            {![7, 9, 13, 15, 16, 17].includes(page) && (
+              <RangeBar {...range}>
+                {[0, 1, 2, 6, 8].includes(page) && (
+                  <select
+                    aria-label={tr("统计版本", "Metrics version")}
+                    data-tip={tr(
+                      "统计和对比只计算所选版本，不影响时间轴、检测历史、实时状态或账单。",
+                      "Metrics and comparisons use one version. Timelines, history, live status and billing are unchanged.",
+                    )}
+                    value={statsVersion}
+                    onChange={(e) => setStatsVersion(e.target.value)}
+                  >
+                    {questionVersions.map((version) => (
+                      <option key={version} value={version}>
+                        {tr("统计", "Metrics")} · V{version} {version === currentVersion ? tr("当前", "current") : tr("历史", "legacy")}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </RangeBar>
+            )}
             {auditError && (
               <p className="message wrong" role="alert">
                 {tr(
@@ -2709,12 +2736,13 @@ function App() {
                     <select
                       aria-label={tr("题目版本", "Question version")}
                       data-tip={tr(
-                        "仅切换历史记录；质量统计仅含 V3，实际账单跨版本累计",
-                        "Only changes the history view. Quality metrics cover V3 only, while billing includes all versions.",
+                        "仅筛选历史记录，不改变统计版本或实际账单。",
+                        "Filter history without changing the metrics version or billing.",
                       )}
                       value={historyVersion}
                       onChange={(e) => setHistoryVersion(e.target.value)}
                     >
+                      <option value={allVersions}>{tr("全部版本", "All versions")}</option>
                       {questionVersions.map((version) => (
                         <option key={version} value={version}>
                           V{version} · {version === currentVersion
@@ -2739,7 +2767,7 @@ function App() {
                         ))}
                       </select>
                     )}
-                    {historyVersion === currentVersion && (
+                    {(historyVersion === currentVersion || historyVersion === allVersions) && (
                       <button
                         data-tip={tr(
                           "仅暂停此列表的自动更新，不会暂停定时检测或计费。",
@@ -2779,7 +2807,7 @@ function App() {
                       </select>
                     )}
                   </div>
-                  {historyVersion !== currentVersion && (
+                  {historyVersion !== currentVersion && historyVersion !== allVersions && (
                     <p>
                       {tr(
                         "旧题面记录按原判定保留，不参与 V3 质量统计。费用仍计入账单。",
@@ -2812,8 +2840,9 @@ function App() {
                       rows={combined}
                       show={show}
                       clear={
-                        verdict || (page === 3 && focus)
+                        verdict || (page === 3 && focus) || historyVersion !== allVersions
                           ? () => {
+                              setHistoryVersion(allVersions);
                               setVerdict("");
                               if (page === 3) setFocus("");
                             }

@@ -72,6 +72,32 @@
   outline-offset: 1px;
   border-radius: 3px;
 }
+.pulse-cells:has(.pulse-version) {
+  align-items: end;
+}
+.pulse-cells button:has(.pulse-version) {
+  margin-top: var(--marker-space);
+}
+.pulse-cells button[data-timeline-boundary]::before {
+  content: "";
+  position: absolute;
+  inset: -2px auto -2px -1px;
+  width: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--card);
+  pointer-events: none;
+}
+.pulse-version {
+  position: absolute;
+  bottom: calc(100% + var(--marker-space) - 13px);
+  left: 0;
+  /* Keep labels inside the track even when the grid wraps. */
+  translate: calc(-100% * mod(var(--cell-index), var(--columns)) / var(--columns));
+  width: max-content;
+  color: var(--text);
+  font: 600 10px/13px var(--mono);
+  pointer-events: none;
+}
 .pulse-cells i {
   width: calc(100% - 2px);
   margin-inline: 1px;

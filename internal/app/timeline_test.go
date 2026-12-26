@@ -143,7 +143,7 @@ func TestTimelineBuckets(t *testing.T) {
 		t.Fatalf("legacy run: %v: %s", err, body)
 	}
 	recent := timelineLines(t, timelineGET(t, mux, "/api/timeline?mode=24&to=1700000003&monitor=fast", 200))
-	if samples := recent["fast"].Samples; len(samples) == 0 || samples[len(samples)-1].ID != last.ID {
+	if samples := recent["fast"].Samples; len(samples) < 2 || samples[len(samples)-2].ID != last.ID || samples[len(samples)-1].ID != legacy.ID || samples[len(samples)-1].Version != 1 {
 		t.Fatalf("unexpected latest sample: %+v", samples)
 	}
 	insertTimelineRun(t, s, "fast", start+10, probe.Result{Status: "wrong"})
@@ -163,15 +163,16 @@ func TestTimelineBuckets(t *testing.T) {
 				if b.To != to-int64(23-i)*width || b.From != b.To-width {
 					t.Fatalf("%s bucket %d: %+v", mode, i, b)
 				}
-				if id == "empty" && b != (timelineBucket{From: b.From, To: b.To}) {
+				if id == "empty" && !reflect.DeepEqual(b, timelineBucket{From: b.From, To: b.To}) {
 					t.Fatalf("nonempty bucket: %+v", b)
 				}
 			}
 		}
 		if mode == "1h" {
 			b := lines["fast"].Buckets
-			if b[0].Latest == nil || b[0].Latest.ID != last.ID || b[0].Latest.Status != "timeout" || b[0].Latest.Answer != 19 ||
-				b[0].Pass != 3 || b[0].Wrong != 2 || b[0].Format != 1 || b[0].Error != 1 || b[0].Incomplete != 1 || b[0].Timeout != 2 {
+			if b[0].Latest == nil || b[0].Latest.ID != legacy.ID || b[0].Latest.Status != "wrong" || b[0].Latest.Answer != 19 ||
+				b[0].Latest.Version != 1 || !reflect.DeepEqual(b[0].Versions, []int{candy.Version, 1}) ||
+				b[0].Pass != 3 || b[0].Wrong != 3 || b[0].Format != 1 || b[0].Error != 1 || b[0].Incomplete != 1 || b[0].Timeout != 2 {
 				t.Fatalf("first bucket: %+v", b[0])
 			}
 			if b[1].Format != 1 || b[23].Pass != 1 || b[23].Error != 0 || lines["slow"].Buckets[0].Wrong != 1 {
@@ -179,6 +180,37 @@ func TestTimelineBuckets(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestTimelineVersionTransitions(t *testing.T) {
+	s, mux := timelineFixture(t, ":memory:")
+	// Insert out of time order; ties must still follow run ID.
+	for _, check := range []struct {
+		at      int64
+		version int
+	}{{10, 1}, {20, 2}, {15, 1}, {20, 3}, {20, 2}, {400, 3}} {
+		r := insertTimelineRun(t, s, "fast", check.at, probe.Result{Status: "pass"})
+		r.Question.Version = check.version
+		if _, err := s.Exec(`UPDATE rounds SET question=? WHERE id=?`, encoded(r.Question), r.Round); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(mode string) timelineLine {
+		return timelineLines(t, timelineGET(t, mux, "/api/timeline?mode="+mode+"&to=3600&monitor=fast", 200))["fast"]
+	}
+	var versions []int
+	for _, sample := range get("24").Samples {
+		versions = append(versions, sample.Version)
+	}
+	if !reflect.DeepEqual(versions, []int{1, 1, 2, 3, 2, 3}) {
+		t.Fatalf("sample versions: %v", versions)
+	}
+	b := get("1h").Buckets
+	if !reflect.DeepEqual(b[0].Versions, []int{1, 2, 3, 2}) || b[0].Pass != 5 || b[0].Latest == nil || b[0].Latest.Version != 2 ||
+		len(b[1].Versions) != 0 || !reflect.DeepEqual(b[2].Versions, []int{3}) {
+		t.Fatalf("bucket transitions: %+v", b[:3])
+	}
+	storageCount(t, s, 2, `SELECT count(*) FROM current_runs`)
 }
 
 func TestTimelineProjectionAndRun(t *testing.T) {
@@ -192,7 +224,7 @@ func TestTimelineProjectionAndRun(t *testing.T) {
 	if len(lines) != 1 || len(samples) != 2 || strings.Contains(body, "detail only") || !strings.Contains(body, `"reasoning":null`) || strings.Count(body, `"ttftMs"`) != 1 {
 		t.Fatal(body)
 	}
-	want := timelineSample{ID: r.ID, At: r.At, Round: r.Round, Status: r.Status, MS: r.MS, HTTP: r.HTTP, Reasoning: r.Reasoning, TTFTMS: r.TTFTMS, Answer: r.Question.Answer, Text: prefix}
+	want := timelineSample{ID: r.ID, At: r.At, Round: r.Round, Status: r.Status, MS: r.MS, HTTP: r.HTTP, Reasoning: r.Reasoning, TTFTMS: r.TTFTMS, Version: r.Question.Version, Answer: r.Question.Answer, Text: prefix}
 	if samples[0].Reasoning != nil || samples[0].TTFTMS != nil || !reflect.DeepEqual(samples[1], want) {
 		t.Fatal(body)
 	}

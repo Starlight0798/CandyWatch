@@ -117,12 +117,12 @@ const tips = {
     "Average end-to-end throughput: reported output tokens (including reasoning) divided by total request time in seconds for each completed stream. This measures overall throughput, not instantaneous speed. Higher is better",
   ),
   cost: t(
-    "V3 预估总费用 ÷ 请求次数。费用不全时次均未知，另列小计与覆盖次数，小计不参与排名",
-    "Estimated V3 cost ÷ requests. With incomplete pricing, the average is unknown. The subtotal and coverage are shown separately and excluded from rankings",
+    "所选版本预估总费用 ÷ 请求次数。费用不全时次均未知，另列小计与覆盖次数，小计不参与排名",
+    "Estimated cost for the selected version ÷ requests. With incomplete pricing, the average is unknown. The subtotal and coverage are shown separately and excluded from rankings",
   ),
   perPass: t(
-    "V3 预估总费用（含失败请求）÷ 严格通过次数，越低越好",
-    "Estimated V3 cost (including failed requests) ÷ strict passes. Lower is better",
+    "所选版本预估总费用（含失败请求）÷ 严格通过次数，越低越好",
+    "Estimated cost for the selected version (including failed requests) ÷ strict passes. Lower is better",
   ),
 };
 const isPercent = (key: Metric): key is RateKey =>
@@ -729,8 +729,8 @@ function Ranking({
         <p className="cmp-formulas">
           <span>
             {t(
-              `答对成本 = 所选 V3 请求的预估总费用（含失败请求，${currency === "CNY" ? "人民币 CNY" : "美元额度 USD"}）÷ 严格通过次数`,
-              `Cost per pass = estimated cost of selected V3 requests (including failures, in ${currency === "CNY" ? "CNY" : "USD credits"}) ÷ strict passes`,
+              `答对成本 = 所选版本请求的预估总费用（含失败请求，${currency === "CNY" ? "人民币 CNY" : "美元额度 USD"}）÷ 严格通过次数`,
+              `Cost per pass = estimated cost of requests for the selected version (including failures, in ${currency === "CNY" ? "CNY" : "USD credits"}) ÷ strict passes`,
             )}
           </span>
           <span>
@@ -1340,7 +1340,7 @@ export function Compare({ config, show, load, latest, span, model: chosen, onMod
           <small className="cmp-range">{span.label}</small>
         </div>
         <div className="cmp-scope">
-          <b>{t("推理题 V3", "Reasoning V3")}</b>
+          <b>{t("推理题", "Reasoning")} V{span.statsVersion}</b>
           <span>
             {t(
               "合规 = 通过 + 答错；有效 = 合规 + 格式错误。格式错误的数值正误未知，不计入数学正确率。",
@@ -1349,8 +1349,8 @@ export function Compare({ config, show, load, latest, span, model: chosen, onMod
           </span>
           <span>
             {t(
-              "费用仅含所选范围内的 V3 检测（含失败请求）",
-              "Costs cover only V3 checks in the selected range, including failed requests.",
+              `费用仅含所选范围内的 V${span.statsVersion} 检测（含失败请求）`,
+              `Costs cover only V${span.statsVersion} checks in the selected range, including failed requests.`,
             )}
           </span>
         </div>
@@ -1423,6 +1423,7 @@ export function Compare({ config, show, load, latest, span, model: chosen, onMod
         {selected.length ? (
           <ComparisonData
             key={JSON.stringify([
+              span.statsVersion,
               config.revision,
               span.from,
               span.to,

@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -51,6 +52,8 @@ import {
   deltaComparison,
   pairedBounds,
 } from "./PulseTools";
+import { currentVersion as questionVersion } from "./question";
+import { versionMarkers } from "./versionMarkers";
 import "./timelineShared.css";
 import candyMark from "./candy.svg";
 import "./style.css";
@@ -67,6 +70,7 @@ type Config = {
   revision: string;
 };
 type Point = {
+  version: number;
   at: number;
   slot: number;
   status: "ok" | "format" | "wrong" | "error" | "timeout" | "incomplete";
@@ -126,6 +130,7 @@ function initialTimeline(): TimelineSettings {
 type Selection = { index: number; at: number; slot: number };
 const checkKey = (p: Point) => `${p.at}:${p.slot}`;
 
+const currentVersion = Number(questionVersion);
 const day = 24;
 const refreshMs = 60_000;
 const ranges = [1, day, 7 * day, 30 * day];
@@ -673,7 +678,7 @@ function Dashboard({
             role="group"
             aria-label={t("时间范围", "Time range")}
           >
-            <span>{t("指标时段", "Metrics")}</span>
+            <span>{t("指标时段（仅 V3）", "Metrics (V3 only)")}</span>
             {ranges
               .filter((h) => h <= config.days * day)
               .map((h) => (
@@ -720,6 +725,12 @@ function Dashboard({
               </fieldset>
               <div className="bd-legend" data-testid="board-timeline-legend">
                 <PulseLegend view={view} grouped={mode in periods} />
+                <span>
+                  {t(
+                    "时间轴保留各版本检测，竖线标记版本切换。正确率等指标和摘要仅统计 V3。",
+                    "The timeline includes all versions. Vertical lines mark version changes. Accuracy, other metrics and summaries use V3 only.",
+                  )}
+                </span>
               </div>
             </>
           )}
@@ -791,8 +802,8 @@ function RouteRow({ config, ...timeline }: TimelineProps & { config: Config }) {
   const { correct, valid, total } = route;
   const metricsHint = [
     t(
-      `指标时段 · ${number(total)} 次检测`,
-      `Metrics period · ${number(total)} checks`,
+      `指标时段 · 仅 V3 · ${number(total)} 次检测`,
+      `Metrics period · V3 only · ${number(total)} checks`,
     ),
     t(
       `正确率：正确 ${number(correct)} / 有效 ${number(valid)}`,
@@ -942,7 +953,15 @@ function breakdown(totals: StatusCounts) {
     .join(" · ");
 }
 
+function versionBreakdown(bin: Point[]) {
+  return Array.from(new Set(bin.map((p) => p.version)), (version) => {
+    const points = bin.filter((p) => p.version === version);
+    return `V${version} · ${breakdown(statusCounts(points))}`;
+  }).join(" / ");
+}
+
 function compareBin(bins: Point[][], i: number) {
+  if (bins[i]?.[0]?.version !== bins[i - 1]?.[0]?.version) return "";
   return deltaComparison(
     bins[i]?.[0]?.contextDelta,
     bins[i - 1]?.[0]?.contextDelta,
@@ -965,6 +984,22 @@ function Timeline({
     anchor: HTMLButtonElement;
   } | null>(null);
   const { bins, route, index } = row;
+  const markers = useMemo(() => {
+    const groups = bins.map((bin) => bin.map((p) => p.version));
+    // Give adjacent changes separate lines, including version rollbacks.
+    const laneEnds: number[] = [];
+    return versionMarkers(groups).map((marker, i) => {
+      if (!marker.label) return { ...marker, style: undefined };
+      let lane = laneEnds.findIndex((end) => end <= i);
+      if (lane < 0) lane = laneEnds.length;
+      laneEnds[lane] = i + 8;
+      const style = {
+        "--index": i,
+        "--bd-marker-space": `${16 * (lane + 1)}px`,
+      } as CSSProperties;
+      return { ...marker, style };
+    });
+  }, [bins]);
   const duration = durationSeconds(mode);
   // Both panels use the same descriptions. Don't format the whole timeline on every hover.
   const cells = useMemo(
@@ -981,9 +1016,9 @@ function Timeline({
         const interval = duration
           ? `${stamp(from)} – ${stamp(from + duration / bins.length)}`
           : "";
-        const check = `${states[point.status]} · ${latency(point.ms)}`;
+        const check = `V${point.version} · ${states[point.status]} · ${latency(point.ms)}`;
         const time = `${duration ? t("最后检测", "Last check") + " · " : ""}${stamp(point.at)}`;
-        const distribution = duration ? breakdown(totals) : "";
+        const distribution = duration ? versionBreakdown(bin) : "";
         const tokens = [
           point.input !== undefined &&
             `${t("输入", "Input")} ${number(point.input)}`,
@@ -997,6 +1032,7 @@ function Timeline({
           : "";
         const comparison = allowContext && !duration ? compareBin(bins, i) : "";
         const info = [
+          markers[i].label,
           interval,
           distribution,
           time,
@@ -1022,7 +1058,7 @@ function Timeline({
           info,
         };
       }),
-    [bins, duration, allowContext, updated],
+    [bins, markers, duration, allowContext, updated],
   );
   const last = bins.map((bin) => bin.length > 0).lastIndexOf(true);
   const tabStop = cursor !== null && bins[cursor]?.length ? cursor : last;
@@ -1048,10 +1084,13 @@ function Timeline({
         layout={layout}
         samples={
           !duration
-            ? bins.flat().map((p) => ({
-                status: statusTone(p.status),
-                delta: allowContext ? p.contextDelta : undefined,
-              }))
+            ? bins
+                .flat()
+                .filter((p) => p.version === currentVersion)
+                .map((p) => ({
+                  status: statusTone(p.status),
+                  delta: allowContext ? p.contextDelta : undefined,
+                }))
             : undefined
         }
       >
@@ -1112,6 +1151,9 @@ function Timeline({
                   data-testid="board-timeline-cell"
                   data-at={point.at}
                   data-slot={point.slot}
+                  data-version={point.version}
+                  style={markers[i].style}
+                  data-version-boundary={markers[i].boundary || undefined}
                   aria-label={info}
                   aria-haspopup="dialog"
                   tabIndex={i === tabStop ? 0 : -1}
@@ -1137,8 +1179,14 @@ function Timeline({
                     strength={strength}
                     delta={value}
                   />
+                  {markers[i].label && (
+                    <span className="bd-version" aria-hidden="true">
+                      {markers[i].label}
+                    </span>
+                  )}
                   {active?.index === i && active.track === track && (
                     <CheckTip anchor={active.anchor}>
+                      {markers[i].label && <b>{markers[i].label}</b>}
                       {interval && <small>{interval}</small>}
                       {distribution && <b>{distribution}</b>}
                       <small>{time}</small>
@@ -1344,7 +1392,7 @@ function Drawer({
               >
                 {intervalPoints?.map((p) => (
                   <option key={checkKey(p)} value={checkKey(p)}>
-                    {stamp(p.at)} · {states[p.status]}
+                    V{p.version} · {stamp(p.at)} · {states[p.status]}
                   </option>
                 ))}
               </select>
@@ -1357,7 +1405,7 @@ function Drawer({
               </button>
             </div>
             {intervalPoints && intervalPoints.length > 1 && (
-              <p>{breakdown(statusCounts(intervalPoints))}</p>
+              <p>{versionBreakdown(intervalPoints)}</p>
             )}
             <div className="bd-stats">
               <span>
@@ -1388,7 +1436,15 @@ function Drawer({
                 </span>
               )}
             </div>
-            {config.details && (
+            {config.details && point.version !== currentVersion && (
+              <p>
+                {t(
+                  "旧版题目和答案不公开。",
+                  "Legacy questions and answers are not shared.",
+                )}
+              </p>
+            )}
+            {config.details && point.version === currentVersion && (
               <Answer
                 key={query.toString()}
                 url={`${base}/detail?${query}`}

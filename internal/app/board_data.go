@@ -13,12 +13,13 @@ import (
 // Only these projections cross the public boundary. In particular, never marshal
 // a Run, Pricing, incident, or monitor into a board response.
 type boardPoint struct {
-	At     int64  `json:"at"`
-	Slot   int    `json:"slot"` // Distinguish separate rounds in the same second without publishing database IDs.
-	Status string `json:"status"`
-	MS     int64  `json:"ms"`
-	Input  *int   `json:"input,omitempty"`
-	Output *int   `json:"output,omitempty"`
+	At      int64  `json:"at"`
+	Slot    int    `json:"slot"` // Distinguish separate rounds in the same second without publishing database IDs.
+	Version int    `json:"version"`
+	Status  string `json:"status"`
+	MS      int64  `json:"ms"`
+	Input   *int   `json:"input,omitempty"`
+	Output  *int   `json:"output,omitempty"`
 
 	ContextDelta *int `json:"contextDelta,omitempty"`
 }
@@ -158,10 +159,11 @@ const boardSamples = `WITH cutoffs AS (
  SELECT DISTINCT r.round FROM targets t CROSS JOIN runs r ON r.monitor=t.monitor
  WHERE r.at BETWEEN ?2 AND ?3
 ), aligned AS (
- SELECT t.idx,t.alert,r.id,r.round,min(r.at) OVER (PARTITION BY r.round) AS stamp
+ SELECT t.idx,t.alert,r.id,r.round,q.question->>'version' AS version,min(r.at) OVER (PARTITION BY r.round) AS stamp
  FROM ticks k JOIN rounds q ON q.id=k.round CROSS JOIN targets t
  CROSS JOIN runs r ON r.round=k.round AND r.monitor=t.monitor
- WHERE r.at<=?4 AND q.question->>'version'=?5 AND (t.cutoff IS NULL OR r.id>t.cutoff)
+ WHERE r.at<=?4 AND (t.cutoff IS NULL OR r.id>t.cutoff)
+ AND json_type(q.question,'$.version')='integer' AND q.question->>'version' BETWEEN 1 AND ?5
  AND r.data->>'model'=t.target->>'Model' AND r.data->>'effort'=t.target->>'Effort'
  AND r.data->>'protocol'=t.target->>'Protocol' AND r.data->>'stream'=t.target->>'Stream'
  AND (r.data->>'groupId'=t.target->>'Group' OR
@@ -255,12 +257,12 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, window boardW
 			position = "row_number() OVER (PARTITION BY idx ORDER BY stamp DESC,round DESC)"
 		}
 		rows, err := db.Query(boardSamples+`, ranked AS (
- SELECT *,`+position+` AS pos FROM samples WHERE stamp>=?2
-) SELECT x.idx,x.stamp,x.slot,x.alert,r.data->>'status',r.data->>'ms',
+ SELECT *,`+position+` AS pos FROM samples WHERE stamp>=?2 AND (?9 OR version=?5)
+) SELECT x.idx,x.stamp,x.slot,x.version,x.alert,r.data->>'status',r.data->>'ms',
  r.data->>'input',r.data->>'output',r.data->>'baseline',CASE WHEN ?6 THEN r.data->>'overhead' END,x.pos
  FROM ranked x CROSS JOIN runs r ON r.id=x.id WHERE x.stamp>=?7 OR x.pos<=?8 ORDER BY x.stamp,x.round,x.idx`,
 			encoded(targets), min(since, timelineSince), now, now, candy.Version,
-			opt.ContextHeatmap || opt.ContextPatterns || opt.ContextCost, since, window.limit)
+			opt.ContextHeatmap || opt.ContextPatterns || opt.ContextCost, since, window.limit, opt.Timeline)
 		if err != nil {
 			return err
 		}
@@ -271,7 +273,7 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, window boardW
 			var alert string
 			var r Run
 			var overhead []byte
-			if err := rows.Scan(&i, &pt.At, &pt.Slot, &alert, &r.Status, &pt.MS, &r.Input, &r.Output, &r.Baseline, &overhead, &pos); err != nil {
+			if err := rows.Scan(&i, &pt.At, &pt.Slot, &pt.Version, &alert, &r.Status, &pt.MS, &r.Input, &r.Output, &r.Baseline, &overhead, &pos); err != nil {
 				return err
 			}
 			l, sum := &lines[i], &sums[i]
@@ -306,6 +308,10 @@ func buildBoard(s *Store, cfg Config, opt BoardOptions, now int64, window boardW
 			}
 			if opt.Timeline {
 				l.Points = append(l.Points, pt)
+			}
+			// Older checks are visible in both point windows, never in metrics or current status.
+			if pt.Version != candy.Version {
+				continue
 			}
 			if opt.ContextPatterns && r.Overhead != nil {
 				sum.overheads = append(sum.overheads, r.Overhead)
@@ -379,8 +385,10 @@ func boardDetail(s *Store, cfg Config, opt BoardOptions, now int64, route int, a
 	var status string
 	var matches int
 	err = boardRead(s, func(db *sql.DB) error {
+		// Assign slots across versions, then expose only questions we can validate.
 		return db.QueryRow(boardSamples+`SELECT q.question,r.data->>'status',r.data->'text',count(*) OVER ()
- FROM samples x CROSS JOIN runs r ON r.id=x.id CROSS JOIN rounds q ON q.id=x.round WHERE x.idx=?6 AND x.stamp=?2 AND x.slot=?7`,
+ FROM samples x CROSS JOIN runs r ON r.id=x.id CROSS JOIN rounds q ON q.id=x.round
+ WHERE x.idx=?6 AND x.stamp=?2 AND x.slot=?7 AND x.version=?5`,
 			encoded(targets), at, at, now, candy.Version, route, slot).Scan(&question, &status, &raw, &matches)
 	})
 	if err != nil {

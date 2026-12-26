@@ -37,11 +37,18 @@ func reply(w http.ResponseWriter, v any, err error) {
 }
 
 func versionQuery(r *http.Request) (url.Values, int, error) {
+	return parseVersionQuery(r, false)
+}
+
+func parseVersionQuery(r *http.Request, allowAll bool) (url.Values, int, error) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		return nil, 0, errors.New("查询参数无效")
 	}
 	values, present := q["version"]
+	if allowAll && (!present || len(values) == 1 && values[0] == "all") {
+		return q, allVersions, nil
+	}
 	if !present {
 		return q, candy.Version, nil
 	}
@@ -90,7 +97,7 @@ func (a *App) routes(password string, dashboard http.Handler) http.Handler {
 	})
 	api.HandleFunc("GET /api/history", func(w http.ResponseWriter, r *http.Request) {
 		var before, after int64
-		q, version, err := versionQuery(r)
+		q, version, err := parseVersionQuery(r, true)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -124,16 +131,16 @@ func (a *App) routes(password string, dashboard http.Handler) http.Handler {
 		reply(w, map[string]any{"rows": list[:min(100, len(list))], "more": len(list) > 100}, err)
 	})
 	api.HandleFunc("GET /api/stats", func(w http.ResponseWriter, r *http.Request) {
+		_, version, err := versionQuery(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		span, ok := parsePeriod(w, r)
 		if !ok {
 			return
 		}
-		if span.To == 0 {
-			b, err := a.store.stats()
-			reply(w, b, err)
-			return
-		}
-		b, err := a.store.statsWindow(span, true)
+		b, err := a.store.versionStats(span, span.To != 0, version)
 		reply(w, b, err)
 	})
 	api.HandleFunc("POST /api/compare", func(w http.ResponseWriter, r *http.Request) {
@@ -173,7 +180,12 @@ func (a *App) routes(password string, dashboard http.Handler) http.Handler {
 		if span.To == 0 {
 			span = period{since, time.Now().Unix() + 1}
 		}
-		rows, err := a.store.compareWindow(selection, model, span, width, *req.Common)
+		_, version, err := versionQuery(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		rows, err := a.store.compareWindow(selection, model, span, width, *req.Common, version)
 		reply(w, rows, err)
 	})
 	root := http.NewServeMux()

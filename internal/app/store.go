@@ -246,9 +246,15 @@ func (s *Store) versionHistory(monitor string, before int64, limit int, span per
 	return s.historyPage(monitor, before, 0, limit, span, version, "")
 }
 
+const allVersions = 0
+
 func (s *Store) historyPage(monitor string, before, after int64, limit int, span period, version int, status string) ([]Run, error) {
-	query := `SELECT r.id,r.data,q.question FROM runs r JOIN rounds q ON q.id=r.round WHERE q.question->>'version'=?`
-	args := []any{version}
+	query := `SELECT r.id,r.data,q.question FROM runs r JOIN rounds q ON q.id=r.round WHERE 1=1`
+	var args []any
+	if version != allVersions {
+		query += ` AND q.question->>'version'=?`
+		args = append(args, version)
+	}
 	if span.To != 0 {
 		query += ` AND r.at>=? AND r.at<?`
 		args = append(args, span.From, span.To)
@@ -325,16 +331,16 @@ const streamFields = `data->>'stream' AS stream,data->>'ttftMs' AS ttft,data->>'
 // Filter by the model and effort recorded at execution, not just the mutable monitor ID.
 // UNIQUE(round,monitor) makes a full round count equivalent to an intersection.
 func (s *Store) compare(selection map[string]string, model string, since int64, width int, common bool) ([]json.RawMessage, error) {
-	return s.compareWindow(selection, model, period{since, time.Now().Unix() + 1}, width, common)
+	return s.compareWindow(selection, model, period{since, time.Now().Unix() + 1}, width, common, candy.Version)
 }
-func (s *Store) compareWindow(selection map[string]string, model string, span period, width int, common bool) ([]json.RawMessage, error) {
+func (s *Store) compareWindow(selection map[string]string, model string, span period, width int, common bool, version int) ([]json.RawMessage, error) {
 	rows, err := s.Query(`WITH samples AS (
  SELECT r.id,r.round,r.monitor,r.at/?1*?1 AS bucket,r.data->>'status' AS verdict,r.data->>'ms' AS ms,
  r.data->>'input' AS inp,r.data->>'reasoning' AS reasoning,r.data->>'cost' AS cost
  ,`+cnyValue+` AS cny
  ,`+streamFields+`
- FROM current_runs r JOIN json_each(?2) sel ON r.monitor=sel.key AND r.data->>'effort'=sel.value
- WHERE r.at>=?3 AND r.at<?7 AND r.data->>'model'=?4),
+ FROM runs r JOIN rounds q ON q.id=r.round JOIN json_each(?2) sel ON r.monitor=sel.key AND r.data->>'effort'=sel.value
+ WHERE r.at>=?3 AND r.at<?7 AND r.data->>'model'=?4 AND q.question->>'version'=?8),
  grouped AS (SELECT monitor,bucket,sum(verdict='pass') AS passed,sum(verdict='wrong') AS wrong,
  sum(verdict='format') AS fmt,sum(verdict='timeout') AS timeout,sum(verdict='error') AS errors,sum(verdict='incomplete') AS incomplete,
  sum(ms) AS ms,count(inp) AS ic,total(inp) AS isum,count(reasoning) AS rc,total(reasoning) AS rsum,
@@ -349,14 +355,20 @@ func (s *Store) compareWindow(selection map[string]string, model string, span pe
  'streamCount',g.sc,'ttftCount',g.tc,'ttftSum',g.ts,'tpsCount',g.pc,'tpsSum',g.ps,
  'knownCost',g.knownCost,'knownCny',g.knownCny,'costCount',g.costCount,'cnyCount',g.cnyCount,
  'cost',g.cost,'cny',g.cny,'failure',json_set(r.data,'$.id',r.id,'$.question',json(q.question)))
- FROM grouped g LEFT JOIN runs r ON r.id=g.failure LEFT JOIN rounds q ON q.id=r.round ORDER BY g.bucket,g.monitor`, width, encoded(selection), span.From, model, common, len(selection), span.To)
+ FROM grouped g LEFT JOIN runs r ON r.id=g.failure LEFT JOIN rounds q ON q.id=r.round ORDER BY g.bucket,g.monitor`, width, encoded(selection), span.From, model, common, len(selection), span.To, version)
 	return collectJSON(rows, err)
 }
 func (s *Store) stats() ([]json.RawMessage, error) {
-	now := time.Now().Unix()
-	return s.statsWindow(period{now - 7*86400, now + 1}, false)
+	return s.statsWindow(period{}, false)
 }
 func (s *Store) statsWindow(span period, previous bool) ([]json.RawMessage, error) {
+	return s.versionStats(span, previous, candy.Version)
+}
+func (s *Store) versionStats(span period, previous bool, version int) ([]json.RawMessage, error) {
+	if span.To == 0 {
+		now := time.Now().Unix()
+		span = period{now - 7*86400, now + 1}
+	}
 	start := span.From
 	if previous {
 		start -= span.To - span.From
@@ -366,7 +378,7 @@ func (s *Store) statsWindow(span period, previous bool) ([]json.RawMessage, erro
  data->>'cached' AS cached,data->>'input' AS inp,data->>'output' AS outp,data->>'reasoning' AS reasoning,data->>'cost' AS cost
  ,`+cnyValue+` AS cny
  ,`+streamFields+`
- FROM current_runs runs JOIN rounds ON runs.round=rounds.id WHERE at>=? AND at<?)
+ FROM runs JOIN rounds ON runs.round=rounds.id WHERE at>=? AND at<? AND question->>'version'=?)
  SELECT json_object('previous',json(CASE WHEN prior THEN 'true' ELSE 'false' END),'hour',h,'monitor',monitor,'strategy',strategy,'pass',sum(verdict='pass'),'wrong',sum(verdict='wrong'),
  'format',sum(verdict='format'),'timeout',sum(verdict='timeout'),'error',sum(verdict='error'),'incomplete',sum(verdict='incomplete'),
  'ms',sum(ms),'input',CASE WHEN count(inp)=count(*) THEN sum(inp) END,'output',CASE WHEN count(outp)=count(*) THEN sum(outp) END,
@@ -382,7 +394,7 @@ func (s *Store) statsWindow(span period, previous bool) ([]json.RawMessage, erro
  'costCount',count(cost),'cnyCount',count(cny),
  'cny',CASE WHEN count(cny)=count(*) THEN sum(cny) END,
  'reasoning',CASE WHEN count(reasoning)=count(*) THEN sum(reasoning) END,'cost',CASE WHEN count(cost)=count(*) THEN sum(cost) END)
- FROM samples GROUP BY prior,h,monitor,strategy ORDER BY h`, span.From, start, span.To)
+ FROM samples GROUP BY prior,h,monitor,strategy ORDER BY h`, span.From, start, span.To, version)
 	return collectJSON(rows, err)
 }
 func collectJSON(rows *sql.Rows, err error) ([]json.RawMessage, error) {

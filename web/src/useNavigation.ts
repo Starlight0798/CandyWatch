@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readRange, type Selection } from "./Window";
-import { currentVersion, readQuestionVersion, setQuestionVersion } from "./question";
+import { allVersions, currentVersion, readQuestionVersion, setQuestionVersion } from "./question";
 import { verdicts } from "./useCheckHistory";
 import type { Run } from "./types";
 
@@ -51,8 +51,11 @@ function readRoute<H extends string>(
     health: p.has("health")
       ? statuses.filter((s) => p.getAll("health").includes(s))
       : statuses,
-    tab: focus && tab && tabs.some(([name]) => name === tab) ? tab : "overview",
+    tab: tab && ((page === 6 && ["quality", "tokens"].includes(tab)) ||
+      (page === 1 && focus && tabs.some(([name]) => name === tab)))
+      ? tab : "overview",
     version: readQuestionVersion(p),
+    statsVersion: readQuestionVersion(p, "statsVersion"),
     status:
       (page === 3 || (page === 1 && focus)) && Object.hasOwn(verdicts, status)
         ? status
@@ -79,6 +82,7 @@ export function useNavigation<H extends string>(
     [ordering, setOrder] = useState(start.order),
     [initialTab, setInitialTab] = useState(start.tab),
     [historyVersion, setHistoryVersion] = useState(start.version),
+    [statsVersion, setStatsVersion] = useState(start.statsVersion),
     [verdict, setVerdict] = useState(start.status),
     [model, setModel] = useState(start.model),
     [selected, select] = useState<Run>(),
@@ -124,6 +128,7 @@ export function useNavigation<H extends string>(
       setFocus(r.focus);
       setInitialTab(r.tab);
       setHistoryVersion(r.version);
+      setStatsVersion(r.statsVersion);
       setVerdict(r.status);
       setModel(r.model);
       setOrder(r.order);
@@ -142,7 +147,7 @@ export function useNavigation<H extends string>(
     const p = new URLSearchParams();
     if (page) p.set("page", pages[page]);
     if (focus) p.set("monitor", focus);
-    if (focus && page === 1 && initialTab !== "overview")
+    if (((focus && page === 1) || page === 6) && initialTab !== "overview")
       p.set("tab", initialTab);
     if (runId) p.set("run", String(runId));
     if (page === 8 && model) p.set("model", model);
@@ -154,6 +159,7 @@ export function useNavigation<H extends string>(
         health.forEach((s) => p.append("health", s));
     }
     setQuestionVersion(p, historyVersion);
+    if (statsVersion !== currentVersion) p.set("statsVersion", statsVersion);
     if (verdict) p.set("status", verdict);
     const s = range.selection;
     if (s.kind !== "week") p.set("range", s.kind);
@@ -178,6 +184,7 @@ export function useNavigation<H extends string>(
     health,
     ordering,
     historyVersion,
+    statsVersion,
     verdict,
     model,
     range.selection,
@@ -203,7 +210,7 @@ export function useNavigation<H extends string>(
     setFocus(id);
     setInitialTab("overview");
     show(undefined);
-    setHistoryVersion(currentVersion);
+    setHistoryVersion(allVersions);
     setVerdict(options.status ?? "");
     setModel(options.model ?? "");
   }
@@ -225,6 +232,8 @@ export function useNavigation<H extends string>(
     setOrder,
     historyVersion,
     setHistoryVersion,
+    statsVersion,
+    setStatsVersion,
     verdict,
     setVerdict,
     model,

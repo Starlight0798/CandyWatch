@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
@@ -47,6 +48,7 @@ import {
   type Mode,
   type StatusCounts,
 } from "./timelineShared";
+import { versionMarkers } from "./versionMarkers";
 import "./timelineShared.css";
 import "./timeline.css";
 
@@ -64,10 +66,11 @@ type Sample = Pick<
   | "cny"
   | "upperCny"
   | "text"
-> & { answer: number; overhead?: Overhead };
+> & { version: number; answer: number; overhead?: Overhead };
 type Group = StatusCounts & {
   from: number;
   to: number;
+  versions?: number[];
   latest?: Sample;
 };
 type Series = { samples: Sample[]; buckets: Group[] };
@@ -239,6 +242,10 @@ export function TimelineTools({
       `截至全局结束时间 ${stamp(to)}，独立回看，按时间从左到右排列。`,
       `This timeline has its own time range ending at the global end time (${stamp(to)}). Checks appear from oldest to newest, left to right. `,
     ) +
+    t(
+      "时间轴包含所有题目版本，竖线标出版本切换，不改变质量统计口径。",
+      "All question versions are shown. Vertical lines mark version changes. Quality metrics are unaffected. ",
+    ) +
     (mode in counts
       ? t("每格一次检测。", "Each cell represents one check.")
       : t(
@@ -302,22 +309,32 @@ function summary(g: Group) {
     ? t(`${n} 次检测 · ${faults} 次异常`, `${faults} of ${checks(n)} failed`)
     : t(`${n} 次检测 · 全部正确`, `All correct · ${checks(n)}`);
 }
-function describe({ sample, group }: Cell) {
+function cellVersions({ sample, group }: Cell) {
+  return group ? (group.versions ?? []) : sample ? [sample.version] : [];
+}
+function versionText(cell: Cell) {
+  return cellVersions(cell)
+    .map((v) => `V${v}`)
+    .join(" → ");
+}
+function describe(cell: Cell) {
+  const { sample, group } = cell;
   if (group)
     return [
       interval(group),
+      ...(sample ? [versionText(cell)] : []),
       summary(group),
       ...statuses
         .filter((key) => group[key])
         .map((key) => `${labels[key]} ${group[key]}`),
       ...(sample
         ? [
-            `${t("最后一次", "Last check")} ${exactStamp(sample.at)} ${labels[sample.status]}`,
+            `${t("最后一次", "Last check")} V${sample.version} ${exactStamp(sample.at)} ${labels[sample.status]}`,
           ]
         : []),
     ].join(" · ");
   return sample
-    ? `${t(`第 ${sample.round} 轮`, `Round ${sample.round}`)} · ${exactStamp(sample.at)} · ${labels[sample.status]} · ${elapsed(sample.ms)}`
+    ? `V${sample.version} · ${t(`第 ${sample.round} 轮`, `Round ${sample.round}`)} · ${exactStamp(sample.at)} · ${labels[sample.status]} · ${elapsed(sample.ms)}`
     : t("无检测记录", "No checks recorded");
 }
 function navigate(e: KeyboardEvent<HTMLButtonElement>) {
@@ -359,6 +376,7 @@ export function Timeline({
   const close = useCallback(() => setHover(undefined), []);
   const line = result?.data?.lines[id];
   const countMode = mode in counts;
+  const padding = countMode && line ? Number(mode) - line.samples.length : 0;
   // Keep date formatting and status breakdowns off the pointer-move path.
   const cells = useMemo(() => {
     if (!line) return [];
@@ -369,8 +387,23 @@ export function Timeline({
           sample: group.latest,
           ...aggregate(group),
         }));
+    const markers = versionMarkers(items.map(cellVersions));
+    // Stagger nearby labels so even adjacent upgrades stay readable.
+    const laneEnds: number[] = [];
+    const markerStyles = markers.map(({ label }, i) => {
+      if (!label) return;
+      let lane = laneEnds.findIndex((end) => end <= i);
+      if (lane < 0) lane = laneEnds.length;
+      laneEnds[lane] = i + 8;
+      return {
+        "--cell-index": padding + i,
+        "--marker-space": `${16 * (lane + 1)}px`,
+      } as CSSProperties;
+    });
     return items.map((cell, i) => ({
       ...cell,
+      marker: markers[i],
+      markerStyle: markerStyles[i],
       description: describe(cell),
       comparison: countMode
         ? deltaComparison(
@@ -379,7 +412,7 @@ export function Timeline({
           )
         : "",
     }));
-  }, [line, countMode]);
+  }, [line, countMode, padding]);
   useEffect(() => {
     setHover(undefined);
     setCursor(undefined);
@@ -413,7 +446,6 @@ export function Timeline({
   const axisClock = countMode && n && end! - start! < 60 ? exactClock : clock;
   const axis = (t?: number) =>
     t === undefined ? "—" : crossDay ? stamp(t) : axisClock.format(t * 1000);
-  const padding = countMode ? Number(mode) - n : 0;
   const caption = countMode
     ? `${n}/${mode}`
     : english
@@ -471,7 +503,7 @@ export function Timeline({
               </span>
             ))}
             {cells.map((cell, i) => {
-              const { sample, group, tone } = cell;
+              const { sample, group, tone, marker } = cell;
               return (
                 <button
                   type="button"
@@ -496,6 +528,8 @@ export function Timeline({
                       : "")
                   }
                   data-active={active === cell}
+                  data-timeline-boundary={marker.boundary || undefined}
+                  style={cell.markerStyle}
                   onPointerEnter={(e) => {
                     if (e.pointerType === "mouse")
                       peek(e.currentTarget, i, "mouse");
@@ -526,6 +560,11 @@ export function Timeline({
                     else peek(e.currentTarget, i, "pinned");
                   }}
                 >
+                  {marker.label && (
+                    <span className="pulse-version" aria-hidden="true">
+                      {marker.label}
+                    </span>
+                  )}
                   <PulseFill
                     view={track}
                     tone={tone}
@@ -702,6 +741,7 @@ function Preview({
       </header>
       <div className="pulse-body" key={hover.key}>
         <small>
+          {s && <strong>{versionText(cell)} · </strong>}
           {g
             ? interval(g)
             : s &&
@@ -737,7 +777,7 @@ function Preview({
             {s && (
               <div className="pulse-latest">
                 <small>
-                  {t("最后一次", "Last check")} · {exactStamp(s.at)}
+                  {t("最后一次", "Last check")} · V{s.version} · {exactStamp(s.at)}
                 </small>
                 <b data-fault={s.status !== "pass"}>{labels[s.status]}</b>
                 <span>{elapsed(s.ms)}</span>

@@ -92,6 +92,81 @@ func TestBoardScenarioDetail(t *testing.T) {
 	}
 }
 
+func TestBoardCrossVersionTimeline(t *testing.T) {
+	s, _ := timelineFixture(t, ":memory:")
+	cfg := Config{
+		Providers:   []Provider{{ID: "p", Enabled: true}},
+		Connections: []Connection{{ID: "g", Provider: "p", Protocol: "responses", Enabled: true}},
+		Monitors:    []Monitor{{ID: "m", Connection: "g", Model: "model", Enabled: true}},
+	}
+	opt := BoardOptions{Timeline: true, Details: true, EndToEnd: true, Days: 1, Routes: []BoardRoute{{ID: "m"}}}
+	q := candy.Generate(1, 0)
+	insert := func(version int, status string) Run {
+		t.Helper()
+		r := insertTimelineRun(t, s, "m", 100, probe.Result{Status: status, Text: "private", Input: new(123)})
+		r.GroupID, r.Protocol = "g", "responses"
+		question := q
+		question.Version = version
+		if version != candy.Version {
+			question.Prompt, r.MS = "private", 999
+		}
+		storageExec(t, s, `UPDATE runs SET data=? WHERE id=?`, encoded(r), r.ID)
+		storageExec(t, s, `UPDATE rounds SET question=? WHERE id=?`, encoded(question), r.Round)
+		return r
+	}
+	line := func(window boardWindow) boardLine {
+		t.Helper()
+		data, err := buildBoard(s, cfg, opt, 101, window)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := encoded(data)
+		if strings.Contains(body, "private") || strings.Contains(body, `"input"`) {
+			t.Fatalf("unexpected public fields: %s", body)
+		}
+		return data.(map[string]any)["routes"].([]boardLine)[0]
+	}
+	old := insert(1, "pass")
+	storageExec(t, s, `INSERT INTO changes(at,monitor,cutoff,label,detail) VALUES(100,'m',?,'','[{"field":"接入配置"}]')`, old.ID)
+	insert(1, "wrong")
+	insert(2, "timeout")
+	legacy := line(boardWindow{hours: 1})
+	if len(legacy.Points) != 2 || legacy.Total != 0 || legacy.Status != "unknown" || legacy.EndToEnd != nil || legacy.AvgMS != nil {
+		t.Fatalf("legacy-only route: %+v", legacy)
+	}
+	insert(3, "pass")
+	insert(2, "error")
+	mixed := line(boardWindow{hours: 1, timelineHours: 1})
+	if mixed.Total != 1 || mixed.Valid != 1 || mixed.Correct != 1 || mixed.Status != "normal" || mixed.EndToEnd == nil || *mixed.EndToEnd != 1 || mixed.AvgMS == nil || *mixed.AvgMS != 765 {
+		t.Fatalf("legacy checks affected metrics: %+v", mixed)
+	}
+	if len(mixed.Points) != 4 || !reflect.DeepEqual(mixed.Points, mixed.TimelinePoints) {
+		t.Fatalf("cross-version windows: %+v", mixed)
+	}
+	for i, version := range []int{1, 2, 3, 2} {
+		pt := mixed.Points[i]
+		if pt.Slot != i+1 || pt.Version != version {
+			t.Fatalf("unexpected point %d: %+v", i, pt)
+		}
+		detail, err := boardDetail(s, cfg, opt, 101, 0, pt.At, pt.Slot)
+		if version == candy.Version {
+			if err != nil || detail.(map[string]string)["question"] != q.Prompt {
+				t.Fatalf("current detail: %v %v", detail, err)
+			}
+		} else if err != sql.ErrNoRows || detail != nil {
+			t.Fatalf("legacy detail: %v %v", detail, err)
+		}
+	}
+	limited := line(boardWindow{hours: 1, limit: 2})
+	if !reflect.DeepEqual(limited.TimelinePoints, mixed.Points[2:]) {
+		t.Fatalf("recent checks: %+v", limited)
+	}
+	opt.Timeline, opt.Details = false, false
+	if hidden := line(boardWindow{hours: 1}); hidden.Total != 1 || len(hidden.Points) != 0 || hidden.TimelinePoints != nil {
+		t.Fatalf("timeline disabled: %+v", hidden)
+	}
+}
+
 func TestBoardContextSharing(t *testing.T) {
 	s, _ := timelineFixture(t, ":memory:")
 	a := &App{store: s, cfg: Config{
@@ -174,7 +249,7 @@ func TestBoardContextSharing(t *testing.T) {
 			if data.ContextHeatmap != opt.ContextHeatmap || (line.ContextPatterns != nil) != opt.ContextPatterns {
 				t.Fatalf("wrong context permissions: %s", w.Body)
 			}
-			point := map[string]any{"at": float64(r.At), "slot": 1.0, "status": "ok", "ms": float64(r.MS)}
+			point := map[string]any{"at": float64(r.At), "slot": 1.0, "version": float64(candy.Version), "status": "ok", "ms": float64(r.MS)}
 			if opt.ContextHeatmap {
 				point["contextDelta"] = -7.0
 			}
