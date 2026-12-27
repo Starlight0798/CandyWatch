@@ -200,7 +200,42 @@ func (a *App) routes(password string, dashboard http.Handler) http.Handler {
 	})
 }
 
+// Load only the requested editor field, never whole credentials or polling snapshots.
+func (a *App) savedField(get func(Config, string) (any, bool)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		a.Lock()
+		value, ok := get(a.cfg, r.PathValue("id"))
+		revision := a.cfg.Revision
+		a.Unlock()
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Query().Get("revision") != strconv.Itoa(revision) {
+			http.Error(w, "配置已更新，请重新打开编辑器", http.StatusConflict)
+			return
+		}
+		reply(w, value, nil)
+	}
+}
+
 func (a *App) managementRoutes(api *http.ServeMux) {
+	api.HandleFunc("GET /api/connections/{id}/headers", a.savedField(func(c Config, id string) (any, bool) {
+		g := c.connection(id)
+		return g.Headers, g.ID != ""
+	}))
+	api.HandleFunc("GET /api/connections/{id}/extraBody", a.savedField(func(c Config, id string) (any, bool) {
+		g := c.connection(id)
+		return g.ExtraBody, g.ID != ""
+	}))
+	api.HandleFunc("GET /api/channels/{id}/url", a.savedField(func(c Config, id string) (any, bool) {
+		ch := c.channel(id)
+		switch ch.Kind {
+		case "dingtalk", "telegram", "webhook":
+			return ch.URL, ch.URL != nil
+		}
+		return nil, false
+	}))
 	api.HandleFunc("GET /api/context", a.contextAnalysis)
 	api.HandleFunc("GET /api/diagnostics/{id}", a.diagnosticHistory)
 	api.HandleFunc("POST /api/diagnostics/{id}", a.startDiagnostic)

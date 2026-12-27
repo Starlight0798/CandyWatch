@@ -29,18 +29,19 @@ type diagnosticVariant struct {
 
 // Keep only comparison metrics, never upstream response text or routing secrets.
 type diagnosticResult struct {
-	Round     int       `json:"round"`
-	Variant   int       `json:"variant"`
-	Status    string    `json:"status"`
-	HTTP      int       `json:"http"`
-	MS        int64     `json:"ms"`
-	Input     *int      `json:"input"`
-	Cached    *int      `json:"cached"`
-	Output    *int      `json:"output"`
-	Reasoning *int      `json:"reasoning"`
-	CNY       *float64  `json:"cny"`
-	UpperCNY  *float64  `json:"upperCny"`
-	Overhead  *Overhead `json:"overhead,omitempty"`
+	Round           int       `json:"round"`
+	Variant         int       `json:"variant"`
+	Status          string    `json:"status"`
+	HTTP            int       `json:"http"`
+	MS              int64     `json:"ms"`
+	Input           *int      `json:"input"`
+	Cached          *int      `json:"cached"`
+	Output          *int      `json:"output"`
+	Reasoning       *int      `json:"reasoning"`
+	CNY             *float64  `json:"cny"`
+	UpperCNY        *float64  `json:"upperCny"`
+	AssumedUncached bool      `json:"assumedUncached,omitempty"`
+	Overhead        *Overhead `json:"overhead,omitempty"`
 }
 
 type diagnosticJob struct {
@@ -95,6 +96,7 @@ type diagnosticsResponse struct {
 	UnitCNY     *float64        `json:"unitCny"`
 	SampleCount int             `json:"sampleCount"`
 	Upper       bool            `json:"upper"`
+	Estimated   bool            `json:"estimated"`
 }
 
 func (a *App) diagnosticHistory(w http.ResponseWriter, r *http.Request) {
@@ -134,7 +136,7 @@ func (s *Store) diagnosticSummary(m Monitor, pricing *Pricing) (diagnosticsRespo
 	if err := rows.Err(); err != nil || pricing == nil {
 		return data, err
 	}
-	// Reprice recent usage at today's rates. A missing cache count is not zero.
+	// Reprice recent usage at today's rates and group cache policy.
 	runs, err := s.history(m.ID, 0, diagnosticSamples)
 	if err != nil {
 		return data, err
@@ -147,6 +149,7 @@ func (s *Store) diagnosticSummary(m Monitor, pricing *Pricing) (diagnosticsRespo
 		run.estimate(pricing)
 		switch {
 		case run.CNY != nil:
+			data.Estimated = data.Estimated || run.AssumedUncached
 			total += *run.CNY
 		case run.UpperCNY != nil:
 			total += *run.UpperCNY
@@ -297,8 +300,8 @@ func (a *App) runDiagnostic(ctx context.Context, m Monitor, conn Connection, pri
 			}
 			job.Results = append(job.Results, diagnosticResult{
 				Round: round + 1, Variant: i, Status: r.Status, HTTP: r.HTTP, MS: r.MS,
-				Input: r.Input, Cached: r.Cached, Output: r.Output, Reasoning: r.Reasoning, CNY: r.CNY, UpperCNY: r.UpperCNY,
-				Overhead: r.Overhead,
+				Input: r.Input, Cached: r.Cached, Output: r.Output, Reasoning: r.Reasoning,
+				CNY: r.CNY, UpperCNY: r.UpperCNY, AssumedUncached: r.AssumedUncached, Overhead: r.Overhead,
 			})
 			if job.Status == "failed" {
 				break

@@ -331,6 +331,10 @@ const auditFields = new Map([
   ["推理强度", "Reasoning effort"],
   ["输出限制", "Output limit"],
   ["间隔 (秒)", "Interval (s)"],
+  [
+    "缓存用量缺失时按未缓存估算",
+    "Assume uncached input when cache usage is missing",
+  ],
   ["分时时段", "Scheduled interval"],
   ["超时 (秒)", "Timeout (s)"],
   ["启用监控", "Monitor enabled"],

@@ -22,6 +22,7 @@ type fillFilter struct {
 
 type fillSummary struct {
 	Known     int     `json:"known"`
+	Estimated int     `json:"estimated"`
 	Upper     int     `json:"upper"`
 	Skipped   int     `json:"skipped"`
 	Cost      float64 `json:"cost"`
@@ -38,6 +39,7 @@ type fillPatch struct {
 	Pricing                                  *Pricing
 	BaseCost, Cost, CNY, UpperCost, UpperCNY *float64
 	Overhead                                 *Overhead
+	AssumedUncached                          bool
 }
 
 var errPreviewChanged = errors.New("配置或待补算记录已变化，请重新预览")
@@ -133,6 +135,9 @@ func (a *App) fillCosts(ctx context.Context, f fillFilter) (fillSummary, error) 
 			}
 			if r.Cost != nil {
 				out.Known++
+				if r.AssumedUncached {
+					out.Estimated++
+				}
 				out.Cost += *r.Cost
 				out.CNY += *r.CNY
 			} else {
@@ -141,7 +146,7 @@ func (a *App) fillCosts(ctx context.Context, f fillFilter) (fillSummary, error) 
 				out.UpperCNY += *r.UpperCNY
 			}
 			if token != "" {
-				pending = append(pending, fillPatch{id, at, monitor, version, r.Pricing, r.BaseCost, r.Cost, r.CNY, r.UpperCost, r.UpperCNY, r.Overhead})
+				pending = append(pending, fillPatch{id, at, monitor, version, r.Pricing, r.BaseCost, r.Cost, r.CNY, r.UpperCost, r.UpperCNY, r.Overhead, r.AssumedUncached})
 			}
 		}
 		if err := rows.Err(); err != nil {
@@ -179,8 +184,8 @@ func writeFill(ctx context.Context, tx *sql.Tx, r fillPatch, cursor int64) error
 	// Preserve original usage, answers, unknown historical fields and frozen prices.
 	res, err := tx.ExecContext(ctx, `UPDATE runs SET data=json_patch(json_set(data,
 	 '$.pricing',json(coalesce(data->>'pricing',?)),'$.backfilled',json('true'),'$.cost',?),
-	 json_object('cny',?,'baseCost',?,'upperCost',?,'upperCny',?)) WHERE id=?`,
-		encoded(r.Pricing), r.Cost, r.CNY, r.BaseCost, r.UpperCost, r.UpperCNY, r.ID)
+	 json_object('cny',?,'baseCost',?,'upperCost',?,'upperCny',?,'assumedUncached',json(CASE WHEN ? THEN 'true' END))) WHERE id=?`,
+		encoded(r.Pricing), r.Cost, r.CNY, r.BaseCost, r.UpperCost, r.UpperCNY, r.AssumedUncached, r.ID)
 	if err != nil {
 		return err
 	}

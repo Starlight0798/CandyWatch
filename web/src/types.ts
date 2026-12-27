@@ -37,6 +37,7 @@ export interface Connection {
   baseURL: string;
   key?: string;
   multiplier: number;
+  assumeUncached?: boolean;
   enabled: boolean;
   dailyBudget: number | null;
   budgetUnit: Currency;
@@ -150,6 +151,7 @@ export interface Run {
   baseCost?: number | null;
   upperCost?: number;
   upperCny?: number;
+  assumedUncached?: boolean;
   backfilled?: boolean;
   cny?: number | null;
   question: {

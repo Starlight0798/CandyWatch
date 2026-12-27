@@ -29,6 +29,7 @@ type Result = {
   reasoning: number | null;
   cny: number | null;
   upperCny: number | null;
+  assumedUncached?: boolean;
   overhead?: Overhead;
 };
 type Job = {
@@ -54,6 +55,7 @@ type History = {
   unitCny: number | null;
   sampleCount: number;
   upper: boolean;
+  estimated: boolean;
 };
 type Props = {
   monitor: Monitor;
@@ -149,8 +151,13 @@ function cost(rows: Result[]) {
       upper = true;
     } else return { value: null, text: unknown };
   }
+  const prefix = rows.some((r) => r.assumedUncached)
+    ? t("估算 ", "Est. ")
+    : upper
+      ? "≤ "
+      : "";
   return rows.length
-    ? { value: sum, text: (upper ? "≤ " : "") + money(sum) }
+    ? { value: sum, text: prefix + money(sum) }
     : { value: null, text: "—" };
 }
 
@@ -246,7 +253,7 @@ function pairedSummary(chat: Result[], responses: Result[]) {
       `费用含上限（Chat ${left.text}，Responses ${right.text}），不比较高低。`,
       `Costs include bounds (Chat ${left.text}, Responses ${right.text}); no cost ranking.`,
     );
-  else if (left.text === right.text)
+  else if (money(left.value) === money(right.value))
     price = t(
       `按显示精度，两者总费用均为 ${left.text}。`,
       `Both cost ${left.text} at the displayed precision.`,
@@ -881,6 +888,11 @@ function DiagnosticsDialog({ monitor, config, close, api, apply }: Props) {
                         `按当前监控 ${data.sampleCount} 个样本均价 ${money(data.unitCny)} 估算`,
                         `Based on ${data.sampleCount} monitor samples averaging ${money(data.unitCny)}`,
                       )}
+                      {data.estimated &&
+                        t(
+                          "（含按未缓存估算的样本）",
+                          " (includes uncached estimates)",
+                        )}
                       {data.upper &&
                         t("（含费用上限）", " (includes upper bounds)")}
                     </p>

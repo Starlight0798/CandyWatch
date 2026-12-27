@@ -25,21 +25,22 @@ type Provider struct {
 	BudgetUnit  string   `json:"budgetUnit"`
 }
 type Connection struct {
-	ID           string            `json:"id"`
-	Provider     string            `json:"provider"`
-	Name         string            `json:"name"`
-	Protocol     string            `json:"protocol"`
-	Stream       bool              `json:"stream"`
-	BaseURL      string            `json:"baseURL"`
-	Key          *string           `json:"key,omitempty"`
-	Enabled      bool              `json:"enabled"`
-	Multiplier   float64           `json:"multiplier"`
-	DailyBudget  *float64          `json:"dailyBudget"`
-	BudgetUnit   string            `json:"budgetUnit"`
-	Headers      map[string]string `json:"headers,omitempty"`
-	ExtraBody    map[string]any    `json:"extraBody,omitempty"`
-	HasHeaders   bool              `json:"hasHeaders,omitempty"`
-	HasExtraBody bool              `json:"hasExtraBody,omitempty"`
+	ID             string            `json:"id"`
+	Provider       string            `json:"provider"`
+	Name           string            `json:"name"`
+	Protocol       string            `json:"protocol"`
+	Stream         bool              `json:"stream"`
+	BaseURL        string            `json:"baseURL"`
+	Key            *string           `json:"key,omitempty"`
+	Enabled        bool              `json:"enabled"`
+	Multiplier     float64           `json:"multiplier"`
+	AssumeUncached bool              `json:"assumeUncached,omitempty"`
+	DailyBudget    *float64          `json:"dailyBudget"`
+	BudgetUnit     string            `json:"budgetUnit"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	ExtraBody      map[string]any    `json:"extraBody,omitempty"`
+	HasHeaders     bool              `json:"hasHeaders,omitempty"`
+	HasExtraBody   bool              `json:"hasExtraBody,omitempty"`
 }
 type Channel struct {
 	ID              string  `json:"id"`

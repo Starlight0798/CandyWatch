@@ -17,17 +17,19 @@ import (
 
 // Keep the effective rates with each estimate so later edits do not rewrite history.
 type Pricing struct {
-	Input      float64  `json:"input"`
-	Output     float64  `json:"output"`
-	Cached     *float64 `json:"cached,omitempty"`
-	Multiplier float64  `json:"multiplier"`
-	Paid       float64  `json:"paid,omitempty"`
-	Credits    float64  `json:"credits,omitempty"`
-	Model      string   `json:"model,omitempty"`
+	Input          float64  `json:"input"`
+	Output         float64  `json:"output"`
+	Cached         *float64 `json:"cached,omitempty"`
+	AssumeUncached bool     `json:"assumeUncached,omitempty"`
+	Multiplier     float64  `json:"multiplier"`
+	Paid           float64  `json:"paid,omitempty"`
+	Credits        float64  `json:"credits,omitempty"`
+	Model          string   `json:"model,omitempty"`
 }
 
 func (r *Run) estimate(p *Pricing) {
 	r.Pricing = p
+	r.AssumedUncached = false
 	r.BaseCost, r.Cost, r.CNY, r.UpperCost, r.UpperCNY = nil, nil, nil, nil, nil
 	if p == nil || r.Input == nil || r.Output == nil {
 		return
@@ -38,9 +40,14 @@ func (r *Run) estimate(p *Pricing) {
 		if r.Cached != nil {
 			input = float64(*r.Input-*r.Cached)*p.Input + float64(*r.Cached)*(*p.Cached)
 		} else if *r.Input > 0 && *p.Cached != p.Input {
-			// A custom cache price may exceed the regular input price.
-			input = float64(*r.Input) * max(p.Input, *p.Cached)
-			upper = true
+			if p.AssumeUncached {
+				// Keep the reported cache count unknown; only pricing assumes zero.
+				r.AssumedUncached = true
+			} else {
+				// A custom cache price may exceed the regular input price.
+				input = float64(*r.Input) * max(p.Input, *p.Cached)
+				upper = true
+			}
 		}
 	}
 	base := (input + float64(*r.Output)*p.Output) / 1e6
@@ -55,29 +62,30 @@ func (r *Run) estimate(p *Pricing) {
 
 type Run struct {
 	probe.Result
-	ID         int64           `json:"id"`
-	Round      int64           `json:"round"`
-	At         int64           `json:"at"`
-	Monitor    string          `json:"monitor"`
-	Name       string          `json:"name"`
-	Model      string          `json:"model"`
-	Effort     string          `json:"effort"`
-	Provider   string          `json:"provider"`
-	MS         int64           `json:"ms"`
-	Protocol   string          `json:"protocol,omitempty"`
-	Stream     bool            `json:"stream"`
-	TPS        *float64        `json:"tps,omitempty"`
-	Cost       *float64        `json:"cost"`
-	BaseCost   *float64        `json:"baseCost,omitempty"`
-	CNY        *float64        `json:"cny,omitempty"`
-	UpperCost  *float64        `json:"upperCost,omitempty"`
-	UpperCNY   *float64        `json:"upperCny,omitempty"`
-	Backfilled bool            `json:"backfilled,omitempty"`
-	GroupID    string          `json:"groupId,omitempty"`
-	Pricing    *Pricing        `json:"pricing,omitempty"`
-	Baseline   *float64        `json:"baseline,omitempty"`
-	Overhead   *Overhead       `json:"overhead,omitempty"`
-	Question   *candy.Question `json:"question,omitempty"`
+	ID              int64           `json:"id"`
+	Round           int64           `json:"round"`
+	At              int64           `json:"at"`
+	Monitor         string          `json:"monitor"`
+	Name            string          `json:"name"`
+	Model           string          `json:"model"`
+	Effort          string          `json:"effort"`
+	Provider        string          `json:"provider"`
+	MS              int64           `json:"ms"`
+	Protocol        string          `json:"protocol,omitempty"`
+	Stream          bool            `json:"stream"`
+	TPS             *float64        `json:"tps,omitempty"`
+	Cost            *float64        `json:"cost"`
+	BaseCost        *float64        `json:"baseCost,omitempty"`
+	CNY             *float64        `json:"cny,omitempty"`
+	UpperCost       *float64        `json:"upperCost,omitempty"`
+	UpperCNY        *float64        `json:"upperCny,omitempty"`
+	AssumedUncached bool            `json:"assumedUncached,omitempty"`
+	Backfilled      bool            `json:"backfilled,omitempty"`
+	GroupID         string          `json:"groupId,omitempty"`
+	Pricing         *Pricing        `json:"pricing,omitempty"`
+	Baseline        *float64        `json:"baseline,omitempty"`
+	Overhead        *Overhead       `json:"overhead,omitempty"`
+	Question        *candy.Question `json:"question,omitempty"`
 }
 type Event struct {
 	At      int64  `json:"at"`

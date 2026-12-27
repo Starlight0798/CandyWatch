@@ -37,8 +37,16 @@ function billing(r: Run, unit: Currency) {
   let label: string;
   let reason: string | undefined;
   if (free) label = freeLabel;
-  else if (value != null) label = money(value, unit);
-  else if (assumption) {
+  else if (value != null) {
+    label = money(value, unit);
+    if (r.assumedUncached) {
+      label = `${t("估算", "Est.")} ${label}`;
+      reason = t(
+        "上游未返回缓存读取量，按分组设置将全部输入按未缓存估算。",
+        "Cache reads were not reported. This group prices all input as uncached in that case.",
+      );
+    }
+  } else if (assumption) {
     label =
       upper === undefined
         ? unknownCost
@@ -122,11 +130,12 @@ export function CostDetail({ r }: { r: Run }) {
   const { label, reason, legacy, cny, free, assumption } = billing(r, unit);
   const p = r.pricing;
   const split = p?.cached !== undefined;
-  const input = !split
-    ? r.input
-    : r.input === null || r.cached == null
-      ? null
-      : r.input - r.cached;
+  const input =
+    !split || r.assumedUncached
+      ? r.input
+      : r.input === null || r.cached == null
+        ? null
+        : r.input - r.cached;
   return (
     <div className="price-note cost-detail">
       <strong>

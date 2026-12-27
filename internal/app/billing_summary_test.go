@@ -78,7 +78,7 @@ func TestBillingSummary(t *testing.T) {
 	want := map[string]any{
 		"id": "b", "name": "当前名称", "provider": "供应商", "group": "分组", "model": "current",
 		"multiplier": 3., "interval": 60., "enabled": true,
-		"n": 4., "pass": 1., "known": 2., "upper": 1., "backfilled": 0.,
+		"n": 4., "pass": 1., "known": 2., "estimated": 0., "upper": 1., "backfilled": 0.,
 		"cost": 2., "cny": 1., "upperCost": 7., "upperCny": 3.5,
 		"saved": 0.2, "savedCny": 0.1, "savedN": 1., "input": 100., "inputN": 2.,
 		"extra": 0., "extraCny": 0., "extraTokens": 0., "peerN": 0., "extraN": 0.,
@@ -86,10 +86,11 @@ func TestBillingSummary(t *testing.T) {
 	if !reflect.DeepEqual(rows[0], want) || rows[1]["id"] != "a" || rows[1]["enabled"] != false || rows[1]["n"] != 0. {
 		t.Fatalf("unexpected billing rows: %v", rows)
 	}
-	if _, err := a.store.Exec(`UPDATE runs SET data=json_set(data,'$.cost',4,'$.cny',2,'$.backfilled',json('true'))
+	if _, err := a.store.Exec(`UPDATE runs SET data=json_set(data,'$.cost',4,'$.cny',2,'$.backfilled',json('true'),'$.assumedUncached',json('true'))
  WHERE data->>'cost' IS NULL AND data->>'upperCost' IS NULL`); err != nil {
 		t.Fatal(err)
 	}
+	want["estimated"] = 1.
 	want["known"], want["cost"], want["cny"], want["backfilled"] = 3., 6., 3., 1.
 	if got := get()[0]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("after backfill: %v", got)

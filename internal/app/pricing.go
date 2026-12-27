@@ -144,7 +144,7 @@ func (c Config) price(m Monitor) *Price {
 }
 
 func (c Config) pricing(m Monitor, g Connection, site Provider) *Pricing {
-	p := &Pricing{Multiplier: g.Multiplier, Paid: site.Paid, Credits: site.Credits}
+	p := &Pricing{Multiplier: g.Multiplier, Paid: site.Paid, Credits: site.Credits, AssumeUncached: g.AssumeUncached}
 	if m.InputPrice != nil {
 		p.Input, p.Cached, p.Output = *m.InputPrice, m.CachedPrice, *m.OutputPrice
 	} else if price := c.price(m); price != nil {

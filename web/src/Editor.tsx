@@ -557,6 +557,7 @@ function updatedConfig(
       dailyBudget,
       budgetUnit: budgetUnit(),
       multiplier,
+      assumeUncached: data.has("assumeUncached"),
       ...credentials(data, "", prior, keep),
     };
     for (const m of config.monitors) {
@@ -996,8 +997,9 @@ function updatedConfig(
           `A budget applies to monitors in group “${group.name}”. Link a price or set custom prices for “${model}”.`,
         ),
       );
-    const name =
-      common.name && targets.length + duplicates === 1
+    const name = !common.name
+      ? `${provider.name} · ${group.name}`
+      : targets.length + duplicates === 1
         ? common.name
         : [common.name, group.name, model, effort].filter(Boolean).join(" · ");
     const monitor = {
@@ -1193,13 +1195,84 @@ function effectiveRate(ratio: number, multiplier: number) {
   );
 }
 
+// Keep saved values local to the editor and unmount them on destination changes.
+function SavedField({
+  id,
+  revision,
+  name,
+}: {
+  id: string;
+  revision: number;
+  name: "headers" | "extraBody" | "url";
+}) {
+  const resource = name === "url" ? "channels" : "connections";
+  const [text, setText] = useState<string | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetch(
+      `./api/${resource}/${encodeURIComponent(id)}/${name}?revision=${revision}`,
+      {
+        signal,
+        cache: "no-store",
+        headers: { "X-CandyWatch": "1" },
+      },
+    )
+      .then(async (response) => {
+        if (!response.ok) throw new Error(String(response.status));
+        const value = await response.json();
+        if (!signal.aborted)
+          setText(name === "url" ? value : JSON.stringify(value, null, 2));
+      })
+      .catch(() => {
+        if (!signal.aborted) setText(null);
+      });
+    return () => controller.abort();
+  }, [id, name, resource, revision]);
+  const props = {
+    name,
+    defaultValue: text ?? "",
+    readOnly: text === undefined,
+    autoComplete: "off",
+    spellCheck: false,
+    placeholder:
+      text === undefined
+        ? t("正在读取…", "Loading…")
+        : t("留空保留原值", "Leave blank to keep the current value"),
+  };
+  const key = text === undefined ? "loading" : "ready";
+  return (
+    <>
+      {text === null && (
+        <small role="alert">
+          {t(
+            "读取失败，请重新打开编辑器。留空保留原值。",
+            "Could not load the saved value. Reopen the editor or leave blank to keep it.",
+          )}
+        </small>
+      )}
+      {name === "url" ? (
+        <input key={key} type="text" {...props} />
+      ) : (
+        <textarea
+          key={key}
+          {...props}
+          rows={text ? Math.min(8, text.split("\n").length) : 2}
+        />
+      )}
+    </>
+  );
+}
+
 function CredentialFields({
   item,
   keep,
+  revision,
   prefix = "",
 }: {
   item?: Connection;
   keep: boolean;
+  revision?: number;
   prefix?: string;
 }) {
   return (
@@ -1231,8 +1304,8 @@ function CredentialFields({
       <div className="ce-stack ce-custom">
         <small>
           {t(
-            "以下内容均为 JSON 对象，保存后不回显。编辑时留空保留，输入 {} 清除。",
-            "Enter JSON objects below. Values are hidden after saving. When editing, leave blank to keep a value or enter {} to clear it.",
+            "请求头和额外参数均为 JSON 对象，编辑分组时可查看和复制。留空保留，输入 {} 清除。",
+            "Headers and extra parameters are JSON objects. You can view and copy both when editing a group. Leave blank to keep or enter {} to clear.",
           )}
         </small>
         {(
@@ -1249,36 +1322,48 @@ function CredentialFields({
             key={field}
             label={`${label}${configured ? (keep ? t("（已设置）", " (configured)") : t("（需重填）", " (re-enter)")) : t("（可选）", " (optional)")}`}
           >
-            <textarea
-              name={prefix + field}
-              rows={2}
-              autoComplete="off"
-              spellCheck={false}
-              required={configured && !keep}
-              data-tip={
-                field === "headers"
-                  ? t(
-                      "请求头的值必须是字符串，不能覆盖 Accept",
-                      "Header values must be strings. You cannot override Accept.",
-                    )
-                  : t(
-                      "附加到请求体的 JSON 字段，不能覆盖 stream 或 stream_options",
-                      "JSON fields added to the request body. You cannot override stream or stream_options.",
-                    )
-              }
-              placeholder={
-                configured
-                  ? keep
-                    ? t("留空保留原值", "Leave blank to keep the current value")
-                    : t(
-                        "重新填写或输入 {} 清除",
-                        "Re-enter the value or enter {} to clear it",
+            {item && configured && keep && revision !== undefined ? (
+              <SavedField
+                key={`${item.id}:${revision}`}
+                name={field}
+                id={item.id}
+                revision={revision}
+              />
+            ) : (
+              <textarea
+                name={prefix + field}
+                rows={2}
+                autoComplete="off"
+                spellCheck={false}
+                required={configured && !keep}
+                data-tip={
+                  field === "headers"
+                    ? t(
+                        "请求头的值必须是字符串，不能覆盖 Accept",
+                        "Header values must be strings. You cannot override Accept.",
                       )
-                  : field === "headers"
-                    ? '{"X-Project": "demo"}'
-                    : '{"temperature": 0.2}'
-              }
-            />
+                    : t(
+                        "附加到请求体的 JSON 字段，不能覆盖 stream 或 stream_options",
+                        "JSON fields added to the request body. You cannot override stream or stream_options.",
+                      )
+                }
+                placeholder={
+                  configured
+                    ? keep
+                      ? t(
+                          "留空保留原值",
+                          "Leave blank to keep the current value",
+                        )
+                      : t(
+                          "重新填写或输入 {} 清除",
+                          "Re-enter the value or enter {} to clear it",
+                        )
+                    : field === "headers"
+                      ? '{"X-Project": "demo"}'
+                      : '{"temperature": 0.2}'
+                }
+              />
+            )}
           </Field>
         ))}
       </div>
@@ -1560,7 +1645,7 @@ function ConnectionFields({
         />
       </Field>
       <h3>{t("访问凭据", "Credentials")}</h3>
-      <CredentialFields item={item} keep={keep} />
+      <CredentialFields item={item} keep={keep} revision={config.revision} />
       <h3>{t("计费设置", "Billing settings")}</h3>
       <Field
         label={t("分组倍率", "Group multiplier")}
@@ -1594,6 +1679,20 @@ function ConnectionFields({
             ? effectiveRate(ratio, multiplier)
             : t("请填写大于 0 的倍率。", "Enter a multiplier greater than 0.")}
       </small>
+      <div className="ce-rules">
+        <SettingSwitch
+          name="assumeUncached"
+          initial={item?.assumeUncached}
+          label={t(
+            "缓存用量缺失时按未缓存估算",
+            "Assume uncached input when cache usage is missing",
+          )}
+          hint={t(
+            "默认仅计算费用上限。开启后，缺少缓存读取量时按普通输入价估算并计入预算。上游返回缓存量时仍按实际用量计费。",
+            "By default, only an upper bound is available. Enable to price missing cache reads at the regular input rate and count the estimate toward budgets. Reported cache reads always take priority.",
+          )}
+        />
+      </div>
       <BudgetFields
         budget={budget}
         onChange={setBudget}
@@ -1820,7 +1919,13 @@ function NotificationFields({ item }: { item?: Channel }) {
   );
 }
 
-function ChannelFields({ item }: { item?: Channel }) {
+function ChannelFields({
+  item,
+  revision,
+}: {
+  item?: Channel;
+  revision: number;
+}) {
   const [kind, setKind] = useState<string>(item?.kind ?? "");
   const [clear, setClear] = useState(false);
   const keep = item?.kind === kind;
@@ -1871,33 +1976,35 @@ function ChannelFields({ item }: { item?: Channel }) {
                       "支持数字 ID 或 @频道名；启用轮询须使用私聊 ID。",
                       "Use a numeric ID or @channelname. Polling requires a private chat ID.",
                     )
-                  : undefined
+                  : t(
+                      "完整通知地址可能包含令牌，请勿公开分享。",
+                      "The full notification URL may contain a token. Keep it private.",
+                    )
             }
           >
-            <input
-              name="url"
-              data-tip={
-                telegram
-                  ? t(
-                      "填写接收通知的聊天 ID 或频道名",
-                      "Enter the chat ID or channel name to receive notifications",
-                    )
-                  : t(
-                      "填写接收通知的完整地址，保存后不回显",
-                      "Enter the full notification URL. It is hidden after saving.",
-                    )
-              }
-              type="password"
-              autoComplete="new-password"
-              required={!keep}
-              placeholder={
-                keep
-                  ? t("留空保留原值", "Leave blank to keep the current value")
-                  : telegram
-                    ? t("输入聊天 ID", "Enter chat ID")
-                    : "https://…"
-              }
-            />
+            {keep && (telegram || kind === "dingtalk" || kind === "webhook") ? (
+              <SavedField
+                key={`${item.id}:${revision}`}
+                name="url"
+                id={item.id}
+                revision={revision}
+              />
+            ) : (
+              <input
+                name="url"
+                type={kind === "bark" ? "password" : "text"}
+                autoComplete={kind === "bark" ? "new-password" : "off"}
+                spellCheck={false}
+                required={!keep}
+                placeholder={
+                  keep
+                    ? t("留空保留原值", "Leave blank to keep the current value")
+                    : telegram
+                      ? t("输入聊天 ID", "Enter chat ID")
+                      : "https://…"
+                }
+              />
+            )}
           </Field>
           {(telegram || kind === "dingtalk") && (
             <Field
@@ -2031,10 +2138,14 @@ function previewValue(field: HTMLInputElement) {
 type UsageReport = {
   version: number;
   limit: number;
-  usage: Rates & { count: number };
+  usage: Rates & { count: number; estimated: number };
 };
 
-function useRecentUsage(monitor: string | undefined, split: boolean, usageKey: string) {
+function useRecentUsage(
+  monitor: string | undefined,
+  split: boolean,
+  usageKey: string,
+) {
   const [result, setResult] = useState<{
     url: string;
     report: UsageReport | null;
@@ -2067,9 +2178,11 @@ function estimateCost(
   usage: Rates | null,
   multiplier: number,
   ratio: number,
+  assumeUncached = false,
 ): Amounts | null {
   if (!price || !usage) return null;
-  const { input, output, cached } = usage;
+  const { input, output } = usage;
+  const cached = usage.cached ?? (assumeUncached || input === 0 ? 0 : null);
   let inputCost = input * price.input;
   if (price.cached !== null && price.cached !== price.input) {
     if (cached === null || cached < 0 || cached > input) return null;
@@ -2221,7 +2334,13 @@ function CostEstimate({
           }
         : null;
   const costs = targets.map(({ group }, i) =>
-    estimateCost(prices[i], usage, group.multiplier, ratios.get(group)!),
+    estimateCost(
+      prices[i],
+      usage,
+      group.multiplier,
+      ratios.get(group)!,
+      group.assumeUncached,
+    ),
   );
   // 任一目标缺少单价或必要用量时，不把部分费用当成整轮合计。
   const round =
@@ -2472,8 +2591,8 @@ function CostEstimate({
               )}
               {splitInput &&
                 t(
-                  "缓存读取量不可超过输入量；无缓存填 0，留空则费用未知。",
-                  " Cached input cannot exceed total input. Enter 0 for no cache reads. If blank, costs are unknown.",
+                  "无缓存填 0。留空时，仅开启未缓存估算的分组按 0 计算。",
+                  " Enter 0 for no cache reads. If blank, only groups with uncached estimation enabled assume zero.",
                 )}
             </small>
           </>
@@ -2495,8 +2614,14 @@ function CostEstimate({
                       `V${report.version} 暂无正常返回且计费用量完整的记录。`,
                       `No V${report.version} responses with complete billable usage.`,
                     )}
+            {!!totals?.estimated &&
+              t(
+                `其中 ${totals.estimated} 次缺少缓存用量，按未缓存估算。`,
+                ` ${totals.estimated} samples assumed uncached input because cache usage was missing.`,
+              )}
             {splitInput &&
               history &&
+              !totals?.estimated &&
               (history.cached === null
                 ? t(
                     "缓存读取量记录不完整，费用未知。",
@@ -2804,8 +2929,8 @@ function MonitorFields({
           <small>
             {batch
               ? t(
-                  "多条监控以名称为前缀，自动追加分组、模型与强度。",
-                  "Each monitor name starts with your prefix, followed by the group, model and effort level.",
+                  "留空按「供应商 · 分组」命名；填写前缀后追加分组、模型与强度。",
+                  "Leave blank for Provider · Group, or enter a prefix followed by group, model and effort.",
                 )
               : t(
                   "可按分组、模型与推理强度组合创建。",
@@ -3588,6 +3713,16 @@ function EditorDialog(props: Props) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    // An unchanged prefill should use the server's existing keep semantics.
+    for (const name of ["headers", "extraBody", "url"]) {
+      const field = event.currentTarget.elements.namedItem(name);
+      if (
+        (field instanceof HTMLTextAreaElement ||
+          field instanceof HTMLInputElement) &&
+        field.value === field.defaultValue
+      )
+        data.set(name, "");
+    }
     void persist("save", () => updatedConfig(props, data));
   }
 
@@ -3698,10 +3833,13 @@ function EditorDialog(props: Props) {
                           )
                         : namePrompt
                     }
-                    defaultValue={draft?.name}
+                    defaultValue={item?.name}
                     placeholder={
                       creatingMonitor
-                        ? t("留空自动命名", "Leave blank to auto-name")
+                        ? t(
+                            "留空使用「供应商 · 分组」",
+                            "Default: Provider · Group",
+                          )
                         : namePrompt
                     }
                   />
@@ -3747,7 +3885,10 @@ function EditorDialog(props: Props) {
                 />
               )}
               {kind === "channels" && (
-                <ChannelFields item={item as Channel | undefined} />
+                <ChannelFields
+                  item={item as Channel | undefined}
+                  revision={config.revision}
+                />
               )}
               {kind === "monitors" && (
                 <MonitorFields

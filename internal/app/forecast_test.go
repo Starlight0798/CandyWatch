@@ -82,6 +82,19 @@ func TestForecastSamples(t *testing.T) {
 	if u := get("true"); u.Count != 1 || u.Input != 10 || u.Output != 0 {
 		t.Fatalf("same timestamp must prefer newest id: %+v", u)
 	}
+	a.cfg.Connections[0].AssumeUncached = true
+	if u := get("true"); u.Estimated != 1 || u.Count != 1 || u.Input != 20 || u.Cached == nil || *u.Cached != 0 {
+		t.Fatalf("unreported cache: %+v", u)
+	}
+	a.cfg.ForecastSamples = 3
+	u := get("true")
+	if u.Estimated != 1 || u.Count != 3 || u.Input != 60 || u.Output != 6 || u.Cached == nil || *u.Cached != 10 {
+		t.Fatalf("mixed samples: %+v", u)
+	}
+	p := a.cfg.pricing(a.cfg.Monitors[0], a.cfg.Connections[0], a.cfg.Providers[0])
+	if f := u.cost(p); f == nil || f.Estimated != 1 || math.Abs(f.USD-.00018) > 1e-12 {
+		t.Fatalf("mixed forecast: %+v", f)
+	}
 }
 
 func TestForecastSetting(t *testing.T) {

@@ -34,6 +34,7 @@ type billingTotals struct {
 	Known       int     `json:"known"`
 	Upper       int     `json:"upper"`
 	Backfilled  int     `json:"backfilled"`
+	Estimated   int     `json:"estimated"`
 	Cost        float64 `json:"cost"`
 	CNY         float64 `json:"cny"`
 	UpperCost   float64 `json:"upperCost"`
@@ -104,24 +105,24 @@ func (a *App) billingSummary(w http.ResponseWriter, r *http.Request) {
 const billingQuery = `WITH samples AS (
  SELECT monitor,round,data->>'model' AS model,data->>'effort' AS effort,data->>'status' AS status,
  data->>'cost' AS cost,` + cnyValue + ` AS cny,data->>'upperCost' AS upperCost,data->>'upperCny' AS upperCny,
- data->>'backfilled' AS backfilled,data->>'input' AS inp,data->>'cached' AS cached,
+ data->>'assumedUncached' AS estimated,data->>'backfilled' AS backfilled,data->>'input' AS inp,data->>'cached' AS cached,
  data->>'$.pricing.input' AS unit,data->>'$.pricing.cached' AS rate,data->>'$.pricing.multiplier' AS multiplier,
  data->>'$.pricing.paid' AS paid,data->>'$.pricing.credits' AS credits
  FROM current_runs WHERE at>=? AND at<? AND monitor IN (SELECT value FROM json_each(?))
 ), matched AS (
- SELECT monitor,status,cost,cny,upperCost,upperCny,backfilled,inp,cached,unit,rate,multiplier,
+ SELECT monitor,status,cost,cny,upperCost,upperCny,backfilled,estimated,inp,cached,unit,rate,multiplier,
  CASE WHEN credits>0 THEN 1.0*paid/credits END AS exchange,
  CASE WHEN model IS NOT NULL AND effort IS NOT NULL AND count(inp) OVER peers>1
       THEN inp-min(inp) OVER peers END AS delta
  FROM samples WINDOW peers AS (PARTITION BY round,model,effort)
 ), priced AS (
  SELECT *,CASE WHEN cost IS NOT NULL AND inp IS NOT NULL THEN cached*(unit-rate)*multiplier/1e6 END AS saved,
- CASE WHEN rate IS NULL THEN delta*unit
+ CASE WHEN rate IS NULL OR estimated THEN delta*unit
       WHEN cached IS NULL THEN delta*min(unit,rate)
       ELSE (delta-min(delta,cached))*unit+min(delta,cached)*rate END * multiplier/1e6 AS extra
  FROM matched
 )
-SELECT monitor,count(*),count(*) FILTER(WHERE status='pass'),count(cost),count(upperCost),count(*) FILTER(WHERE backfilled),
+SELECT monitor,count(*),count(*) FILTER(WHERE status='pass'),count(cost),count(upperCost),count(*) FILTER(WHERE backfilled),count(*) FILTER(WHERE estimated),
  total(cost),total(cny) FILTER(WHERE cost IS NOT NULL),total(upperCost),total(upperCny) FILTER(WHERE upperCost IS NOT NULL),
  total(saved),total(saved*exchange),count(saved),coalesce(sum(inp),0),count(inp),
  total(extra),total(extra*exchange),coalesce(sum(delta),0),count(delta),count(extra*exchange)
@@ -145,7 +146,7 @@ func (s *Store) loadBilling(ctx context.Context, span period, rows []billingRow,
 				continue
 			}
 			split := r.pricing.Cached != nil && *r.pricing.Cached != r.pricing.Input
-			u, err := recentUsage(ctx, db, r.ID, limit, split)
+			u, err := recentUsage(ctx, db, r.ID, limit, split, r.pricing.AssumeUncached)
 			if err != nil {
 				return err
 			}
@@ -182,7 +183,7 @@ func billingHistory(ctx context.Context, db *sql.DB, span period, ids []string, 
 	for result.Next() {
 		var id string
 		var t billingTotals
-		if err := result.Scan(&id, &t.N, &t.Pass, &t.Known, &t.Upper, &t.Backfilled,
+		if err := result.Scan(&id, &t.N, &t.Pass, &t.Known, &t.Upper, &t.Backfilled, &t.Estimated,
 			&t.Cost, &t.CNY, &t.UpperCost, &t.UpperCNY, &t.Saved, &t.SavedCNY, &t.SavedN,
 			&t.Input, &t.InputN, &t.Extra, &t.ExtraCNY, &t.ExtraTokens, &t.PeerN, &t.ExtraN); err != nil {
 			return err

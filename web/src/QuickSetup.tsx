@@ -101,7 +101,7 @@ export function QuickSetup({ snapshot, save, go, run, openAdvanced }: Props) {
             id: monitorID,
             connection,
             model,
-            name: model,
+            name: `${value("provider")} · ${model}`,
             protocol: "",
             stream: null,
             effort: "",

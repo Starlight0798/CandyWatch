@@ -23,7 +23,7 @@ const columns = {
   perCall: t("每次调用", "Per call"),
   perPass: t("每次通过", "Per pass"),
   pass: t("通过 / 调用", "Passes / calls"),
-  known: t("已知 / 总上限", "Known / upper bound"),
+  known: t("已计价 / 总上限", "Priced / upper bound"),
   coverage: t("完整率", "Coverage"),
   multiplier: t("分组倍率", "Group multiplier"),
   input: t("平均输入", "Avg. input"),
@@ -47,6 +47,7 @@ type Props = {
 
 type Charges = {
   known: number;
+  estimated: number;
   upper: number;
   cost: number;
   cny: number;
@@ -63,7 +64,7 @@ type Row = Totals & {
   interval: number;
   schedule?: Monitor["schedule"];
   enabled: boolean;
-  forecast?: { count: number; USD: number; CNY: number };
+  forecast?: { count: number; estimated: number; USD: number; CNY: number };
 };
 type Totals = Charges & {
   n: number;
@@ -136,8 +137,21 @@ async function request(path: string, init: RequestInit) {
   return response.json();
 }
 
+function estimateNote(n: number) {
+  return n > 0 ? (
+    <small>
+      {t(
+        `含 ${count(n)} 次按未缓存估算`,
+        `Includes ${count(n)} estimated as uncached`,
+      )}
+    </small>
+  ) : null;
+}
+
 function validCharges(c: Charges) {
   return (
+    validCount(c.estimated) &&
+    c.estimated <= c.known &&
     validCount(c.known) &&
     validCount(c.upper) &&
     [c.cost, c.cny, c.upperCost, c.upperCny].every(Number.isFinite)
@@ -154,6 +168,8 @@ function validRow(r: Row) {
     (r.forecast === undefined ||
       (validCount(r.forecast.count) &&
         r.forecast.count > 0 &&
+        validCount(r.forecast.estimated) &&
+        r.forecast.estimated <= r.forecast.count &&
         Number.isFinite(r.forecast.USD) &&
         Number.isFinite(r.forecast.CNY))) &&
     [r.n, r.pass, r.backfilled, r.savedN, r.inputN, r.peerN, r.extraN].every(
@@ -204,6 +220,7 @@ function summarize(rows: Row[], currency: Currency) {
     pass = sum("pass"),
     known = sum("known"),
     upper = sum("upper");
+  const estimated = sum("estimated");
   const unknown = n - known - upper;
   const cost = sum(cny ? "cny" : "cost");
   const complete = n > 0 && known === n;
@@ -217,9 +234,14 @@ function summarize(rows: Row[], currency: Currency) {
     unknown,
     savedN,
     peerN,
+    estimated,
     backfilled: sum("backfilled"),
     cost: known ? cost : null,
-    ceiling: n && !unknown ? cost + sum(cny ? "upperCny" : "upperCost") : null,
+    // Cached input can cost more than regular input, so estimates are not bounds.
+    ceiling:
+      n && !unknown && !estimated
+        ? cost + sum(cny ? "upperCny" : "upperCost")
+        : null,
     perCall: complete ? cost / n : null,
     perPass: complete ? average(cost, pass) : null,
     saved: savedN ? sum(cny ? "savedCny" : "saved") : null,
@@ -286,7 +308,8 @@ function Overview({
   const active = report.rows
     .filter((r) => r.enabled)
     .map((r) => {
-      const calls = r.interval > 0 ? dailyRequests(r.interval, r.schedule) : null;
+      const calls =
+        r.interval > 0 ? dailyRequests(r.interval, r.schedule) : null;
       const unit = r.forecast?.[currency] ?? null;
       return {
         ...r,
@@ -313,7 +336,7 @@ function Overview({
       </div>
       <dl className="bill-metrics">
         <div>
-          <dt>{t("已知费用", "Known cost")}</dt>
+          <dt>{t("已计价费用", "Priced cost")}</dt>
           <dd>{money(s.cost)}</dd>
           <small>
             {t("总费用上限", "Total upper bound")} {money(s.ceiling)}
@@ -361,7 +384,8 @@ function Overview({
           </div>
           <div className="bill-legend">
             <span>
-              {t("已知", "Known")} {count(s.known)}
+              {t("已计价", "Priced")} {count(s.known)}{" "}
+              {estimateNote(s.estimated)}
             </span>
             <span>
               {t("仅上限", "Upper bound only")} {count(s.upper)}
@@ -376,8 +400,8 @@ function Overview({
           </div>
           <p>
             {t(
-              "按服务器时区划分自然日，按当前监控归类。已知费用含失败调用；有未知费用时不显示总上限。",
-              "Days follow the server time zone. Calls are grouped by current monitor settings. Known costs include failed calls. The total upper bound is hidden if any costs are unknown.",
+              "按服务器时区划分自然日，按当前监控归类。已计价费用含失败调用；存在未知费用或按未缓存估算的记录时不显示总上限。",
+              "Days follow the server time zone. Calls are grouped by current monitor settings. Priced calls include failures. The total upper bound is hidden for unknown costs or uncached estimates.",
             )}
           </p>
         </>
@@ -426,6 +450,7 @@ function Overview({
                     </td>
                     <td data-label={t("样本数", "Samples")}>
                       {r.forecast?.count ?? "—"}
+                      {r.forecast && estimateNote(r.forecast.estimated)}
                     </td>
                     <td data-label={columns.perCall}>{money(r.unit)}</td>
                     <td data-label={t("每天", "Daily")}>{money(r.daily)}</td>
@@ -574,6 +599,7 @@ function Rankings({ report }: { report: Report | null }) {
                 </td>
                 <td data-label={columns.known}>
                   {money(r.cost)}
+                  {estimateNote(r.estimated)}
                   <small>{money(r.ceiling)}</small>
                 </td>
                 <td data-label={columns.coverage}>
@@ -817,10 +843,11 @@ function Backfill({ config, refresh }: Pick<Props, "config" | "refresh">) {
           </b>
           <p>
             {t(
-              `已知 ${count(result.known)} 条`,
-              `Known: ${count(result.known)}`,
+              `已计价 ${count(result.known)} 条`,
+              `Priced: ${count(result.known)}`,
             )}{" "}
             · {money(result.known ? (cny ? result.cny : result.cost) : null)}
+            {estimateNote(result.estimated)}
             {" / "}
             {t(
               `仅上限 ${count(result.upper)} 条`,

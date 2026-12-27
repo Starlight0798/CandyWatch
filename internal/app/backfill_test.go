@@ -38,6 +38,41 @@ func TestMissingCacheUpperBound(t *testing.T) {
 	}
 }
 
+func TestAssumeUncached(t *testing.T) {
+	m := Monitor{InputPrice: new(2.), CachedPrice: new(.1), OutputPrice: new(10.)}
+	g := Connection{Multiplier: .09, AssumeUncached: true}
+	p := Config{}.pricing(m, g, Provider{Paid: 50, Credits: 100})
+	var r Run
+	r.Input, r.Output = new(21), new(5)
+	r.estimate(p)
+	if !r.AssumedUncached || r.Cached != nil || r.UpperCost != nil || r.Cost == nil || math.Abs(*r.Cost-.00000828) > 1e-14 {
+		t.Fatal(encoded(r))
+	}
+	var d Daily
+	d.charge(r.Cost, r.CNY)
+	if d.Unknown || d.Spent != *r.Cost || d.SpentCNY != *r.Cost/2 {
+		t.Fatal(d)
+	}
+	for _, n := range []int{0, 15} {
+		r.Cached = &n
+		r.estimate(p)
+		want := (float64(21-n)*2 + float64(n)*.1 + 50) * .09 / 1e6
+		if r.AssumedUncached || r.Cost == nil || math.Abs(*r.Cost-want) > 1e-14 {
+			t.Fatal(encoded(r))
+		}
+	}
+	r.Cached, r.Output = nil, nil
+	r.estimate(p)
+	if r.AssumedUncached || r.Cost != nil || r.UpperCost != nil {
+		t.Fatal(encoded(r))
+	}
+	r.Output, p.Cached = new(5), new(2.)
+	r.estimate(p)
+	if r.AssumedUncached || r.Cost == nil {
+		t.Fatal(encoded(r))
+	}
+}
+
 func TestHistoricalFill(t *testing.T) {
 	s, _, _ := storageFixture(t)
 	a := &App{store: s, states: map[string]*State{"a": {}}, cfg: Config{Prices: presetPrices(),
@@ -103,6 +138,30 @@ func TestHistoricalFill(t *testing.T) {
 	storageCount(t, s, 2, `SELECT count(*) FROM storage_rollups WHERE version=1 AND usdCount=1 AND abs(usd-.00091608)<1e-12`)
 	storageCount(t, s, 2, `SELECT count(*) FROM storage_rollups WHERE version=2 AND usdCount=1 AND cnyCount=1 AND cny=0`)
 	storageCount(t, s, 2, `SELECT count(*) FROM storage_rollups WHERE version=3 AND usdCount=1 AND cnyCount=1 AND abs(cny-.000549648)<1e-12`)
+}
+
+func TestBackfillAssumedUncached(t *testing.T) {
+	s, _, _ := storageFixture(t)
+	a := &App{store: s, cfg: Config{
+		Providers:   []Provider{{ID: "p", Name: "P", Paid: 1, Credits: 1}},
+		Connections: []Connection{{ID: "g", Provider: "p", Name: "G", AssumeUncached: true, Multiplier: 1}},
+		Monitors:    []Monitor{{ID: "a", Model: "m", Connection: "g", InputPrice: new(2.), CachedPrice: new(.1), OutputPrice: new(10.)}},
+	}}
+	insertReportRun(t, a, "a", 100, `{"model":"m","provider":"P / G","input":21,"output":5}`, 3)
+	insertReportRun(t, a, "a", 101, `{"model":"m","provider":"P / G","input":21,"output":5,"upperCost":1}`, 3)
+	f := fillFilter{From: 100, To: 102}
+	out, err := a.fillCosts(t.Context(), f)
+	if err != nil || out.Known != 1 || out.Estimated != 1 || out.Upper != 0 {
+		t.Fatal(out, err)
+	}
+	f.Token = out.Token
+	if applied, err := a.fillCosts(t.Context(), f); err != nil || applied != out {
+		t.Fatal(applied, err)
+	}
+	rows, err := s.history("a", 0, 2)
+	if err != nil || len(rows) != 2 || rows[0].Backfilled || rows[0].UpperCost == nil || !rows[1].Backfilled || !rows[1].AssumedUncached || rows[1].Cached != nil || rows[1].Cost == nil {
+		t.Fatal(rows, err)
+	}
 }
 
 func TestFillRejectInvalidInput(t *testing.T) {

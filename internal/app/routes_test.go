@@ -26,6 +26,9 @@ func TestDashboardRouting(t *testing.T) {
 		{public, "/licenses.txt", 204},
 		{public, "/api/access", 200},
 		{public, "/api/snapshot", 404},
+		{public, "/api/connections/g/headers?revision=0", 404},
+		{public, "/api/connections/g/extraBody?revision=0", 404},
+		{public, "/api/channels/c/url?revision=0", 404},
 		{public, "/other.txt", 404},
 	} {
 		r := httptest.NewRequest(http.MethodGet, tc.path, nil)
