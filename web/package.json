@@ -12,7 +12,7 @@
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
-    "@radix-ui/react-dropdown-menu": "^2.3.1",
+    "@radix-ui/react-dropdown-menu": "^2.3.3",
     "@radix-ui/react-tabs": "^1.2.6",
     "echarts": "^6.1.0",
     "lucide-react": "^1.94.0",
